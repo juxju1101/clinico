@@ -24,3 +24,15 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+@theme {
+  --color-vip-navy: #03112e;
+  --color-vip-glow: #0a2a6b;
+  --color-vip-surface: #0b2560;
+  --color-vip-surface-dark: #0a1d4d;
+  --color-vip-primary: #1565e0;
+  --color-vip-accent: #2ee6b8;
+  --color-vip-muted: #afc0dd;
+  --color-vip-border: rgb(255 255 255 / 15%);
+  --radius-vip: 2px;
+}
