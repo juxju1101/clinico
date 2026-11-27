@@ -7,7 +7,10 @@ import {
   type RealtimeMessageItem,
 } from "@openai/agents/realtime";
 import { z } from "zod";
-import { MediaStreamAmplitudeMonitor } from "./audioIO";
+import {
+  MediaStreamAmplitudeMonitor,
+  acquirePreferredMicrophoneStream,
+} from "./audioIO";
 import {
   SET_EMOTION_TOOL_DESCRIPTION,
   SET_EMOTION_TOOL_NAME,
@@ -187,14 +190,7 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
         return;
       }
 
-      const localStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
+      const localStream = await acquirePreferredMicrophoneStream();
 
       if (seq !== this.connectSeq || this.manualDisconnect) {
         for (const track of localStream.getTracks()) track.stop();

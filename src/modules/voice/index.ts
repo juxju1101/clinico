@@ -4,12 +4,14 @@ export {
   PcmAudioPlayer,
   TARGET_INPUT_SAMPLE_RATE,
   TARGET_OUTPUT_SAMPLE_RATE,
+  acquirePreferredMicrophoneStream,
   base64ToInt16,
   computeRmsAmplitude,
   float32ToInt16Pcm,
   int16ToBase64,
   int16ToFloat32Pcm,
   resampleFloat32,
+  selectPreferredMicDeviceId,
   type MicrophoneCaptureOptions,
 } from "./audioIO";
 export { createVoiceAdapter } from "./factory";

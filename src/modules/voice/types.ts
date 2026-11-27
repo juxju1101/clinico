@@ -10,6 +10,7 @@ export type VoiceStatus =
   | "idle"
   | "connecting"
   | "connected"
+  | "reconnecting"
   | "disconnected"
   | "error";
 
@@ -64,6 +65,8 @@ export interface VoiceAdapter extends VoiceAdapterCallbacks {
   disconnect(): Promise<void>;
   /** Chat fallback inside the active voice session */
   sendText(text: string): Promise<void>;
+  /** Optional internal prompt nudge that does not emit a student transcript */
+  sendSystemNudge?(prompt: string): Promise<void>;
   /** Push-to-Talk gate for noisy rooms */
   setMuted(muted: boolean): void;
 }
@@ -107,7 +110,7 @@ export function enrichSystemPromptWithEmotionTool(systemPrompt: string): string 
   return [
     trimmed,
     "",
-    `Emotional expression tool: whenever your emotional state shifts during the conversation, call the \`${SET_EMOTION_TOOL_NAME}\` function with one of (${VOICE_EMOTIONS.join(", ")}) and a brief reason, then continue speaking in character naturally.`,
+    `Emotional expression tool: whenever your emotional state shifts during the conversation, call the \`${SET_EMOTION_TOOL_NAME}\` function at most once per turn with one of (${VOICE_EMOTIONS.join(", ")}) and a brief reason, then continue speaking in character naturally.`,
   ].join("\n");
 }
 

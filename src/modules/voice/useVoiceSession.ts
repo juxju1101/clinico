@@ -20,11 +20,16 @@ const SPEAKING_THRESHOLD = 0.02;
 const SPEAKING_RELEASE_MS = 180;
 const AMPLITUDE_STATE_INTERVAL_MS = 33; // ~30fps React state updates
 const AMPLITUDE_DELTA_THRESHOLD = 0.015;
+const DEFAULT_SILENCE_NUDGE_PROMPT =
+  "[System note: The clinician has been quiet for a moment. Stay in character and briefly prompt them or ask if they need anything else.]";
 
 export interface UseVoiceSessionOptions {
   providerOverride?: VoiceProvider;
   initialMuted?: boolean;
   initialEmotion?: VoiceEmotion;
+  enableSpacebarPtt?: boolean;
+  silenceNudgeMs?: number;
+  silenceNudgePrompt?: string;
   eventBus?: VipEventBus;
   sessionId?: string;
   onTranscript?: (event: VoiceTranscriptEvent) => void;
@@ -39,7 +44,9 @@ export interface UseVoiceSessionReturn {
   status: VoiceStatus;
   isConnected: boolean;
   isConnecting: boolean;
+  isReconnecting: boolean;
   isMuted: boolean;
+  isPttActive: boolean;
   isSpeaking: boolean;
   emotion: VoiceEmotion;
   avatarEmotion: EmotionState;
@@ -63,6 +70,9 @@ export function useVoiceSession(
     providerOverride,
     initialMuted = false,
     initialEmotion = "calm",
+    enableSpacebarPtt = false,
+    silenceNudgeMs,
+    silenceNudgePrompt = DEFAULT_SILENCE_NUDGE_PROMPT,
     eventBus,
     sessionId = "voice-session",
     onTranscript,
@@ -80,6 +90,7 @@ export function useVoiceSession(
   });
   const [status, setStatus] = useState<VoiceStatus>("idle");
   const [isMuted, setIsMuted] = useState<boolean>(initialMuted);
+  const [isPttActive, setIsPttActive] = useState<boolean>(false);
   const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
   const [emotion, setEmotion] = useState<VoiceEmotion>(initialEmotion);
   const [audioAmplitude, setAudioAmplitude] = useState<number>(0);
@@ -93,6 +104,11 @@ export function useVoiceSession(
   const configLoadedRef = useRef<boolean>(Boolean(providerOverride));
   const lastAmplitudeEmitMsRef = useRef<number>(0);
   const speakingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const silenceNudgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
+  const nudgedThisTurnRef = useRef<boolean>(false);
+  const wasSpeakingRef = useRef<boolean>(false);
   const emotionRef = useRef<VoiceEmotion>(initialEmotion);
   const isMutedRef = useRef<boolean>(initialMuted);
 
@@ -176,6 +192,13 @@ export function useVoiceSession(
     }
   }, []);
 
+  const clearSilenceNudgeTimer = useCallback(() => {
+    if (silenceNudgeTimerRef.current !== null) {
+      clearTimeout(silenceNudgeTimerRef.current);
+      silenceNudgeTimerRef.current = null;
+    }
+  }, []);
+
   const handleAmplitude = useCallback(
     (amplitude: number) => {
       const clamped = Math.max(0, Math.min(1, amplitude));
@@ -244,6 +267,10 @@ export function useVoiceSession(
       const adapter = createVoiceAdapter(activeProvider, {
         onTranscript: (evt) => {
           if (seq !== connectSeqRef.current) return;
+          if (evt.speaker === "student") {
+            clearSilenceNudgeTimer();
+            nudgedThisTurnRef.current = false;
+          }
           setTranscript((prev) => {
             const idx = prev.findIndex((item) => item.id === evt.id);
             if (idx === -1) {
@@ -339,6 +366,7 @@ export function useVoiceSession(
     },
     [
       clearSpeakingTimer,
+      clearSilenceNudgeTimer,
       fetchVoiceConfig,
       handleAmplitude,
       provider,
@@ -362,13 +390,18 @@ export function useVoiceSession(
     }
   }, [clearSpeakingTimer]);
 
-  const sendText = useCallback(async (text: string): Promise<void> => {
-    const adapter = adapterRef.current;
-    if (!adapter) {
-      throw new Error("Voice session is not connected.");
-    }
-    await adapter.sendText(text);
-  }, []);
+  const sendText = useCallback(
+    async (text: string): Promise<void> => {
+      const adapter = adapterRef.current;
+      if (!adapter) {
+        throw new Error("Voice session is not connected.");
+      }
+      clearSilenceNudgeTimer();
+      nudgedThisTurnRef.current = false;
+      await adapter.sendText(text);
+    },
+    [clearSilenceNudgeTimer]
+  );
 
   const setMuted = useCallback((muted: boolean): void => {
     isMutedRef.current = muted;
@@ -384,15 +417,104 @@ export function useVoiceSession(
     setTranscript([]);
   }, []);
 
+  // Spacebar Push-to-Talk helper (unmutes on keydown, re-mutes on keyup/blur)
+  useEffect(() => {
+    if (!enableSpacebarPtt || status !== "connected") {
+      return;
+    }
+
+    const isEditableTarget = (target: EventTarget | null): boolean => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      return (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        target.isContentEditable
+      );
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || e.repeat || isEditableTarget(e.target)) return;
+      e.preventDefault();
+      clearSilenceNudgeTimer();
+      nudgedThisTurnRef.current = false;
+      setIsPttActive(true);
+      if (isMutedRef.current) {
+        setMuted(false);
+      }
+    };
+
+    const releasePtt = () => {
+      setIsPttActive(false);
+      if (!isMutedRef.current) {
+        setMuted(true);
+      }
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.code !== "Space") return;
+      if (isEditableTarget(e.target)) return;
+      e.preventDefault();
+      releasePtt();
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keyup", handleKeyUp);
+    window.addEventListener("blur", releasePtt);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keyup", handleKeyUp);
+      window.removeEventListener("blur", releasePtt);
+    };
+  }, [enableSpacebarPtt, status, setMuted, clearSilenceNudgeTimer]);
+
+  // Optional silence nudge timer: fires once after the patient finishes speaking
+  useEffect(() => {
+    const wasSpeaking = wasSpeakingRef.current;
+    wasSpeakingRef.current = isSpeaking;
+
+    if (!silenceNudgeMs || silenceNudgeMs <= 0 || status !== "connected") {
+      clearSilenceNudgeTimer();
+      return;
+    }
+
+    if (isSpeaking) {
+      clearSilenceNudgeTimer();
+      nudgedThisTurnRef.current = false;
+      return;
+    }
+
+    if (wasSpeaking && !isSpeaking && !nudgedThisTurnRef.current) {
+      clearSilenceNudgeTimer();
+      silenceNudgeTimerRef.current = setTimeout(() => {
+        silenceNudgeTimerRef.current = null;
+        if (nudgedThisTurnRef.current) return;
+        nudgedThisTurnRef.current = true;
+        const adapter = adapterRef.current;
+        if (adapter?.sendSystemNudge) {
+          void adapter.sendSystemNudge(silenceNudgePrompt).catch(() => {});
+        }
+      }, silenceNudgeMs);
+    }
+  }, [
+    isSpeaking,
+    status,
+    silenceNudgeMs,
+    silenceNudgePrompt,
+    clearSilenceNudgeTimer,
+  ]);
+
   const teardownOnUnmount = useCallback(() => {
     connectSeqRef.current++;
     clearSpeakingTimer();
+    clearSilenceNudgeTimer();
     const adapter = adapterRef.current;
     adapterRef.current = null;
     if (adapter) {
       void adapter.disconnect();
     }
-  }, [clearSpeakingTimer]);
+  }, [clearSpeakingTimer, clearSilenceNudgeTimer]);
 
   useEffect(() => {
     return () => {
@@ -406,7 +528,9 @@ export function useVoiceSession(
     status,
     isConnected: status === "connected",
     isConnecting: status === "connecting",
+    isReconnecting: status === "reconnecting",
     isMuted,
+    isPttActive: status === "connected" && isPttActive,
     isSpeaking,
     emotion,
     avatarEmotion: voiceEmotionToAvatarEmotion(emotion),

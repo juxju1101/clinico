@@ -152,6 +152,95 @@ class PcmCaptureProcessor extends AudioWorkletProcessor {
 registerProcessor("pcm-capture-processor", PcmCaptureProcessor);
 `;
 
+const BLUETOOTH_MIC_LABEL_RE =
+  /bluetooth|airpods|buds|hands-free|hfp|hsp|headset|bose|sony wh|jabra/i;
+
+function isBluetoothMicLabel(label: string): boolean {
+  return BLUETOOTH_MIC_LABEL_RE.test(label);
+}
+
+/**
+ * Selects a non-Bluetooth microphone deviceId when available so Bluetooth
+ * headphones stay in high-quality A2DP stereo output mode instead of HFP.
+ */
+export async function selectPreferredMicDeviceId(): Promise<
+  string | undefined
+> {
+  if (
+    typeof navigator === "undefined" ||
+    !navigator.mediaDevices?.enumerateDevices
+  ) {
+    return undefined;
+  }
+
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const audioInputs = devices.filter(
+      (d) => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default"
+    );
+    if (audioInputs.length === 0) {
+      return undefined;
+    }
+
+    const nonBluetooth = audioInputs.find(
+      (d) => d.label && !isBluetoothMicLabel(d.label)
+    );
+    return nonBluetooth?.deviceId;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Acquires a mono microphone MediaStream, prioritizing non-Bluetooth inputs
+ * to prevent Bluetooth headphones from downgrading from A2DP to HFP mono.
+ */
+export async function acquirePreferredMicrophoneStream(
+  extraConstraints: MediaTrackConstraints = {}
+): Promise<MediaStream> {
+  if (
+    typeof navigator === "undefined" ||
+    !navigator.mediaDevices?.getUserMedia
+  ) {
+    throw new Error("Microphone capture is not supported in this browser.");
+  }
+
+  const baseAudio: MediaTrackConstraints = {
+    channelCount: 1,
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: true,
+    ...extraConstraints,
+  };
+
+  const preferredId = await selectPreferredMicDeviceId();
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: preferredId
+      ? { ...baseAudio, deviceId: { ideal: preferredId } }
+      : baseAudio,
+  });
+
+  // If labels were hidden pre-permission and we landed on a Bluetooth mic,
+  // check once more now that permission is granted and swap if a non-BT mic exists.
+  const activeTrack = stream.getAudioTracks()[0];
+  if (!preferredId && activeTrack && isBluetoothMicLabel(activeTrack.label)) {
+    const postGrantId = await selectPreferredMicDeviceId();
+    if (postGrantId && postGrantId !== activeTrack.getSettings().deviceId) {
+      try {
+        const betterStream = await navigator.mediaDevices.getUserMedia({
+          audio: { ...baseAudio, deviceId: { exact: postGrantId } },
+        });
+        for (const t of stream.getTracks()) t.stop();
+        return betterStream;
+      } catch {
+        // Keep the original stream if re-acquisition fails
+      }
+    }
+  }
+
+  return stream;
+}
+
 export interface MicrophoneCaptureOptions {
   initialMuted?: boolean;
   onChunk: (pcm16: Int16Array, base64: string) => void;
@@ -192,14 +281,8 @@ export class MicrophoneCapture {
 
     this.stopped = false;
 
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        channelCount: 1,
-        sampleRate: { ideal: TARGET_INPUT_SAMPLE_RATE },
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      },
+    const stream = await acquirePreferredMicrophoneStream({
+      sampleRate: { ideal: TARGET_INPUT_SAMPLE_RATE },
     });
 
     if (this.stopped) {

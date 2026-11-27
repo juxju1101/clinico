@@ -86,6 +86,7 @@ const STATUS_BADGE_CLASSES: Record<string, string> = {
   idle: "bg-zinc-800 text-zinc-300 border-zinc-700",
   connecting: "bg-amber-500/15 text-amber-300 border-amber-500/40",
   connected: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40",
+  reconnecting: "bg-amber-500/15 text-amber-300 border-amber-500/40",
   disconnected: "bg-zinc-800 text-zinc-400 border-zinc-700",
   error: "bg-rose-500/15 text-rose-300 border-rose-500/40",
 };
@@ -131,6 +132,8 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
   const [customUtterance, setCustomUtterance] = useState<string>("");
   const [showPromptPreview, setShowPromptPreview] = useState<boolean>(false);
   const [liveAmplitude, setLiveAmplitude] = useState<number>(0);
+  const [silenceNudgeEnabled, setSilenceNudgeEnabled] =
+    useState<boolean>(false);
 
   // Auto-Doctor Autopilot state
   const [autopilotActive, setAutopilotActive] = useState<boolean>(false);
@@ -149,6 +152,8 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
   const session = useVoiceSession({
     providerOverride,
     initialMuted: true,
+    enableSpacebarPtt: true,
+    silenceNudgeMs: silenceNudgeEnabled ? 12000 : undefined,
     onEmotion: handleEmotionEvent,
     onLatency: handleLatencyEvent,
   });
@@ -696,7 +701,7 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
 
               {/* Connect / Disconnect + Mic PTT */}
               <div className="flex flex-wrap items-center gap-2 pt-1">
-                {!session.isConnected ? (
+                {!session.isConnected && !session.isReconnecting ? (
                   <button
                     type="button"
                     onClick={() => void handleConnect()}
@@ -713,7 +718,9 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
                     onClick={() => void handleDisconnect()}
                     className="flex-1 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-sm font-medium cursor-pointer"
                   >
-                    Disconnect
+                    {session.isReconnecting
+                      ? "Reconnecting... (Disconnect)"
+                      : "Disconnect"}
                   </button>
                 )}
 
@@ -725,10 +732,25 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
                       ? "bg-zinc-950 border-zinc-700 text-zinc-300 hover:bg-zinc-800"
                       : "bg-amber-500/20 border-amber-500/50 text-amber-200 hover:bg-amber-500/30"
                   }`}
+                  title="Click or hold Spacebar to talk"
                 >
-                  {session.isMuted ? "Mic: Muted (PTT)" : "Mic: LIVE"}
+                  {session.isPttActive
+                    ? "Mic: LIVE (Space)"
+                    : session.isMuted
+                      ? "Mic: Muted (Hold Space)"
+                      : "Mic: LIVE"}
                 </button>
               </div>
+
+              <label className="flex items-center gap-2 text-xs text-zinc-400 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={silenceNudgeEnabled}
+                  onChange={(e) => setSilenceNudgeEnabled(e.target.checked)}
+                  className="rounded border-zinc-700 bg-zinc-950 text-indigo-500 focus:ring-indigo-500"
+                />
+                <span>Enable 12s silence nudge (prompts patient if user is quiet)</span>
+              </label>
 
               {/* Compiled Prompt Inspector */}
               <div>
