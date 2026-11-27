@@ -18,7 +18,7 @@ interface AutopilotRequestBody {
   maxTurns?: number;
 }
 
-const AUTOPILOT_MODEL = "gemini-2.5-flash";
+const AUTOPILOT_MODEL = "gemini-3.8-flash";
 
 const DOCTOR_SYSTEM_INSTRUCTION = [
   "You are Dr. Taylor, an experienced, empathetic physician conducting a live spoken medical interview with a simulated patient.",

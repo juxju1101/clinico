@@ -241,34 +241,13 @@ export class GeminiLiveAdapter implements VoiceAdapter {
 
       this.session = session;
 
-      const mic = new MicrophoneCapture({
-        initialMuted: this._isMuted,
-        onChunk: (_pcm16, base64) => {
-          if (seq !== this.connectSeq || !this.session || this._isMuted) {
-            return;
-          }
-          try {
-            this.session.sendRealtimeInput({
-              audio: {
-                data: base64,
-                mimeType: `audio/pcm;rate=${TARGET_INPUT_SAMPLE_RATE}`,
-              },
-            });
-          } catch {
-            // Ignore transient send errors while closing
-          }
-        },
-        onError: (err) => {
-          this.onError?.(err);
-        },
-      });
+      if (!this._isMuted) {
+        await this.ensureMicrophoneStarted(seq);
 
-      this.micCapture = mic;
-      await mic.start();
-
-      if (seq !== this.connectSeq || this.manualDisconnect) {
-        await this.cleanupResources();
-        return;
+        if (seq !== this.connectSeq || this.manualDisconnect) {
+          await this.cleanupResources();
+          return;
+        }
       }
 
       this.setStatus("connected");
@@ -327,6 +306,22 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     this._isMuted = muted;
     this.micCapture?.setMuted(muted);
 
+    if (
+      !muted &&
+      this._status === "connected" &&
+      !this.micCapture
+    ) {
+      const seq = this.connectSeq;
+      void this.ensureMicrophoneStarted(seq).catch((err) => {
+        if (seq !== this.connectSeq) return;
+        const error =
+          err instanceof Error
+            ? err
+            : new Error("Failed to start microphone capture.");
+        this.onError?.(error);
+      });
+    }
+
     if (!wasMuted && muted && this._status === "connected" && this.session) {
       this.pendingLatencyStartMs = performance.now();
       try {
@@ -335,6 +330,56 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         // Ignore if socket is already closing
       }
     }
+  }
+
+  private async ensureMicrophoneStarted(seq: number): Promise<void> {
+    if (this.micCapture) {
+      this.micCapture.setMuted(this._isMuted);
+      return;
+    }
+
+    const mic = new MicrophoneCapture({
+      initialMuted: this._isMuted,
+      onChunk: (_pcm16, base64) => {
+        if (seq !== this.connectSeq || !this.session || this._isMuted) {
+          return;
+        }
+        try {
+          this.session.sendRealtimeInput({
+            audio: {
+              data: base64,
+              mimeType: `audio/pcm;rate=${TARGET_INPUT_SAMPLE_RATE}`,
+            },
+          });
+        } catch {
+          // Ignore transient send errors while closing
+        }
+      },
+      onError: (err) => {
+        this.onError?.(err);
+      },
+    });
+
+    this.micCapture = mic;
+    try {
+      await mic.start();
+    } catch (err) {
+      if (this.micCapture === mic) {
+        this.micCapture = null;
+      }
+      await mic.stop().catch(() => {});
+      throw err;
+    }
+
+    if (seq !== this.connectSeq || this.manualDisconnect) {
+      if (this.micCapture === mic) {
+        this.micCapture = null;
+      }
+      await mic.stop().catch(() => {});
+      return;
+    }
+
+    mic.setMuted(this._isMuted);
   }
 
   private handleServerMessage(message: LiveServerMessage): void {

@@ -76,7 +76,7 @@ async function generatePatientReply(
         parts: [{ text: msg.content }],
       }));
       const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
+        model: "gemini-3.8-flash",
         contents,
         config: {
           systemInstruction: systemPrompt,
@@ -85,7 +85,7 @@ async function generatePatientReply(
       });
       const text = response.text?.trim() ?? "";
       if (text.length > 0) {
-        return { text, providerUsed: "gemini-2.5-flash" };
+        return { text, providerUsed: "gemini-3.8-flash" };
       }
     } catch (err) {
       if (!process.env.OPENAI_API_KEY?.trim()) {

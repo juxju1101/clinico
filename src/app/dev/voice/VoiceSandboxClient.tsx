@@ -421,7 +421,7 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
       if (runId !== autopilotRunIdRef.current) return;
 
       setAutopilotStatus(
-        `Turn ${nextTurn}/${AUTOPILOT_MAX_TURNS}: Generating Dr. Taylor question (gemini-2.5-flash)...`
+        `Turn ${nextTurn}/${AUTOPILOT_MAX_TURNS}: Generating Dr. Taylor question (gemini-3.8-flash)...`
       );
 
       const controller = new AbortController();
@@ -762,7 +762,7 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
               <p className="text-xs text-zinc-400">
                 Runs an automated 8-turn medical interview using{" "}
                 <span className="font-mono text-zinc-200">
-                  gemini-2.5-flash
+                  gemini-3.8-flash
                 </span>{" "}
                 without microphone input. Waits 1.2s after patient speech ends.
               </p>

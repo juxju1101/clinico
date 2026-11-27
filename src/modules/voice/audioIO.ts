@@ -374,12 +374,7 @@ export class PcmAudioPlayer {
 
     if (!this.audioContext) {
       const AudioCtx = getAudioContextConstructor();
-      let ctx: AudioContext;
-      try {
-        ctx = new AudioCtx({ sampleRate: TARGET_OUTPUT_SAMPLE_RATE });
-      } catch {
-        ctx = new AudioCtx();
-      }
+      const ctx = new AudioCtx();
 
       const gain = ctx.createGain();
       gain.gain.value = 1;
