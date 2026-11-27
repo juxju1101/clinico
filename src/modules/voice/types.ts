@@ -1,26 +1,180 @@
-import type { VipEventBus } from "@/types/events";
+import type { EmotionState } from "@/types/patient";
 
-export type VoiceTransportMode = "webrtc" | "text";
+export type VoiceProvider = "gemini" | "openai";
 
-export type VoiceConnectionState =
+export type VoiceStatus =
   | "idle"
   | "connecting"
   | "connected"
   | "disconnected"
   | "error";
 
-export interface VoiceAdapterConfig {
-  sessionId: string;
-  eventBus: VipEventBus;
+export const VOICE_EMOTIONS = [
+  "calm",
+  "anxious",
+  "defensive",
+  "in_pain",
+  "relieved",
+] as const;
+
+export type VoiceEmotion = (typeof VOICE_EMOTIONS)[number];
+
+export interface VoiceConnectConfig {
   systemPrompt: string;
-  voiceId?: string;
+  voiceName?: string;
+  caseId?: string;
+  initialMuted?: boolean;
 }
 
-export interface VoiceAdapter {
-  readonly mode: VoiceTransportMode;
-  readonly state: VoiceConnectionState;
-  connect(): Promise<void>;
+export interface VoiceTranscriptEvent {
+  id: string;
+  speaker: "student" | "patient";
+  text: string;
+  isFinal: boolean;
+  timestamp: number;
+  source: "voice" | "text";
+}
+
+export interface VoiceEmotionEvent {
+  emotion: VoiceEmotion;
+  reason?: string;
+  timestamp: number;
+}
+
+export interface VoiceAdapterCallbacks {
+  onTranscript?: (event: VoiceTranscriptEvent) => void;
+  onEmotion?: (event: VoiceEmotionEvent) => void;
+  /** 0..1 RMS audio amplitude for real-time avatar lip-sync */
+  onAudioAmplitude?: (amplitude: number) => void;
+  /** Round-trip response latency in milliseconds */
+  onLatency?: (latencyMs: number) => void;
+  onStatusChange?: (status: VoiceStatus) => void;
+  onError?: (error: Error) => void;
+}
+
+export interface VoiceAdapter extends VoiceAdapterCallbacks {
+  readonly provider: VoiceProvider;
+  readonly status: VoiceStatus;
+  readonly isMuted: boolean;
+  connect(config: VoiceConnectConfig): Promise<void>;
   disconnect(): Promise<void>;
-  sendTextMessage(text: string): Promise<void>;
-  setMuted?(muted: boolean): void;
+  /** Chat fallback inside the active voice session */
+  sendText(text: string): Promise<void>;
+  /** Push-to-Talk gate for noisy rooms */
+  setMuted(muted: boolean): void;
+}
+
+export interface VoiceConfigResponse {
+  provider: VoiceProvider;
+  availableProviders: {
+    gemini: boolean;
+    openai: boolean;
+  };
+  configured: boolean;
+}
+
+export const SET_EMOTION_TOOL_NAME = "set_emotion";
+
+export const SET_EMOTION_TOOL_DESCRIPTION =
+  "Update the simulated patient's visible emotional state whenever their feelings shift during the consultation.";
+
+const VOICE_EMOTION_SET = new Set<string>(VOICE_EMOTIONS);
+
+export function isVoiceEmotion(value: unknown): value is VoiceEmotion {
+  return typeof value === "string" && VOICE_EMOTION_SET.has(value);
+}
+
+/**
+ * Maps the voice tool emotion enum onto AvatarViewport's EmotionState.
+ */
+export function voiceEmotionToAvatarEmotion(emotion: VoiceEmotion): EmotionState {
+  if (emotion === "calm") {
+    return "neutral";
+  }
+  return emotion;
+}
+
+export function enrichSystemPromptWithEmotionTool(systemPrompt: string): string {
+  const trimmed = systemPrompt.trim();
+  if (trimmed.includes(SET_EMOTION_TOOL_NAME)) {
+    return trimmed;
+  }
+
+  return [
+    trimmed,
+    "",
+    `Emotional expression tool: whenever your emotional state shifts during the conversation, call the \`${SET_EMOTION_TOOL_NAME}\` function with one of (${VOICE_EMOTIONS.join(", ")}) and a brief reason, then continue speaking in character naturally.`,
+  ].join("\n");
+}
+
+const GEMINI_VOICE_NAMES = [
+  "Kore",
+  "Fenrir",
+  "Orus",
+  "Zephyr",
+  "Charon",
+  "Leda",
+  "Aoede",
+  "Puck",
+] as const;
+
+const OPENAI_VOICE_NAMES = [
+  "alloy",
+  "ash",
+  "ballad",
+  "coral",
+  "echo",
+  "sage",
+  "shimmer",
+  "verse",
+] as const;
+
+const OPENAI_TO_GEMINI_VOICE: Record<string, string> = {
+  alloy: "Kore",
+  ash: "Fenrir",
+  ballad: "Orus",
+  coral: "Zephyr",
+  echo: "Charon",
+  sage: "Leda",
+  shimmer: "Aoede",
+  verse: "Puck",
+};
+
+const GEMINI_TO_OPENAI_VOICE: Record<string, string> = {
+  kore: "alloy",
+  fenrir: "ash",
+  orus: "ballad",
+  zephyr: "coral",
+  charon: "echo",
+  leda: "sage",
+  aoede: "shimmer",
+  puck: "verse",
+};
+
+const GEMINI_VOICE_BY_LOWER = new Map<string, string>(
+  GEMINI_VOICE_NAMES.map((name) => [name.toLowerCase(), name])
+);
+
+const OPENAI_VOICE_BY_LOWER = new Map<string, string>(
+  OPENAI_VOICE_NAMES.map((name) => [name.toLowerCase(), name])
+);
+
+export function resolveGeminiVoiceName(voiceName?: string): string {
+  const normalized = voiceName?.trim().toLowerCase();
+  if (!normalized) return "Kore";
+
+  const direct = GEMINI_VOICE_BY_LOWER.get(normalized);
+  if (direct) return direct;
+
+  return OPENAI_TO_GEMINI_VOICE[normalized] ?? "Kore";
+}
+
+export function resolveOpenAIVoiceName(voiceName?: string): string {
+  const normalized = voiceName?.trim().toLowerCase();
+  if (!normalized) return "alloy";
+
+  const direct = OPENAI_VOICE_BY_LOWER.get(normalized);
+  if (direct) return direct;
+
+  return GEMINI_TO_OPENAI_VOICE[normalized] ?? "alloy";
 }
