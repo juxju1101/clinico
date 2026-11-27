@@ -1,11 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { CheckCircle2 } from "lucide-react";
+import {
+  getChatSessionById,
+  upsertChatSession,
+  type ChatSessionStatus,
+} from "@/lib/chat-sessions";
 import { ROLE_PATIENTS, type PatientProfile } from "@/lib/clinical-presets";
 import { AvatarViewport } from "@/modules/avatar";
 import type { EmotionState } from "@/types/patient";
 import {
+  Button,
   ChatTranscript,
   InteractionDock,
   MobileFrame,
@@ -32,26 +39,48 @@ interface BrowserSpeechRecognition {
 }
 
 export function PatientSessionView() {
+  const router = useRouter();
   const searchParams = useSearchParams();
+  const sessionIdParam = searchParams.get("sessionId");
   const roleParam = searchParams.get("role") ?? "family-doctor";
   const difficultyParam = Number(searchParams.get("difficulty") ?? "5");
-  const difficulty = Number.isFinite(difficultyParam)
-    ? Math.max(1, Math.min(10, Math.round(difficultyParam)))
-    : 5;
+
+  const initialStored = useMemo(() => {
+    if (!sessionIdParam) return undefined;
+    return getChatSessionById(sessionIdParam);
+  }, [sessionIdParam]);
+
+  const effectiveRoleId = initialStored?.roleId ?? roleParam;
+  const difficulty = initialStored
+    ? initialStored.difficulty
+    : Number.isFinite(difficultyParam)
+      ? Math.max(1, Math.min(10, Math.round(difficultyParam)))
+      : 5;
 
   const profile = useMemo<PatientProfile>(() => {
-    return ROLE_PATIENTS[roleParam] ?? ROLE_PATIENTS["family-doctor"];
-  }, [roleParam]);
+    return ROLE_PATIENTS[effectiveRoleId] ?? ROLE_PATIENTS["family-doctor"];
+  }, [effectiveRoleId]);
 
+  const [sessionId] = useState<string>(
+    () => initialStored?.id ?? `session-${crypto.randomUUID()}`
+  );
+  const [status, setStatus] = useState<ChatSessionStatus>(
+    () => initialStored?.status ?? "in_progress"
+  );
   const [mode, setMode] = useState<InteractionMode>("talk");
-  const [messages, setMessages] = useState<ChatBubbleItem[]>(() => [
-    {
-      id: "opening-line",
-      speaker: "patient",
-      text: profile.openingLine,
-    },
-  ]);
-  const [emotion, setEmotion] = useState<EmotionState>(profile.initialEmotion);
+  const [messages, setMessages] = useState<ChatBubbleItem[]>(
+    () =>
+      initialStored?.messages ?? [
+        {
+          id: "opening-line",
+          speaker: "patient",
+          text: profile.openingLine,
+        },
+      ]
+  );
+  const [emotion, setEmotion] = useState<EmotionState>(
+    () => initialStored?.emotion ?? profile.initialEmotion
+  );
   const [draftText, setDraftText] = useState("");
   const [interimVoiceText, setInterimVoiceText] = useState("");
   const [isListening, setIsListening] = useState(false);
@@ -59,17 +88,46 @@ export function PatientSessionView() {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [audioEnabled, setAudioEnabled] = useState(true);
   const [voiceError, setVoiceError] = useState<string | null>(null);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [elapsedSeconds, setElapsedSeconds] = useState(
+    () => initialStored?.elapsedSeconds ?? 0
+  );
 
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const speakTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const elapsedSecondsRef = useRef<number>(elapsedSeconds);
 
+  useEffect(() => {
+    elapsedSecondsRef.current = elapsedSeconds;
+  }, [elapsedSeconds]);
+
+  // Elapsed timer
   useEffect(() => {
     const id = setInterval(() => {
       setElapsedSeconds((s) => s + 1);
     }, 1000);
     return () => clearInterval(id);
   }, []);
+
+  // Persist session updates on conversation/status changes and unmount
+  useEffect(() => {
+    const persist = () => {
+      upsertChatSession({
+        id: sessionId,
+        roleId: profile.roleId,
+        roleName: profile.roleName,
+        patientName: profile.patientName,
+        patientMeta: profile.patientMeta,
+        difficulty,
+        status,
+        elapsedSeconds: elapsedSecondsRef.current,
+        updatedAt: "Just now",
+        emotion,
+        messages,
+      });
+    };
+    persist();
+    return persist;
+  }, [sessionId, profile, difficulty, status, emotion, messages]);
 
   useEffect(() => {
     return () => {
@@ -133,6 +191,7 @@ export function PatientSessionView() {
 
       const nextHistory = [...messages, userMsg];
       setMessages(nextHistory);
+      setStatus("in_progress");
       if (via === "write") setDraftText("");
       setInterimVoiceText("");
       setIsThinking(true);
@@ -281,6 +340,23 @@ export function PatientSessionView() {
     });
   }
 
+  function handleCompleteSession() {
+    upsertChatSession({
+      id: sessionId,
+      roleId: profile.roleId,
+      roleName: profile.roleName,
+      patientName: profile.patientName,
+      patientMeta: profile.patientMeta,
+      difficulty,
+      status: "completed",
+      elapsedSeconds,
+      updatedAt: "Just now",
+      emotion,
+      messages,
+    });
+    router.push("/");
+  }
+
   return (
     <MobileFrame label="Patient consultation screen">
       <MobileFrameHeader
@@ -293,10 +369,30 @@ export function PatientSessionView() {
             <span className="text-primary">Lv.{difficulty}</span>
           </div>
         }
-        right={<TimerBadge seconds={elapsedSeconds} showLiveDot />}
+        right={
+          <div className="flex items-center gap-1.5">
+            <TimerBadge seconds={elapsedSeconds} showLiveDot />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleCompleteSession}
+              title="Finish consultation"
+              className="h-6 rounded-full px-2 text-[10px]"
+            >
+              <CheckCircle2 className="h-3 w-3 text-primary" />
+              Done
+            </Button>
+          </div>
+        }
       />
 
-      <div className="flex flex-1 flex-col gap-3 overflow-hidden px-4 pt-3.5">
+      <div
+        className={
+          mode === "talk"
+            ? "flex flex-1 flex-col justify-center overflow-hidden px-4 py-4"
+            : "flex flex-1 flex-col gap-3 overflow-hidden px-4 pt-3.5"
+        }
+      >
         <AvatarViewport
           patientName={profile.patientName}
           patientMeta={profile.patientMeta}
@@ -306,13 +402,16 @@ export function PatientSessionView() {
           isThinking={isThinking}
           audioEnabled={audioEnabled}
           onToggleAudio={handleToggleAudio}
+          className={mode === "talk" ? "flex-1 justify-center py-6" : undefined}
         />
 
-        <ChatTranscript
-          messages={messages}
-          interimText={interimVoiceText}
-          isThinking={isThinking}
-        />
+        {mode === "write" && (
+          <ChatTranscript
+            messages={messages}
+            interimText={interimVoiceText}
+            isThinking={isThinking}
+          />
+        )}
       </div>
 
       <MobileFrameFooter>

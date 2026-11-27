@@ -6,6 +6,10 @@ export {
   type ButtonVariant,
 } from "./Button";
 export {
+  ChatSessionCard,
+  type ChatSessionCardProps,
+} from "./ChatSessionCard";
+export {
   ChatTranscript,
   type ChatBubbleItem,
   type ChatTranscriptProps,

@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import { DesktopPlaceholder } from "@/components/desktop/DesktopPlaceholder";
+import { ResponsiveView } from "@/components/layout/ResponsiveView";
 import { PatientSessionView } from "@/components/patient/PatientSessionView";
 
 export default function PatientPage() {
@@ -10,7 +12,15 @@ export default function PatientPage() {
         </div>
       }
     >
-      <PatientSessionView />
+      <ResponsiveView
+        mobile={<PatientSessionView />}
+        desktop={
+          <DesktopPlaceholder
+            sectionTitle="Patient Consultation"
+            mobilePreview={<PatientSessionView />}
+          />
+        }
+      />
     </Suspense>
   );
 }
