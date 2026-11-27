@@ -149,6 +149,36 @@ export class TalkingHeadAvatar implements AvatarController {
     this.smoothed = 0;
   }
 
+  setMouthLevel(level: number): void {
+    if (!this.head) return;
+    const target = clamp(level, 0, 1);
+    const k = target > this.smoothed ? 0.55 : 0.25;
+    this.smoothed += (target - this.smoothed) * k;
+    const open = this.smoothed;
+
+    if (open < 0.04) {
+      if (++this.silentFrames > 12) this.releaseMouth();
+      return;
+    }
+    this.silentFrames = 0;
+
+    const t = performance.now();
+    const wobble = 0.88 + 0.12 * Math.sin(t / 70);
+    const round = 0.25 + 0.2 * Math.sin(t / 190);
+    const spread = 0.2 + 0.15 * Math.cos(t / 150);
+
+    this.setMouth({
+      jawOpen: open * 0.35,
+      viseme_aa: open * (1 - round * 0.5) * 0.85 * wobble,
+      viseme_O: open * round * 0.65,
+      viseme_U: open * round * 0.25,
+      viseme_E: open * spread * 0.45,
+      viseme_I: open * spread * 0.25,
+      viseme_SS: 0,
+      viseme_FF: 0,
+    });
+  }
+
   dispose(): void {
     this.detachAudio();
     this.head?.dispose();

@@ -52,6 +52,8 @@ export interface AvatarController {
   attachAudioStream(stream: MediaStream): void;
   /** Lip-sync to an <audio>/<video> element (used by the lab for test files). Plays the sound too. */
   attachAudioElement(el: HTMLMediaElement): void;
+  /** Drive mouth openness directly from an external 0..1 RMS amplitude (e.g. from useVoiceSession). */
+  setMouthLevel(level: number): void;
   detachAudio(): void;
   /** Convenience: apply an EmotionEvent coming from the event bus. */
   applyEmotion(e: EmotionEvent): void;

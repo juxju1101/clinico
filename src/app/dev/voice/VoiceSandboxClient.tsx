@@ -1,7 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import type { NewCaseRow } from "@/db/schema";
+import type {
+  AvatarConfig,
+  AvatarController,
+  AvatarMood,
+} from "@/modules/avatar/types";
 import { compilePatientPrompt } from "@/modules/patient-engine/promptBuilder";
 import {
   resolveGeminiVoiceName,
@@ -12,6 +18,30 @@ import {
   type VoiceEmotionEvent,
   type VoiceProvider,
 } from "@/modules/voice";
+
+const AvatarView = dynamic(
+  () =>
+    import("@/modules/avatar/AvatarView").then((module) => module.AvatarView),
+  { ssr: false }
+);
+
+function voiceEmotionToAvatarMood(emotion: VoiceEmotion): {
+  mood: AvatarMood;
+  intensity: number;
+} {
+  switch (emotion) {
+    case "calm":
+      return { mood: "neutral", intensity: 1 };
+    case "anxious":
+      return { mood: "anxious", intensity: 0.85 };
+    case "defensive":
+      return { mood: "angry", intensity: 0.5 };
+    case "in_pain":
+      return { mood: "pain", intensity: 1 };
+    case "relieved":
+      return { mood: "happy", intensity: 0.75 };
+  }
+}
 
 interface VoiceHealthResponse {
   ok: boolean;
@@ -210,11 +240,42 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
     logEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [logEntries.length]);
 
-  // Smooth 60fps RMS amplitude meter from audioAmplitudeRef
+  const avatarControllerRef = useRef<AvatarController | null>(null);
+  const isSpeakingRef = useRef<boolean>(session.isSpeaking);
+  useEffect(() => {
+    isSpeakingRef.current = session.isSpeaking;
+  }, [session.isSpeaking]);
+
+  const avatarConfig = useMemo<AvatarConfig>(
+    () => ({
+      url: "/avatars/brunette.glb",
+      body: "F",
+      cameraView: "upper",
+      mood: "neutral",
+    }),
+    []
+  );
+
+  const handleAvatarReady = useCallback((controller: AvatarController) => {
+    avatarControllerRef.current = controller;
+  }, []);
+
+  // Sync live set_emotion tool calls to the 3D avatar mood
+  useEffect(() => {
+    const { mood, intensity } = voiceEmotionToAvatarMood(session.emotion);
+    avatarControllerRef.current?.setMood(mood, intensity);
+  }, [session.emotion]);
+
+  // Smooth 60fps RMS amplitude meter + avatar mouth lip-sync from audioAmplitudeRef
   useEffect(() => {
     let rafId = 0;
     const tick = () => {
-      setLiveAmplitude(session.audioAmplitudeRef.current);
+      const raw = session.audioAmplitudeRef.current;
+      setLiveAmplitude(raw);
+      const openness = isSpeakingRef.current
+        ? Math.min(1, Math.max(0, raw * 2.5))
+        : 0;
+      avatarControllerRef.current?.setMouthLevel(openness);
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
@@ -865,8 +926,37 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
             </section>
           </div>
 
-          {/* Right Column: Live Telemetry & Scrolling Transcript */}
+          {/* Right Column: Live 3D Avatar, Telemetry & Scrolling Transcript */}
           <div className="lg:col-span-7 flex flex-col gap-4">
+            {/* Live 3D Patient Avatar */}
+            <section className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-zinc-200">
+                  Live 3D Patient Avatar
+                </h2>
+                <div className="flex items-center gap-2 text-xs font-mono">
+                  <span
+                    className={`px-2 py-0.5 rounded border ${
+                      EMOTION_BADGE_CLASSES[session.emotion]
+                    }`}
+                  >
+                    {session.emotion} →{" "}
+                    {voiceEmotionToAvatarMood(session.emotion).mood}
+                  </span>
+                  <span className="text-zinc-400">
+                    {session.isSpeaking ? "SPEAKING" : "IDLE"}
+                  </span>
+                </div>
+              </div>
+              <div className="relative h-72 w-full overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950">
+                <AvatarView
+                  config={avatarConfig}
+                  onReady={handleAvatarReady}
+                  className="h-full w-full"
+                />
+              </div>
+            </section>
+
             {/* Telemetry Panel */}
             <section className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-3">
               <div className="flex items-center justify-between">
