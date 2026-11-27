@@ -1,8 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-
-const DEFAULT_GEMINI_LIVE_MODEL = "gemini-2.5-flash-native-audio-preview-12-2025";
+import { DEFAULT_GEMINI_LIVE_MODEL } from "@/modules/voice/types";
 
 const GeminiTokenRequestSchema = z
   .object({

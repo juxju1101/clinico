@@ -2,6 +2,10 @@ import type { EmotionState } from "@/types/patient";
 
 export type VoiceProvider = "gemini" | "openai";
 
+export const DEFAULT_GEMINI_LIVE_MODEL = "gemini-3.8-live";
+export const DEFAULT_OPENAI_REALTIME_MODEL =
+  "gpt-4o-realtime-preview-2024-12-17";
+
 export type VoiceStatus =
   | "idle"
   | "connecting"

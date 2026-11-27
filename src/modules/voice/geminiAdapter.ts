@@ -12,6 +12,7 @@ import {
   TARGET_INPUT_SAMPLE_RATE,
 } from "./audioIO";
 import {
+  DEFAULT_GEMINI_LIVE_MODEL,
   SET_EMOTION_TOOL_DESCRIPTION,
   SET_EMOTION_TOOL_NAME,
   VOICE_EMOTIONS,
@@ -26,7 +27,7 @@ import {
 
 interface GeminiTokenResponse {
   token: string;
-  model: string;
+  model?: string;
 }
 
 export class GeminiLiveAdapter implements VoiceAdapter {
@@ -119,12 +120,14 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         GeminiTokenResponse & { error?: string }
       >;
 
-      if (!tokenRes.ok || !tokenJson.token || !tokenJson.model) {
+      if (!tokenRes.ok || !tokenJson.token) {
         throw new Error(
           tokenJson.error ??
             `Failed to fetch Gemini ephemeral token (HTTP ${tokenRes.status}).`
         );
       }
+
+      const model = tokenJson.model?.trim() || DEFAULT_GEMINI_LIVE_MODEL;
 
       if (seq !== this.connectSeq || this.manualDisconnect) {
         await this.cleanupResources();
@@ -142,7 +145,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       );
 
       const session = await ai.live.connect({
-        model: tokenJson.model,
+        model,
         config: {
           responseModalities: [Modality.AUDIO],
           systemInstruction: {
