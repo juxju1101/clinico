@@ -36,7 +36,7 @@ export default function AvatarLab() {
 
 function AvatarLabControls() {
   const [avatarIdx, setAvatarIdx] = useState(0);
-  const [view, setView] = useState<(typeof VIEWS)[number]>('full');
+  const [view, setView] = useState<(typeof VIEWS)[number]>('upper');
   const [mood, setMood] = useState<AvatarMood>('neutral');
   const [intensity, setIntensity] = useState(1);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
@@ -146,6 +146,9 @@ function AvatarLabControls() {
           <h1 className="mt-1 text-4xl font-extrabold tracking-tight">
             Avatar <span className="text-vip-accent">lab</span>
           </h1>
+          <p className="mt-2 text-sm text-vip-muted">
+            Developer test controls for camera framing, patient expressions, and lip-sync.
+          </p>
         </header>
 
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(360px,1fr)]">

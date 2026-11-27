@@ -51,6 +51,8 @@ export class TalkingHeadAvatar implements AvatarController {
         avatarIdleEyeContact: 0.5,
         avatarSpeakingEyeContact: 0.7,
         modelFPS: 30,
+        // TalkingHead multiplies this by devicePixelRatio. Supersample lower-density displays.
+        modelPixelRatio: Math.max(1, Math.min(1.5, 2 / window.devicePixelRatio)),
         lightAmbientIntensity: 2,
         lightDirectColor: 0x8899cc,
       });
