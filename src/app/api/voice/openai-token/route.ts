@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { resolveOpenAIVoiceName } from "@/modules/voice/types";
 
-const DEFAULT_OPENAI_REALTIME_MODEL = "gpt-4o-realtime-preview-2024-12-17";
+const DEFAULT_OPENAI_REALTIME_MODEL = "gpt-realtime";
 
 const OpenAITokenRequestSchema = z
   .object({
@@ -14,7 +14,34 @@ const OpenAITokenRequestSchema = z
   })
   .optional();
 
-interface OpenAISessionApiResponse {
+interface OpenAIErrorBody {
+  error?: {
+    message?: string;
+    type?: string;
+    code?: string;
+  };
+}
+
+interface OpenAIClientSecretApiResponse extends OpenAIErrorBody {
+  value?: string;
+  expires_at?: number;
+  client_secret?: {
+    value?: string;
+    expires_at?: number;
+  };
+  session?: {
+    id?: string;
+    model?: string;
+    voice?: string;
+    audio?: {
+      output?: {
+        voice?: string;
+      };
+    };
+  };
+}
+
+interface OpenAISessionApiResponse extends OpenAIErrorBody {
   id?: string;
   model?: string;
   voice?: string;
@@ -24,12 +51,25 @@ interface OpenAISessionApiResponse {
   };
 }
 
+function extractOpenAIErrorMessage(
+  data: unknown,
+  fallbackStatus: number
+): string {
+  if (data && typeof data === "object" && "error" in data) {
+    const err = (data as OpenAIErrorBody).error;
+    if (err?.message && typeof err.message === "string") {
+      return err.message;
+    }
+  }
+  return `OpenAI Realtime API returned HTTP ${fallbackStatus}.`;
+}
+
 export async function POST(request: Request) {
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) {
     return NextResponse.json(
-      { error: "OPENAI_API_KEY is not configured on the server." },
-      { status: 500 }
+      { error: "OPENAI_API_KEY is not configured in .env" },
+      { status: 503 }
     );
   }
 
@@ -54,14 +94,80 @@ export async function POST(request: Request) {
   }
 
   const model =
-    body?.model ??
-    process.env.OPENAI_REALTIME_MODEL?.trim() ??
+    body?.model ||
+    process.env.OPENAI_REALTIME_MODEL?.trim() ||
     DEFAULT_OPENAI_REALTIME_MODEL;
   const voice = resolveOpenAIVoiceName(body?.voiceName ?? body?.voice);
   const instructions = body?.systemPrompt ?? body?.instructions;
 
   try {
-    const response = await fetch(
+    // 1. Try GA Realtime ephemeral secret endpoint first
+    const gaResponse = await fetch(
+      "https://api.openai.com/v1/realtime/client_secrets",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          session: {
+            type: "realtime",
+            model,
+          },
+        }),
+      }
+    );
+
+    const gaData = (await gaResponse
+      .json()
+      .catch(() => ({}))) as OpenAIClientSecretApiResponse;
+
+    if (gaResponse.ok) {
+      const clientSecret = gaData.value ?? gaData.client_secret?.value;
+      if (!clientSecret) {
+        return NextResponse.json(
+          {
+            error:
+              "OpenAI Realtime client_secrets response missing client secret value.",
+          },
+          { status: 502 }
+        );
+      }
+
+      return NextResponse.json(
+        {
+          clientSecret,
+          expiresAt:
+            gaData.expires_at ?? gaData.client_secret?.expires_at ?? null,
+          model: gaData.session?.model ?? model,
+          voice:
+            gaData.session?.audio?.output?.voice ??
+            gaData.session?.voice ??
+            voice,
+          sessionId: gaData.session?.id ?? null,
+          endpointUsed: "client_secrets" as const,
+        },
+        {
+          status: 200,
+          headers: { "Cache-Control": "no-store" },
+        }
+      );
+    }
+
+    // Surface auth/quota errors immediately; fall back to /v1/realtime/sessions on 404/400
+    if (gaResponse.status !== 404 && gaResponse.status !== 400) {
+      return NextResponse.json(
+        {
+          error: extractOpenAIErrorMessage(gaData, gaResponse.status),
+          details: gaData,
+        },
+        { status: gaResponse.status }
+      );
+    }
+
+    // 2. Fallback to legacy /v1/realtime/sessions endpoint
+    const legacyResponse = await fetch(
       "https://api.openai.com/v1/realtime/sessions",
       {
         method: "POST",
@@ -89,18 +195,21 @@ export async function POST(request: Request) {
       }
     );
 
-    const data = (await response.json()) as OpenAISessionApiResponse;
-    if (!response.ok) {
+    const legacyData = (await legacyResponse
+      .json()
+      .catch(() => ({}))) as OpenAISessionApiResponse;
+
+    if (!legacyResponse.ok) {
       return NextResponse.json(
         {
-          error: "Failed to mint OpenAI Realtime session token.",
-          details: data,
+          error: extractOpenAIErrorMessage(legacyData, legacyResponse.status),
+          details: legacyData,
         },
-        { status: response.status }
+        { status: legacyResponse.status }
       );
     }
 
-    const clientSecret = data.client_secret?.value;
+    const clientSecret = legacyData.client_secret?.value;
     if (!clientSecret) {
       return NextResponse.json(
         { error: "OpenAI Realtime session response missing client_secret." },
@@ -111,10 +220,11 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         clientSecret,
-        expiresAt: data.client_secret?.expires_at ?? null,
-        model: data.model ?? model,
-        voice: data.voice ?? voice,
-        sessionId: data.id ?? null,
+        expiresAt: legacyData.client_secret?.expires_at ?? null,
+        model: legacyData.model ?? model,
+        voice: legacyData.voice ?? voice,
+        sessionId: legacyData.id ?? null,
+        endpointUsed: "sessions" as const,
       },
       {
         status: 200,
@@ -124,7 +234,12 @@ export async function POST(request: Request) {
   } catch (err) {
     console.error("Error contacting OpenAI Realtime API:", err);
     return NextResponse.json(
-      { error: "Failed to contact OpenAI Realtime API." },
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "Failed to contact OpenAI Realtime API.",
+      },
       { status: 502 }
     );
   }

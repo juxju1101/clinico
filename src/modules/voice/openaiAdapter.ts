@@ -141,7 +141,10 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
       });
 
       const tokenJson = (await tokenRes.json().catch(() => ({}))) as Partial<
-        OpenAITokenResponse & { error?: string }
+        OpenAITokenResponse & {
+          error?: string;
+          endpointUsed?: "client_secrets" | "sessions";
+        }
       >;
 
       if (!tokenRes.ok || !tokenJson.clientSecret || !tokenJson.model) {
@@ -345,22 +348,47 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
         throw new Error("Failed to create WebRTC SDP offer.");
       }
 
-      const sdpResponse = await fetch(
-        `https://api.openai.com/v1/realtime?model=${encodeURIComponent(tokenJson.model)}`,
-        {
+      const sdpUrls =
+        tokenJson.endpointUsed === "sessions"
+          ? [
+              `https://api.openai.com/v1/realtime?model=${encodeURIComponent(tokenJson.model)}`,
+            ]
+          : [
+              "https://api.openai.com/v1/realtime/calls",
+              `https://api.openai.com/v1/realtime?model=${encodeURIComponent(tokenJson.model)}`,
+            ];
+
+      let sdpResponse: Response | null = null;
+      let lastSdpErrorText = "";
+
+      for (const sdpUrl of sdpUrls) {
+        const res = await fetch(sdpUrl, {
           method: "POST",
           headers: {
             Authorization: `Bearer ${tokenJson.clientSecret}`,
             "Content-Type": "application/sdp",
           },
           body: offer.sdp,
-        }
-      );
+        });
 
-      if (!sdpResponse.ok) {
-        const detailText = await sdpResponse.text().catch(() => "");
+        if (res.ok) {
+          sdpResponse = res;
+          break;
+        }
+
+        lastSdpErrorText = await res.text().catch(() => "");
+        if (res.status !== 404 && res.status !== 400) {
+          throw new Error(
+            `OpenAI Realtime SDP exchange failed (HTTP ${res.status})${lastSdpErrorText ? `: ${lastSdpErrorText}` : "."}`
+          );
+        }
+        sdpResponse = res;
+      }
+
+      if (!sdpResponse || !sdpResponse.ok) {
+        const status = sdpResponse?.status ?? 502;
         throw new Error(
-          `OpenAI Realtime SDP exchange failed (HTTP ${sdpResponse.status})${detailText ? `: ${detailText}` : "."}`
+          `OpenAI Realtime SDP exchange failed (HTTP ${status})${lastSdpErrorText ? `: ${lastSdpErrorText}` : "."}`
         );
       }
 
