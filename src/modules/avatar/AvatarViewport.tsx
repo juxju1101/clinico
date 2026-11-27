@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import type { AvatarViewportProps } from "./types";
+import type { AvatarViewportProps } from "./viewport-types";
 
 const EMOTION_BADGE_STYLES: Record<AvatarViewportProps["emotion"], string> = {
   neutral: "bg-slate-800 text-slate-200 border-slate-700",
