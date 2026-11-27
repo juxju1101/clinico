@@ -10,8 +10,14 @@ export interface LipSyncFrame {
 export interface AvatarViewportProps {
   emotion: EmotionState;
   isSpeaking?: boolean;
+  isListening?: boolean;
+  isThinking?: boolean;
   lipSync?: LipSyncFrame;
   renderer?: AvatarRendererKind;
   preset?: string;
+  patientName?: string;
+  patientMeta?: string;
+  audioEnabled?: boolean;
+  onToggleAudio?: () => void;
   className?: string;
 }

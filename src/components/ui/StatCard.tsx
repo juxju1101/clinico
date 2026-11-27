@@ -21,18 +21,18 @@ export function StatCard({
   return (
     <div
       className={cn(
-        "flex flex-col gap-1.5 rounded-xl border border-slate-800 bg-slate-900/60 p-4",
+        "flex flex-col gap-1.5 rounded-xl border border-border bg-surface p-4 shadow-subtle",
         className
       )}
     >
-      <div className="flex items-center justify-between text-xs text-slate-400">
+      <div className="flex items-center justify-between text-xs text-muted">
         <span>{label}</span>
         {icon}
       </div>
-      <div className="text-2xl font-semibold tracking-tight text-slate-100">
+      <div className="font-mono text-2xl font-semibold tracking-tight tabular-nums text-foreground">
         {value}
       </div>
-      {hint && <p className="text-xs text-slate-500">{hint}</p>}
+      {hint && <p className="text-xs text-muted">{hint}</p>}
     </div>
   );
 }

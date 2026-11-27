@@ -1,61 +1,258 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { Volume2, VolumeX } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { EmotionState } from "@/types/patient";
 import type { AvatarViewportProps } from "./types";
 
-const EMOTION_BADGE_STYLES: Record<AvatarViewportProps["emotion"], string> = {
-  neutral: "bg-slate-800 text-slate-200 border-slate-700",
-  anxious: "bg-amber-950/70 text-amber-200 border-amber-700/60",
-  in_pain: "bg-rose-950/70 text-rose-200 border-rose-700/60",
-  defensive: "bg-orange-950/70 text-orange-200 border-orange-700/60",
-  cooperative: "bg-emerald-950/70 text-emerald-200 border-emerald-700/60",
-  confused: "bg-indigo-950/70 text-indigo-200 border-indigo-700/60",
-  relieved: "bg-teal-950/70 text-teal-200 border-teal-700/60",
-  distressed: "bg-red-950/70 text-red-200 border-red-700/60",
+const EMOTION_LABELS: Record<EmotionState, string> = {
+  neutral: "Calm",
+  anxious: "Anxious",
+  in_pain: "In Pain",
+  defensive: "Guarded",
+  cooperative: "Cooperative",
+  confused: "Confused",
+  relieved: "Relieved",
+  distressed: "Distressed",
 };
 
 /**
- * Modular viewport wrapper for 2D/3D patient avatar rendering,
- * lip-sync animation, and live emotion state display.
+ * Modular viewport for 2D/3D patient avatar rendering,
+ * lip-sync animation, and live emotion/status display.
  */
 export function AvatarViewport({
   emotion,
   isSpeaking = false,
+  isListening = false,
+  isThinking = false,
   lipSync,
   renderer = "2d",
   preset = "default",
+  patientName,
+  patientMeta,
+  audioEnabled,
+  onToggleAudio,
   className,
 }: AvatarViewportProps) {
-  const mouthScale = isSpeaking ? Math.max(0.2, lipSync?.amplitude ?? 0.5) : 0.1;
+  const [autoAmplitude, setAutoAmplitude] = useState(0.2);
+
+  useEffect(() => {
+    if (!isSpeaking || typeof lipSync?.amplitude === "number") return;
+    const interval = setInterval(() => {
+      setAutoAmplitude(0.25 + Math.random() * 0.75);
+    }, 110);
+    return () => clearInterval(interval);
+  }, [isSpeaking, lipSync?.amplitude]);
+
+  const effectiveAmplitude =
+    typeof lipSync?.amplitude === "number" ? lipSync.amplitude : autoAmplitude;
+
+  const statusText = isListening
+    ? "Listening to you…"
+    : isThinking
+      ? "Thinking…"
+      : isSpeaking
+        ? "Speaking…"
+        : "Ready";
+
+  const browOffset =
+    emotion === "anxious" || emotion === "in_pain" || emotion === "distressed"
+      ? -2
+      : emotion === "defensive"
+        ? 1.5
+        : 0;
+
+  const mouthHeight = isSpeaking ? 3 + effectiveAmplitude * 9 : 2.5;
+  const mouthCurve =
+    emotion === "relieved" || emotion === "cooperative"
+      ? 2.5
+      : emotion === "in_pain" || emotion === "anxious" || emotion === "defensive"
+        ? -2
+        : 0;
 
   return (
-    <div
+    <section
+      aria-label="Patient avatar"
       data-renderer={renderer}
       data-preset={preset}
       className={cn(
-        "relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl border border-slate-800 bg-slate-950 text-slate-200",
+        "relative flex flex-col items-center justify-between overflow-hidden rounded-2xl border border-border bg-surface px-4 pb-3.5 pt-4 text-foreground shadow-subtle",
         className
       )}
     >
-      <div className="flex flex-col items-center gap-3">
+      {/* Subtle Decorative Aura */}
+      <div
+        aria-hidden="true"
+        className={cn(
+          "pointer-events-none absolute inset-x-0 top-0 h-44 transition-opacity duration-500",
+          isSpeaking || isListening ? "opacity-100" : "opacity-50"
+        )}
+        style={{
+          background: isListening
+            ? "radial-gradient(circle at 50% 42%, rgba(77, 169, 255, 0.16), transparent 68%)"
+            : "radial-gradient(circle at 50% 42%, rgba(0, 214, 201, 0.15), transparent 68%)",
+        }}
+      />
+
+      {/* Top Overlay: Emotion Tag & Optional Audio Toggle */}
+      <div className="relative z-10 flex w-full items-center justify-between">
+        <span className="rounded-full border border-secondary/40 bg-secondary/10 px-2.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-foreground dark:text-secondary">
+          {EMOTION_LABELS[emotion]}
+        </span>
+
+        {onToggleAudio && (
+          <button
+            type="button"
+            onClick={onToggleAudio}
+            aria-label={
+              audioEnabled ? "Mute patient voice" : "Unmute patient voice"
+            }
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-border bg-background/80 text-muted transition-colors hover:border-primary hover:text-primary"
+          >
+            {audioEnabled ? (
+              <Volume2 className="h-3.5 w-3.5 text-primary" />
+            ) : (
+              <VolumeX className="h-3.5 w-3.5" />
+            )}
+          </button>
+        )}
+      </div>
+
+      {/* Hero Avatar Portrait */}
+      <div className="relative z-10 my-2 flex items-center justify-center">
         <div
           aria-hidden="true"
-          className="flex h-20 w-20 items-center justify-center rounded-full border border-slate-700 bg-slate-900"
-        >
-          <div
-            className="w-8 rounded-full bg-sky-400 transition-all duration-100"
-            style={{ height: `${Math.round(mouthScale * 24)}px` }}
-          />
-        </div>
-        <span
           className={cn(
-            "rounded-full border px-3 py-1 text-xs font-medium capitalize",
-            EMOTION_BADGE_STYLES[emotion]
+            "absolute h-36 w-36 rounded-full border transition-all duration-300",
+            isSpeaking
+              ? "scale-105 border-primary shadow-[0_0_24px_rgba(0,214,201,0.22)]"
+              : isListening
+                ? "scale-105 border-secondary shadow-[0_0_24px_rgba(77,169,255,0.22)]"
+                : "scale-100 border-border"
           )}
-        >
-          {emotion.replace("_", " ")}
-        </span>
+        />
+
+        <div className="relative flex h-32 w-32 items-center justify-center overflow-hidden rounded-full border border-border-strong bg-surface-muted dark:bg-background">
+          <svg
+            viewBox="0 0 120 120"
+            className="h-full w-full"
+            role="img"
+            aria-label={
+              patientName ? `${patientName} avatar` : "Patient avatar"
+            }
+          >
+            <rect
+              width="120"
+              height="120"
+              className="fill-[#f4f7fb] dark:fill-[#06152f]"
+            />
+
+            <path
+              d="M24 120 C24 94, 42 84, 60 84 C78 84, 96 94, 96 120 Z"
+              className="fill-[#0b2450] stroke-[#06152f]/20 dark:stroke-[#94a3b8]/30"
+              strokeWidth="1.5"
+            />
+            <path
+              d="M48 86 L60 97 L72 86"
+              fill="none"
+              stroke={isListening ? "#4da9ff" : "#00d6c9"}
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+
+            <rect
+              x="52"
+              y="70"
+              width="16"
+              height="16"
+              rx="6"
+              className="fill-[#143773]"
+            />
+
+            <rect
+              x="37"
+              y="26"
+              width="46"
+              height="52"
+              rx="22"
+              className="fill-[#0b2450] stroke-[#06152f]/30 dark:fill-[#19418a] dark:stroke-[#f4f7fb]/25"
+              strokeWidth="1.5"
+            />
+
+            <path
+              d="M37 46 C37 29, 48 22, 60 22 C72 22, 83 29, 83 46 C77 36, 68 33, 60 33 C52 33, 43 36, 37 46 Z"
+              className="fill-[#06152f] dark:fill-[#081c3f]"
+            />
+
+            <path
+              d={`M45 ${45 + browOffset} Q50 ${43 + browOffset} 54 ${45 + browOffset}`}
+              fill="none"
+              stroke="#94a3b8"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+            />
+            <path
+              d={`M66 ${45 + browOffset} Q70 ${43 + browOffset} 75 ${45 + browOffset}`}
+              fill="none"
+              stroke="#94a3b8"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+            />
+
+            <circle cx="50" cy="51" r="2.4" fill="#f4f7fb" />
+            <circle cx="70" cy="51" r="2.4" fill="#f4f7fb" />
+
+            {isSpeaking ? (
+              <rect
+                x="52"
+                y={64 - mouthHeight / 2}
+                width="16"
+                height={mouthHeight}
+                rx={mouthHeight / 2}
+                fill="#00d6c9"
+                className="transition-all duration-75"
+              />
+            ) : (
+              <path
+                d={`M52 64 Q60 ${64 + mouthCurve} 68 64`}
+                fill="none"
+                stroke="#f4f7fb"
+                strokeWidth="2"
+                strokeLinecap="round"
+                opacity="0.9"
+              />
+            )}
+          </svg>
+        </div>
       </div>
-    </div>
+
+      {/* Identity & Live Status */}
+      <div className="relative z-10 flex w-full flex-col items-center text-center">
+        {patientName && (
+          <h1 className="text-base font-semibold tracking-tight text-foreground">
+            {patientName}
+          </h1>
+        )}
+        {patientMeta && <p className="text-xs text-muted">{patientMeta}</p>}
+
+        <div className="mt-2.5 inline-flex items-center gap-2 rounded-full border border-border bg-background/85 px-3 py-1 text-[11px] text-foreground">
+          <span
+            className={cn(
+              "h-1.5 w-1.5 rounded-full",
+              isSpeaking
+                ? "animate-pulse bg-primary"
+                : isListening
+                  ? "animate-pulse bg-secondary"
+                  : isThinking
+                    ? "animate-pulse bg-muted"
+                    : "bg-primary"
+            )}
+          />
+          <span>{statusText}</span>
+        </div>
+      </div>
+    </section>
   );
 }

@@ -6,12 +6,14 @@ import { cn } from "@/lib/utils";
 export interface TimerBadgeProps {
   seconds: number;
   isWarning?: boolean;
+  showLiveDot?: boolean;
   className?: string;
 }
 
 export function TimerBadge({
   seconds,
   isWarning = false,
+  showLiveDot = false,
   className,
 }: TimerBadgeProps) {
   const mins = Math.floor(seconds / 60);
@@ -21,14 +23,23 @@ export function TimerBadge({
   return (
     <div
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-xs font-medium",
+        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium",
         isWarning
-          ? "border-amber-700/70 bg-amber-950/60 text-amber-200"
-          : "border-slate-700 bg-slate-900 text-slate-200",
+          ? "border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+          : "border-border bg-surface text-foreground",
         className
       )}
     >
-      <Clock className="h-3.5 w-3.5" />
+      {showLiveDot ? (
+        <span
+          className={cn(
+            "h-1.5 w-1.5 rounded-full",
+            isWarning ? "bg-amber-500" : "bg-primary"
+          )}
+        />
+      ) : (
+        <Clock className="h-3 w-3 text-primary" />
+      )}
       <span>{formatted}</span>
     </div>
   );
