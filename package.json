@@ -6,10 +6,13 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --import tsx --test \"tests/**/*.test.ts\"",
+    "validate:case": "tsx scripts/validate-patient-case.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
+    "ajv": "^8.20.0",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.4",
     "lucide-react": "^1.82.0",
