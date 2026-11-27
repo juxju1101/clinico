@@ -1,3 +1,12 @@
+import {
+  OpenAIRealtimeWebRTC,
+  RealtimeAgent,
+  RealtimeSession,
+  tool,
+  type RealtimeItem,
+  type RealtimeMessageItem,
+} from "@openai/agents/realtime";
+import { z } from "zod";
 import { MediaStreamAmplitudeMonitor } from "./audioIO";
 import {
   SET_EMOTION_TOOL_DESCRIPTION,
@@ -12,33 +21,62 @@ import {
   type VoiceStatus,
 } from "./types";
 
+const OPENAI_GA_REALTIME_MODEL = "gpt-realtime-2.1";
+
 interface OpenAITokenResponse {
   clientSecret: string;
-  model: string;
-  voice: string;
+  model?: string;
 }
 
-interface OpenAIRealtimeEvent {
-  type: string;
-  item_id?: string;
-  response_id?: string;
-  call_id?: string;
-  name?: string;
-  arguments?: string;
-  delta?: string;
-  transcript?: string;
-  text?: string;
-  response?: {
-    id?: string;
-  };
-  error?: {
-    message?: string;
-  };
-}
-
-interface PendingTranscriptEntry {
+interface EmittedTranscriptState {
   id: string;
   text: string;
+  isFinal: boolean;
+  source: "voice" | "text";
+}
+
+interface PendingTextMessage {
+  id: string;
+  text: string;
+}
+
+function extractMessageText(item: RealtimeMessageItem): {
+  text: string;
+  hasInputText: boolean;
+} {
+  const parts: string[] = [];
+  let hasInputText = false;
+
+  for (const part of item.content) {
+    if (part.type === "input_text") {
+      hasInputText = true;
+      if (part.text) parts.push(part.text);
+    } else if (part.type === "output_text") {
+      if (part.text) parts.push(part.text);
+    } else if (part.type === "input_audio" || part.type === "output_audio") {
+      if (part.transcript) parts.push(part.transcript);
+    }
+  }
+
+  return {
+    text: parts.join(" ").trim(),
+    hasInputText,
+  };
+}
+
+function normalizeSessionError(err: unknown): Error {
+  if (err instanceof Error) return err;
+  if (err && typeof err === "object") {
+    const record = err as Record<string, unknown>;
+    if (record.error) return normalizeSessionError(record.error);
+    if (typeof record.message === "string" && record.message.trim()) {
+      return new Error(record.message);
+    }
+  }
+  if (typeof err === "string" && err.trim()) {
+    return new Error(err);
+  }
+  return new Error("OpenAI Realtime session error.");
 }
 
 export class OpenAIRealtimeAdapter implements VoiceAdapter {
@@ -54,8 +92,8 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
   private _status: VoiceStatus = "idle";
   private _isMuted = false;
 
-  private peerConnection: RTCPeerConnection | null = null;
-  private dataChannel: RTCDataChannel | null = null;
+  private session: RealtimeSession | null = null;
+  private transport: OpenAIRealtimeWebRTC | null = null;
   private localStream: MediaStream | null = null;
   private remoteAudioEl: HTMLAudioElement | null = null;
   private amplitudeMonitor: MediaStreamAmplitudeMonitor | null = null;
@@ -64,11 +102,9 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
   private manualDisconnect = false;
   private pendingLatencyStartMs: number | null = null;
   private isResponseActive = false;
-  private currentResponseHasOutput = false;
-  private pendingToolResponseNeedsReply = false;
 
-  private userTranscripts = new Map<string, PendingTranscriptEntry>();
-  private assistantTranscripts = new Map<string, PendingTranscriptEntry>();
+  private emittedTranscripts = new Map<string, EmittedTranscriptState>();
+  private pendingTextMessages: PendingTextMessage[] = [];
 
   constructor(callbacks?: VoiceAdapterCallbacks) {
     if (callbacks) {
@@ -104,16 +140,12 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
     this.manualDisconnect = false;
     this.pendingLatencyStartMs = null;
     this.isResponseActive = false;
-    this.currentResponseHasOutput = false;
-    this.pendingToolResponseNeedsReply = false;
 
     if (typeof config.initialMuted === "boolean") {
       this._isMuted = config.initialMuted;
     }
 
     this.setStatus("connecting");
-
-    let connected = false;
 
     try {
       if (
@@ -135,19 +167,15 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          systemPrompt: enrichedPrompt,
-          voiceName: resolvedVoice,
+          model: OPENAI_GA_REALTIME_MODEL,
         }),
       });
 
       const tokenJson = (await tokenRes.json().catch(() => ({}))) as Partial<
-        OpenAITokenResponse & {
-          error?: string;
-          endpointUsed?: "client_secrets" | "sessions";
-        }
+        OpenAITokenResponse & { error?: string }
       >;
 
-      if (!tokenRes.ok || !tokenJson.clientSecret || !tokenJson.model) {
+      if (!tokenRes.ok || !tokenJson.clientSecret) {
         throw new Error(
           tokenJson.error ??
             `Failed to fetch OpenAI Realtime session token (HTTP ${tokenRes.status}).`
@@ -177,235 +205,119 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
       this.localStream = localStream;
       this.applyTrackMuteState();
 
-      const pc = new RTCPeerConnection();
-      this.peerConnection = pc;
-
-      pc.ontrack = (event) => {
-        if (seq !== this.connectSeq) return;
-        const remoteStream =
-          event.streams[0] ?? new MediaStream([event.track]);
-
-        if (!this.remoteAudioEl && typeof document !== "undefined") {
-          const audioEl = document.createElement("audio");
-          audioEl.autoplay = true;
-          audioEl.setAttribute("playsinline", "true");
-          this.remoteAudioEl = audioEl;
-        }
-
-        if (this.remoteAudioEl) {
-          this.remoteAudioEl.srcObject = remoteStream;
-          void this.remoteAudioEl.play().catch(() => {});
-        }
-
-        if (this.amplitudeMonitor) {
-          void this.amplitudeMonitor.stop();
-        }
-        this.amplitudeMonitor = new MediaStreamAmplitudeMonitor(
-          remoteStream,
-          (amp) => {
-            this.onAudioAmplitude?.(amp);
-          }
-        );
-      };
-
-      for (const track of localStream.getTracks()) {
-        pc.addTrack(track, localStream);
+      if (!this.remoteAudioEl && typeof document !== "undefined") {
+        const audioEl = document.createElement("audio");
+        audioEl.autoplay = true;
+        audioEl.setAttribute("playsinline", "true");
+        this.remoteAudioEl = audioEl;
       }
 
-      const dc = pc.createDataChannel("oai-events");
-      this.dataChannel = dc;
+      const setEmotionTool = tool({
+        name: SET_EMOTION_TOOL_NAME,
+        description: SET_EMOTION_TOOL_DESCRIPTION,
+        parameters: z.object({
+          emotion: z.enum(VOICE_EMOTIONS).describe("Patient emotional state"),
+          reason: z
+            .string()
+            .nullable()
+            .optional()
+            .describe("Brief reason for the emotional shift"),
+        }),
+        execute: async ({ emotion, reason }) => {
+          const normalizedReason =
+            typeof reason === "string" && reason.trim().length > 0
+              ? reason.trim()
+              : undefined;
 
-      const dcOpenPromise = new Promise<void>((resolve, reject) => {
-        const timeout = setTimeout(() => {
-          reject(new Error("Timed out waiting for OpenAI DataChannel to open."));
-        }, 15000);
-
-        const cleanupWait = () => {
-          clearTimeout(timeout);
-        };
-
-        dc.onopen = () => {
-          cleanupWait();
-          if (seq !== this.connectSeq) {
-            reject(new Error("Connection superseded."));
-            return;
+          if (isVoiceEmotion(emotion)) {
+            this.onEmotion?.({
+              emotion,
+              reason: normalizedReason,
+              timestamp: Date.now(),
+            });
+            return JSON.stringify({ ok: true, emotion });
           }
 
-          this.sendEvent({
-            type: "session.update",
-            session: {
-              instructions: enrichedPrompt,
-              voice: tokenJson.voice ?? resolvedVoice,
-              modalities: ["audio", "text"],
-              input_audio_transcription: {
+          return JSON.stringify({
+            ok: false,
+            error: `Unsupported emotion '${String(emotion)}'`,
+          });
+        },
+      });
+
+      const agent = new RealtimeAgent({
+        name: "patient",
+        instructions: enrichedPrompt,
+        voice: resolvedVoice,
+        tools: [setEmotionTool],
+      });
+
+      const transport = new OpenAIRealtimeWebRTC({
+        audioElement: this.remoteAudioEl ?? undefined,
+        mediaStream: localStream,
+        changePeerConnection: (pc) => {
+          pc.addEventListener("track", (event) => {
+            if (seq !== this.connectSeq) return;
+            const remoteStream =
+              event.streams[0] ?? new MediaStream([event.track]);
+
+            if (this.amplitudeMonitor) {
+              void this.amplitudeMonitor.stop();
+            }
+            this.amplitudeMonitor = new MediaStreamAmplitudeMonitor(
+              remoteStream,
+              (amp) => {
+                this.onAudioAmplitude?.(amp);
+              }
+            );
+          });
+          return pc;
+        },
+      });
+      this.transport = transport;
+
+      const model = tokenJson.model?.trim() || OPENAI_GA_REALTIME_MODEL;
+
+      const session = new RealtimeSession(agent, {
+        transport,
+        model,
+        config: {
+          outputModalities: ["audio"],
+          audio: {
+            input: {
+              transcription: {
                 model: "whisper-1",
               },
-              turn_detection: {
+              turnDetection: {
                 type: "server_vad",
                 threshold: 0.75,
-                prefix_padding_ms: 300,
-                silence_duration_ms: 1000,
-                create_response: true,
-                interrupt_response: true,
+                prefixPaddingMs: 300,
+                silenceDurationMs: 1000,
+                createResponse: true,
+                interruptResponse: true,
               },
-              tools: [
-                {
-                  type: "function",
-                  name: SET_EMOTION_TOOL_NAME,
-                  description: SET_EMOTION_TOOL_DESCRIPTION,
-                  parameters: {
-                    type: "object",
-                    properties: {
-                      emotion: {
-                        type: "string",
-                        enum: [...VOICE_EMOTIONS],
-                        description: "Patient emotional state",
-                      },
-                      reason: {
-                        type: "string",
-                        description: "Brief reason for the emotional shift",
-                      },
-                    },
-                    required: ["emotion"],
-                    additionalProperties: false,
-                  },
-                },
-              ],
-              tool_choice: "auto",
             },
-          });
-
-          resolve();
-        };
-
-        dc.onerror = () => {
-          cleanupWait();
-          if (!connected) {
-            reject(new Error("OpenAI DataChannel failed during connection."));
-          } else if (seq === this.connectSeq && !this.manualDisconnect) {
-            this.onError?.(new Error("OpenAI DataChannel error."));
-          }
-        };
-
-        dc.onclose = () => {
-          cleanupWait();
-          if (!connected) {
-            reject(new Error("OpenAI DataChannel closed before connecting."));
-            return;
-          }
-          if (seq === this.connectSeq && !this.manualDisconnect) {
-            void this.cleanupResources().then(() => {
-              if (seq === this.connectSeq) {
-                this.setStatus("disconnected");
-              }
-            });
-          }
-        };
-
-        pc.onconnectionstatechange = () => {
-          if (pc.connectionState === "failed") {
-            cleanupWait();
-            const err = new Error("OpenAI WebRTC connection failed.");
-            if (!connected) {
-              reject(err);
-            } else if (seq === this.connectSeq && !this.manualDisconnect) {
-              this.onError?.(err);
-              void this.cleanupResources().then(() => {
-                if (seq === this.connectSeq) {
-                  this.setStatus("error");
-                }
-              });
-            }
-          } else if (
-            pc.connectionState === "closed" ||
-            pc.connectionState === "disconnected"
-          ) {
-            if (connected && seq === this.connectSeq && !this.manualDisconnect) {
-              void this.cleanupResources().then(() => {
-                if (seq === this.connectSeq) {
-                  this.setStatus("disconnected");
-                }
-              });
-            }
-          }
-        };
-      });
-
-      dc.onmessage = (event: MessageEvent<string>) => {
-        if (seq !== this.connectSeq) return;
-        try {
-          const parsed = JSON.parse(event.data) as OpenAIRealtimeEvent;
-          this.handleDataChannelEvent(parsed);
-        } catch {
-          // Ignore non-JSON frames
-        }
-      };
-
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-
-      if (!offer.sdp) {
-        throw new Error("Failed to create WebRTC SDP offer.");
-      }
-
-      const sdpUrls =
-        tokenJson.endpointUsed === "sessions"
-          ? [
-              `https://api.openai.com/v1/realtime?model=${encodeURIComponent(tokenJson.model)}`,
-            ]
-          : [
-              "https://api.openai.com/v1/realtime/calls",
-              `https://api.openai.com/v1/realtime?model=${encodeURIComponent(tokenJson.model)}`,
-            ];
-
-      let sdpResponse: Response | null = null;
-      let lastSdpErrorText = "";
-
-      for (const sdpUrl of sdpUrls) {
-        const res = await fetch(sdpUrl, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${tokenJson.clientSecret}`,
-            "Content-Type": "application/sdp",
+            output: {
+              voice: resolvedVoice,
+            },
           },
-          body: offer.sdp,
-        });
-
-        if (res.ok) {
-          sdpResponse = res;
-          break;
-        }
-
-        lastSdpErrorText = await res.text().catch(() => "");
-        if (res.status !== 404 && res.status !== 400) {
-          throw new Error(
-            `OpenAI Realtime SDP exchange failed (HTTP ${res.status})${lastSdpErrorText ? `: ${lastSdpErrorText}` : "."}`
-          );
-        }
-        sdpResponse = res;
-      }
-
-      if (!sdpResponse || !sdpResponse.ok) {
-        const status = sdpResponse?.status ?? 502;
-        throw new Error(
-          `OpenAI Realtime SDP exchange failed (HTTP ${status})${lastSdpErrorText ? `: ${lastSdpErrorText}` : "."}`
-        );
-      }
-
-      const answerSdp = await sdpResponse.text();
-      await pc.setRemoteDescription({
-        type: "answer",
-        sdp: answerSdp,
+        },
       });
+      this.session = session;
 
-      await dcOpenPromise;
-      connected = true;
+      this.wireSessionEvents(session, transport, seq);
+
+      await session.connect({
+        apiKey: tokenJson.clientSecret,
+        model,
+      });
 
       if (seq !== this.connectSeq || this.manualDisconnect) {
         await this.cleanupResources();
         return;
       }
 
+      session.mute(this._isMuted);
       this.setStatus("connected");
     } catch (err) {
       const error =
@@ -421,6 +333,113 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
     }
   }
 
+  private wireSessionEvents(
+    session: RealtimeSession,
+    transport: OpenAIRealtimeWebRTC,
+    seq: number
+  ): void {
+    session.on("agent_start", () => {
+      if (seq !== this.connectSeq) return;
+      this.isResponseActive = true;
+      this.recordFirstOutputLatency();
+    });
+
+    session.on("agent_end", () => {
+      if (seq !== this.connectSeq) return;
+      this.isResponseActive = false;
+    });
+
+    session.on("audio_start", () => {
+      if (seq !== this.connectSeq) return;
+      this.recordFirstOutputLatency();
+    });
+
+    session.on("history_updated", (history) => {
+      if (seq !== this.connectSeq) return;
+      this.handleHistoryUpdated(history);
+    });
+
+    session.on("transport_event", (event) => {
+      if (seq !== this.connectSeq) return;
+      if (event.type === "input_audio_buffer.speech_started") {
+        this.pendingLatencyStartMs = null;
+      } else if (event.type === "input_audio_buffer.speech_stopped") {
+        this.pendingLatencyStartMs = performance.now();
+      }
+    });
+
+    session.on("error", (sessionError) => {
+      if (seq !== this.connectSeq || this.manualDisconnect) return;
+      this.onError?.(normalizeSessionError(sessionError));
+    });
+
+    transport.on("disconnected", () => {
+      if (seq !== this.connectSeq || this.manualDisconnect) return;
+      void this.cleanupResources().then(() => {
+        if (seq === this.connectSeq) {
+          this.setStatus("disconnected");
+        }
+      });
+    });
+  }
+
+  private handleHistoryUpdated(history: RealtimeItem[]): void {
+    for (const item of history) {
+      if (item.type !== "message") continue;
+      if (item.role !== "user" && item.role !== "assistant") continue;
+
+      const { text, hasInputText } = extractMessageText(item);
+      if (!text) continue;
+
+      const speaker = item.role === "user" ? "student" : "patient";
+      const isFinal = item.status === "completed";
+
+      if (speaker === "patient") {
+        this.recordFirstOutputLatency();
+      }
+
+      const previous = this.emittedTranscripts.get(item.itemId);
+      if (
+        previous &&
+        previous.text === text &&
+        previous.isFinal === isFinal
+      ) {
+        continue;
+      }
+
+      let id = previous?.id;
+      let source: "voice" | "text" = previous?.source ?? "voice";
+
+      if (!id && speaker === "student" && hasInputText) {
+        const pendingIdx = this.pendingTextMessages.findIndex(
+          (pending) => pending.text === text
+        );
+        if (pendingIdx !== -1) {
+          const [matched] = this.pendingTextMessages.splice(pendingIdx, 1);
+          id = matched.id;
+          source = "text";
+        }
+      }
+
+      const resolvedId = id ?? crypto.randomUUID();
+      this.emittedTranscripts.set(item.itemId, {
+        id: resolvedId,
+        text,
+        isFinal,
+        source,
+      });
+
+      this.onTranscript?.({
+        id: resolvedId,
+        speaker,
+        text,
+        isFinal,
+        timestamp: Date.now(),
+        source,
+      });
+    }
+  }
+
   async disconnect(): Promise<void> {
     this.connectSeq++;
     this.manualDisconnect = true;
@@ -432,20 +451,19 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
     const trimmed = text.trim();
     if (!trimmed) return;
 
-    if (
-      this._status !== "connected" ||
-      !this.dataChannel ||
-      this.dataChannel.readyState !== "open"
-    ) {
+    if (this._status !== "connected" || !this.session) {
       throw new Error("OpenAI Realtime session is not connected.");
     }
 
     if (this.isResponseActive) {
-      this.sendEvent({ type: "response.cancel" });
+      this.session.interrupt();
     }
 
+    const id = crypto.randomUUID();
+    this.pendingTextMessages.push({ id, text: trimmed });
+
     this.onTranscript?.({
-      id: crypto.randomUUID(),
+      id,
       speaker: "student",
       text: trimmed,
       isFinal: true,
@@ -454,245 +472,19 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
     });
 
     this.pendingLatencyStartMs = performance.now();
-
-    this.sendEvent({
-      type: "conversation.item.create",
-      item: {
-        type: "message",
-        role: "user",
-        content: [{ type: "input_text", text: trimmed }],
-      },
-    });
-    this.sendEvent({ type: "response.create" });
+    this.session.sendMessage(trimmed);
   }
 
   setMuted(muted: boolean): void {
     this._isMuted = muted;
     this.applyTrackMuteState();
+    this.session?.mute(muted);
   }
 
   private applyTrackMuteState(): void {
     if (!this.localStream) return;
     for (const track of this.localStream.getAudioTracks()) {
       track.enabled = !this._isMuted;
-    }
-  }
-
-  private sendEvent(payload: Record<string, unknown>): void {
-    if (!this.dataChannel || this.dataChannel.readyState !== "open") return;
-    this.dataChannel.send(JSON.stringify(payload));
-  }
-
-  private handleDataChannelEvent(event: OpenAIRealtimeEvent): void {
-    switch (event.type) {
-      case "input_audio_buffer.speech_started": {
-        this.pendingLatencyStartMs = null;
-        break;
-      }
-
-      case "input_audio_buffer.speech_stopped": {
-        this.pendingLatencyStartMs = performance.now();
-        break;
-      }
-
-      case "conversation.item.input_audio_transcription.delta": {
-        const key = event.item_id ?? "user-current";
-        const delta = event.delta ?? "";
-        if (!delta) break;
-
-        const entry = this.userTranscripts.get(key) ?? {
-          id: crypto.randomUUID(),
-          text: "",
-        };
-        entry.text += delta;
-        this.userTranscripts.set(key, entry);
-
-        this.onTranscript?.({
-          id: entry.id,
-          speaker: "student",
-          text: entry.text.trim(),
-          isFinal: false,
-          timestamp: Date.now(),
-          source: "voice",
-        });
-        break;
-      }
-
-      case "conversation.item.input_audio_transcription.completed": {
-        const key = event.item_id ?? "user-current";
-        const existing = this.userTranscripts.get(key);
-        this.userTranscripts.delete(key);
-
-        const finalText = (event.transcript ?? existing?.text ?? "").trim();
-        if (!finalText) break;
-
-        this.onTranscript?.({
-          id: existing?.id ?? crypto.randomUUID(),
-          speaker: "student",
-          text: finalText,
-          isFinal: true,
-          timestamp: Date.now(),
-          source: "voice",
-        });
-        break;
-      }
-
-      case "conversation.item.input_audio_transcription.failed": {
-        if (event.item_id) {
-          this.userTranscripts.delete(event.item_id);
-        }
-        break;
-      }
-
-      case "response.created": {
-        this.isResponseActive = true;
-        this.currentResponseHasOutput = false;
-        this.pendingToolResponseNeedsReply = false;
-        break;
-      }
-
-      case "output_audio_buffer.started":
-      case "response.audio.delta": {
-        this.currentResponseHasOutput = true;
-        this.recordFirstOutputLatency();
-        break;
-      }
-
-      case "response.audio_transcript.delta":
-      case "response.text.delta": {
-        this.currentResponseHasOutput = true;
-        this.recordFirstOutputLatency();
-
-        const key = event.item_id ?? event.response_id ?? "assistant-current";
-        const delta = event.delta ?? "";
-        if (!delta) break;
-
-        const entry = this.assistantTranscripts.get(key) ?? {
-          id: crypto.randomUUID(),
-          text: "",
-        };
-        entry.text += delta;
-        this.assistantTranscripts.set(key, entry);
-
-        this.onTranscript?.({
-          id: entry.id,
-          speaker: "patient",
-          text: entry.text.trim(),
-          isFinal: false,
-          timestamp: Date.now(),
-          source: "voice",
-        });
-        break;
-      }
-
-      case "response.audio_transcript.done":
-      case "response.text.done": {
-        this.currentResponseHasOutput = true;
-        const key = event.item_id ?? event.response_id ?? "assistant-current";
-        const existing = this.assistantTranscripts.get(key);
-        this.assistantTranscripts.delete(key);
-
-        const finalText = (
-          event.transcript ??
-          event.text ??
-          existing?.text ??
-          ""
-        ).trim();
-        if (!finalText) break;
-
-        this.onTranscript?.({
-          id: existing?.id ?? crypto.randomUUID(),
-          speaker: "patient",
-          text: finalText,
-          isFinal: true,
-          timestamp: Date.now(),
-          source: "voice",
-        });
-        break;
-      }
-
-      case "response.function_call_arguments.done": {
-        const callId = event.call_id;
-        const fnName = event.name;
-        if (!callId) break;
-
-        let parsedArgs: Record<string, unknown> = {};
-        try {
-          parsedArgs = event.arguments
-            ? (JSON.parse(event.arguments) as Record<string, unknown>)
-            : {};
-        } catch {
-          parsedArgs = {};
-        }
-
-        let toolOutput: Record<string, unknown>;
-
-        if (fnName === SET_EMOTION_TOOL_NAME) {
-          const rawEmotion = parsedArgs.emotion;
-          const rawReason = parsedArgs.reason;
-          const reason =
-            typeof rawReason === "string" && rawReason.trim().length > 0
-              ? rawReason.trim()
-              : undefined;
-
-          if (isVoiceEmotion(rawEmotion)) {
-            this.onEmotion?.({
-              emotion: rawEmotion,
-              reason,
-              timestamp: Date.now(),
-            });
-            toolOutput = { ok: true, emotion: rawEmotion };
-          } else {
-            toolOutput = {
-              ok: false,
-              error: `Unsupported emotion '${String(rawEmotion)}'`,
-            };
-          }
-        } else {
-          toolOutput = {
-            ok: false,
-            error: `Unknown function '${fnName ?? "unnamed"}'`,
-          };
-        }
-
-        this.sendEvent({
-          type: "conversation.item.create",
-          item: {
-            type: "function_call_output",
-            call_id: callId,
-            output: JSON.stringify(toolOutput),
-          },
-        });
-
-        this.pendingToolResponseNeedsReply = true;
-        if (!this.isResponseActive) {
-          this.pendingToolResponseNeedsReply = false;
-          this.sendEvent({ type: "response.create" });
-        }
-        break;
-      }
-
-      case "response.done": {
-        this.isResponseActive = false;
-
-        if (this.pendingToolResponseNeedsReply && !this.currentResponseHasOutput) {
-          this.pendingToolResponseNeedsReply = false;
-          this.sendEvent({ type: "response.create" });
-        } else {
-          this.pendingToolResponseNeedsReply = false;
-        }
-        break;
-      }
-
-      case "error": {
-        const message =
-          event.error?.message ?? "OpenAI Realtime session error.";
-        this.onError?.(new Error(message));
-        break;
-      }
-
-      default:
-        break;
     }
   }
 
@@ -709,15 +501,33 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
   private async cleanupResources(): Promise<void> {
     this.pendingLatencyStartMs = null;
     this.isResponseActive = false;
-    this.currentResponseHasOutput = false;
-    this.pendingToolResponseNeedsReply = false;
-    this.userTranscripts.clear();
-    this.assistantTranscripts.clear();
+    this.emittedTranscripts.clear();
+    this.pendingTextMessages = [];
 
     if (this.amplitudeMonitor) {
       const monitor = this.amplitudeMonitor;
       this.amplitudeMonitor = null;
       await monitor.stop();
+    }
+
+    if (this.session) {
+      const session = this.session;
+      this.session = null;
+      try {
+        session.close();
+      } catch {
+        // Ignore already-closed session
+      }
+    }
+
+    if (this.transport) {
+      const transport = this.transport;
+      this.transport = null;
+      try {
+        transport.close();
+      } catch {
+        // Ignore already-closed transport
+      }
     }
 
     if (this.remoteAudioEl) {
@@ -726,37 +536,11 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
       this.remoteAudioEl = null;
     }
 
-    if (this.dataChannel) {
-      const dc = this.dataChannel;
-      this.dataChannel = null;
-      dc.onopen = null;
-      dc.onmessage = null;
-      dc.onerror = null;
-      dc.onclose = null;
-      try {
-        dc.close();
-      } catch {
-        // Ignore already-closed DataChannel
-      }
-    }
-
     if (this.localStream) {
       const stream = this.localStream;
       this.localStream = null;
       for (const track of stream.getTracks()) {
         track.stop();
-      }
-    }
-
-    if (this.peerConnection) {
-      const pc = this.peerConnection;
-      this.peerConnection = null;
-      pc.ontrack = null;
-      pc.onconnectionstatechange = null;
-      try {
-        pc.close();
-      } catch {
-        // Ignore already-closed PeerConnection
       }
     }
 
