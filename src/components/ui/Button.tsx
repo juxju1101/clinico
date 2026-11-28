@@ -14,20 +14,20 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    "bg-primary text-primary-foreground border border-primary/30 shadow-subtle hover:bg-primary-hover",
+    "bg-[#C2F038] text-[#0B0E11] border border-transparent hover:bg-[#D1F75E]",
   secondary:
-    "bg-secondary text-secondary-foreground border border-secondary/30 shadow-subtle hover:bg-secondary-hover",
+    "bg-transparent text-[#F3F5F7] border border-white/[0.14] hover:border-white/[0.3] hover:bg-[#11151A]",
   outline:
-    "bg-surface text-foreground border border-border shadow-subtle hover:border-primary hover:bg-surface-elevated",
+    "bg-transparent text-[#F3F5F7] border border-white/[0.14] hover:border-white/[0.3] hover:bg-[#11151A]",
   ghost:
-    "bg-transparent text-muted border border-transparent hover:text-foreground hover:bg-surface-elevated",
+    "bg-transparent text-[#9BA3AE] border border-transparent hover:text-[#F3F5F7] hover:bg-[#11151A]",
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  sm: "h-8 px-3 text-xs rounded-lg",
-  md: "h-10 px-4 text-xs rounded-xl",
-  lg: "h-12 px-5 text-sm rounded-xl",
-  icon: "h-10 w-10 rounded-xl",
+  sm: "h-8 px-3.5 text-xs rounded-full",
+  md: "h-10 px-5 text-[13px] rounded-full",
+  lg: "h-11 px-6 text-sm rounded-full",
+  icon: "h-10 w-10 rounded-full",
 };
 
 export function buttonVariants({
@@ -40,7 +40,7 @@ export function buttonVariants({
   className?: string;
 }) {
   return cn(
-    "inline-flex items-center justify-center gap-2 font-semibold transition-colors disabled:pointer-events-none disabled:opacity-45",
+    "inline-flex items-center justify-center gap-2 font-medium transition-colors disabled:pointer-events-none disabled:opacity-40",
     VARIANT_CLASSES[variant],
     SIZE_CLASSES[size],
     className

@@ -32,14 +32,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} ${inter.variable} ${plusJakartaSans.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${inter.variable} ${plusJakartaSans.variable} dark h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-background text-foreground font-sans">
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `try{if(localStorage.getItem("avelios-theme")==="dark"){document.documentElement.classList.add("dark")}}catch(e){}`,
-          }}
-        />
+      <body className="min-h-full flex flex-col bg-[#0B0E11] text-[#F3F5F7] font-sans">
         {children}
       </body>
     </html>

@@ -23,22 +23,22 @@ export function TimerBadge({
   return (
     <div
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium",
+        "inline-flex items-center gap-2 rounded-[2px] border px-2.5 py-1 font-mono text-xs font-normal tabular-nums",
         isWarning
-          ? "border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300"
-          : "border-border bg-surface text-foreground",
+          ? "border-amber-500/40 bg-[#11151A] text-amber-300"
+          : "border-white/[0.1] bg-[#11151A] text-[#F3F5F7]",
         className
       )}
     >
       {showLiveDot ? (
         <span
           className={cn(
-            "h-1.5 w-1.5 rounded-full",
-            isWarning ? "bg-amber-500" : "bg-primary"
+            "h-[5px] w-[5px] rounded-full",
+            isWarning ? "bg-amber-400" : "bg-[#C2F038]"
           )}
         />
       ) : (
-        <Clock className="h-3 w-3 text-primary" />
+        <Clock className="h-3 w-3 text-[#646D78]" />
       )}
       <span>{formatted}</span>
     </div>

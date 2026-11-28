@@ -22,28 +22,26 @@ export function ProgressBar({
   const clamped = Math.max(0, Math.min(100, Math.round(percentage)));
 
   return (
-    <div className={cn("flex flex-col gap-1.5", className)}>
+    <div className={cn("flex flex-col gap-2", className)}>
       <div className="flex items-baseline justify-between gap-2">
         <div className="min-w-0">
           <span
             className={cn(
-              "font-medium text-foreground",
-              size === "sm" ? "text-xs" : "text-sm"
+              "font-normal text-[#F3F5F7]",
+              size === "sm" ? "text-xs" : "text-[13px]"
             )}
           >
             {label}
           </span>
           {sublabel && (
-            <span className="ml-2 text-[11px] text-muted">{sublabel}</span>
+            <span className="ml-2 text-[11px] text-[#646D78]">{sublabel}</span>
           )}
         </div>
         <span
           className={cn(
-            "shrink-0 font-mono font-semibold tabular-nums",
-            size === "sm" ? "text-xs" : "text-sm",
-            tone === "primary"
-              ? "text-foreground dark:text-primary"
-              : "text-secondary"
+            "shrink-0 font-mono font-normal tabular-nums",
+            size === "sm" ? "text-xs" : "text-[13px]",
+            tone === "primary" ? "text-[#F3F5F7]" : "text-[#9BA3AE]"
           )}
         >
           {clamped}%
@@ -56,15 +54,12 @@ export function ProgressBar({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={clamped}
-        className={cn(
-          "w-full overflow-hidden rounded-full border border-border bg-surface-muted",
-          size === "sm" ? "h-2" : "h-2.5"
-        )}
+        className="h-[2px] w-full overflow-hidden rounded-none bg-white/[0.08]"
       >
         <div
           className={cn(
-            "h-full rounded-full transition-all duration-500",
-            tone === "primary" ? "bg-primary" : "bg-secondary"
+            "h-full rounded-none transition-all duration-500",
+            tone === "primary" ? "bg-[#C2F038]" : "bg-[#9BA3AE]"
           )}
           style={{ width: `${clamped}%` }}
         />

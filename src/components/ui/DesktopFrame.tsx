@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, User } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
 export interface DesktopFrameProps {
   children: ReactNode;
@@ -21,7 +20,7 @@ export function DesktopFrame({
     <div
       aria-label={label}
       className={cn(
-        "flex min-h-dvh w-full flex-col bg-background text-foreground",
+        "flex min-h-dvh w-full flex-col bg-[#0B0E11] text-[#F3F5F7]",
         className
       )}
     >
@@ -44,21 +43,20 @@ export interface DesktopHeaderProps {
 }
 
 export function DesktopHeader({
-  brand = "Avelios",
-  subtitle,
+  brand = "AVELIOS",
+  subtitle = "Clinical Simulation",
   backLabel = "Back",
   backHref,
   onBack,
   center,
   right,
   showProfileButton = true,
-  showThemeToggle = true,
   className,
 }: DesktopHeaderProps) {
   return (
     <header
       className={cn(
-        "border-b border-border bg-background/95 backdrop-blur-sm",
+        "sticky top-0 z-30 border-b border-white/[0.06] bg-[#0B0E11]/90 backdrop-blur-md",
         className
       )}
     >
@@ -67,7 +65,7 @@ export function DesktopHeader({
           {backHref ? (
             <Link
               href={backHref}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:border-primary hover:text-foreground"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.14] bg-transparent px-3.5 text-[13px] font-medium text-[#9BA3AE] transition-colors hover:border-white/[0.28] hover:text-[#F3F5F7]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               {backLabel}
@@ -76,24 +74,24 @@ export function DesktopHeader({
             <button
               type="button"
               onClick={onBack}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:border-primary hover:text-foreground"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.14] bg-transparent px-3.5 text-[13px] font-medium text-[#9BA3AE] transition-colors hover:border-white/[0.28] hover:text-[#F3F5F7]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               {backLabel}
             </button>
           ) : null}
 
-          <div className="flex items-center gap-2.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-primary" />
-            <span className="font-mono text-xs font-semibold uppercase tracking-widest text-foreground">
+          <Link href="/" className="flex items-center gap-2.5">
+            <span className="h-[5px] w-[5px] rounded-full bg-[#C2F038]" />
+            <span className="text-[13px] font-semibold uppercase tracking-[0.16em] text-[#F3F5F7]">
               {brand}
             </span>
             {subtitle && (
-              <span className="hidden text-xs text-muted sm:inline">
+              <span className="hidden text-[13px] text-[#646D78] sm:inline">
                 / {subtitle}
               </span>
             )}
-          </div>
+          </Link>
         </div>
 
         {center && <div className="flex items-center">{center}</div>}
@@ -104,13 +102,12 @@ export function DesktopHeader({
             <Link
               href="/profile"
               aria-label="Open your profile"
-              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.14] bg-transparent px-3.5 text-[13px] font-medium text-[#9BA3AE] transition-colors hover:border-white/[0.28] hover:text-[#F3F5F7]"
             >
-              <User className="h-3.5 w-3.5 text-primary" />
+              <User className="h-3.5 w-3.5 text-[#9BA3AE]" />
               <span>Profile</span>
             </Link>
           )}
-          {showThemeToggle && <ThemeToggle />}
         </div>
       </div>
     </header>

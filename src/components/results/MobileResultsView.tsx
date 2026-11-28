@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Award, RotateCcw, Sparkles } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { ArrowRight, RotateCcw } from "lucide-react";
 import { useResultSession } from "@/hooks/useResultSession";
 import {
   MobileFrame,
@@ -12,6 +11,7 @@ import {
   ProgressBar,
   StatCard,
   TimerBadge,
+  ViewfinderFrame,
   buttonVariants,
 } from "@/components/ui";
 
@@ -24,72 +24,58 @@ export function MobileResultsView() {
         backLabel="Dashboard"
         backHref="/"
         center={
-          <span className="text-xs font-semibold text-foreground">Results</span>
+          <span className="text-xs font-medium text-[#F3F5F7]">Results</span>
         }
         right={<TimerBadge seconds={session.elapsedSeconds} />}
       />
 
       <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
         {/* Performance Label Hero */}
-        <Panel className="space-y-3 p-4 text-center">
-          <div
-            className={cn(
-              "mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border",
-              tier.tone === "primary"
-                ? "border-primary/50 bg-primary/10 text-primary"
-                : "border-secondary/50 bg-secondary/10 text-secondary"
-            )}
-          >
-            <Award className="h-6 w-6" />
-          </div>
-
-          <div className="space-y-1">
-            <span
-              className={cn(
-                "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider",
-                tier.tone === "primary"
-                  ? "border-primary/50 bg-primary/10 text-foreground dark:text-primary"
-                  : "border-secondary/50 bg-secondary/10 text-secondary"
-              )}
-            >
-              <Sparkles className="h-3 w-3" />
+        <ViewfinderFrame className="space-y-3 bg-[#11151A] p-4">
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#C2F038]">
+              <span className="h-[5px] w-[5px] rounded-full bg-[#C2F038]" />
               {tier.label}
             </span>
-            <h1 className="text-lg font-semibold text-foreground">
-              {session.patientName}
-            </h1>
-            <p className="text-xs text-muted">
+            <span className="font-mono text-[11px] tabular-nums text-[#646D78]">
               {session.roleName} · Lv.{session.difficulty}
-            </p>
+            </span>
           </div>
 
-          <p className="text-xs leading-relaxed text-muted">{tier.subtitle}</p>
-        </Panel>
+          <h1 className="text-lg font-light tracking-[-0.02em] text-[#F3F5F7]">
+            {session.patientName}
+          </h1>
+          <p className="text-xs leading-relaxed text-[#9BA3AE]">
+            {tier.subtitle}
+          </p>
+        </ViewfinderFrame>
 
         {/* Overall & Turns */}
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 gap-3">
           <StatCard
             label="Overall Score"
-            value={`${metrics.overallPct}%`}
-            className="p-3.5"
+            value={metrics.overallPct}
+            unit="%"
+            className="p-4"
           />
           <StatCard
             label="Turns"
             value={session.messages.length}
+            unit="turns"
             hint={`Lv.${session.difficulty}`}
-            className="p-3.5"
+            className="p-4"
           />
         </div>
 
         {/* Breakdown Percentages */}
-        <Panel className="space-y-3 p-4">
-          <div className="flex items-center justify-between border-b border-border pb-2">
-            <span className="text-xs font-semibold text-foreground">
+        <Panel variant="elevated" className="space-y-3.5 p-4">
+          <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
+            <span className="text-xs font-medium text-[#F3F5F7]">
               Skill Breakdown
             </span>
             <Link
               href="/profile"
-              className="font-mono text-[10px] font-medium text-secondary hover:underline"
+              className="font-mono text-[10px] text-[#9BA3AE] hover:text-[#C2F038]"
             >
               Profile →
             </Link>
@@ -135,7 +121,7 @@ export function MobileResultsView() {
               className: "w-full",
             })}
           >
-            <RotateCcw className="h-3.5 w-3.5 text-secondary" />
+            <RotateCcw className="h-3.5 w-3.5 text-[#9BA3AE]" />
             Redo
           </Link>
           <Link

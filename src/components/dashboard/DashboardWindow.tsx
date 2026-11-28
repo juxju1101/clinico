@@ -28,9 +28,7 @@ import {
   type CaseCustomizerState,
 } from "@/components/dashboard/CaseCustomizerPanel";
 import {
-  ChatSessionCard,
   ChatTranscript,
-  DepartmentCard,
   MobileFrame,
   MobileFrameFooter,
   MobileFrameHeader,
@@ -40,6 +38,12 @@ import {
 } from "@/components/ui";
 
 type DashboardView = "home" | "difficulty" | "past-chats" | "past-chat-detail";
+
+function formatScanDuration(seconds: number): string {
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.max(0, Math.floor(seconds % 60));
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
 
 export function DashboardWindow() {
   const router = useRouter();
@@ -81,7 +85,10 @@ export function DashboardWindow() {
       const parsedAge =
         customizer.age.trim() !== "" ? Number(customizer.age) : null;
       const validAge =
-        parsedAge !== null && Number.isInteger(parsedAge) && parsedAge >= 0 && parsedAge <= 120
+        parsedAge !== null &&
+        Number.isInteger(parsedAge) &&
+        parsedAge >= 0 &&
+        parsedAge <= 120
           ? parsedAge
           : null;
 
@@ -123,7 +130,10 @@ export function DashboardWindow() {
       ...prev,
       mode: "generate",
       difficulty: surprise.difficulty ?? null,
-      age: surprise.age !== undefined && surprise.age !== null ? String(surprise.age) : "",
+      age:
+        surprise.age !== undefined && surprise.age !== null
+          ? String(surprise.age)
+          : "",
       sex: surprise.sex ?? "any",
       personality: surprise.personality ?? "Any",
       chiefComplaint: "",
@@ -131,7 +141,10 @@ export function DashboardWindow() {
     setIsLaunching(true);
     setLaunchKind("surprise");
     try {
-      const loaded = await generateProductionCaseClient(selectedRole.id, surprise);
+      const loaded = await generateProductionCaseClient(
+        selectedRole.id,
+        surprise
+      );
       const params = new URLSearchParams({
         role: selectedRole.id,
         difficulty: String(loaded?.difficulty ?? surprise.difficulty ?? 5),
@@ -171,12 +184,13 @@ export function DashboardWindow() {
 
   return (
     <MobileFrame label="Practitioner selection dashboard">
-      {/* Header switches cleanly per view */}
       {view === "home" && (
         <MobileFrameHeader
-          brand="Avelios"
+          brand="AVELIOS"
           right={
-            <span className="font-mono text-[11px] text-muted">Step 1 / 2</span>
+            <span className="font-mono text-[11px] tabular-nums text-[#646D78]">
+              01 / 02
+            </span>
           }
         />
       )}
@@ -189,7 +203,9 @@ export function DashboardWindow() {
             setView("home");
           }}
           right={
-            <span className="font-mono text-[11px] text-muted">Step 2 / 2</span>
+            <span className="font-mono text-[11px] tabular-nums text-[#646D78]">
+              02 / 02
+            </span>
           }
         />
       )}
@@ -199,12 +215,12 @@ export function DashboardWindow() {
           backLabel="Dashboard"
           onBack={() => setView("home")}
           center={
-            <span className="text-xs font-semibold text-foreground">
-              Past chats
+            <span className="text-xs font-medium text-[#F3F5F7]">
+              Scan Log
             </span>
           }
           right={
-            <span className="font-mono text-[11px] text-muted">
+            <span className="font-mono text-[11px] tabular-nums text-[#646D78]">
               {unfinishedSessions.length}
             </span>
           }
@@ -213,156 +229,180 @@ export function DashboardWindow() {
 
       {view === "past-chat-detail" && (
         <MobileFrameHeader
-          backLabel="Past chats"
+          backLabel="Scan Log"
           onBack={() => setView("past-chats")}
           center={
-            <span className="truncate text-xs font-semibold text-foreground">
+            <span className="truncate text-xs font-medium text-[#F3F5F7]">
               {selectedPastChat?.patientName ?? "Past chat"}
             </span>
           }
           right={
             selectedPastChat ? (
-              <TimerBadge seconds={selectedPastChat.elapsedSeconds} showLiveDot />
+              <TimerBadge
+                seconds={selectedPastChat.elapsedSeconds}
+                showLiveDot
+              />
             ) : null
           }
         />
       )}
 
-      {/* VIEW 1: Role Selection + "Continue where you started..." -> Past chats */}
+      {/* VIEW 1: Role Selection Spec-Rows + Past Chats */}
       {view === "home" && (
-        <div className="flex flex-1 flex-col justify-between overflow-y-auto px-5 py-4">
-          {/* Role Selection */}
+        <div className="flex flex-1 flex-col justify-between overflow-y-auto px-5 py-5">
           <section aria-label="Role selection">
-            <div className="mb-3">
-              <h1 className="text-lg font-semibold tracking-tight text-foreground">
+            <div className="mb-3 border-b border-white/[0.08] pb-3">
+              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+                Clinical Discipline
+              </span>
+              <h1 className="mt-0.5 text-xl font-light tracking-[-0.02em] text-[#F3F5F7]">
                 Select Role
               </h1>
-              <p className="mt-0.5 text-xs text-muted">
-                Choose a medical specialty to start a new session.
-              </p>
             </div>
 
-            <ul className="space-y-2">
-              {PRACTITIONER_ROLES.map((role) => {
+            <ul className="divide-y divide-white/[0.08] border-b border-white/[0.08]">
+              {PRACTITIONER_ROLES.map((role, index) => {
                 const Icon = role.icon;
                 return (
                   <li key={role.id}>
-                    <DepartmentCard
-                      name={role.name}
-                      description={role.subtitle}
-                      icon={<Icon className="h-4 w-4" />}
-                      trailing={
-                        <ChevronRight className="h-4 w-4 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
-                      }
-                      onSelect={() => handleSelectRole(role)}
-                    />
+                    <button
+                      type="button"
+                      onClick={() => handleSelectRole(role)}
+                      className="group flex w-full items-center justify-between gap-3 py-3.5 text-left transition-colors hover:bg-[#11151A]"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="w-5 shrink-0 font-mono text-[10px] tabular-nums text-[#646D78]">
+                          {String(index + 1).padStart(2, "0")}
+                        </span>
+                        <Icon className="h-4 w-4 shrink-0 text-[#9BA3AE]" />
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium text-[#F3F5F7]">
+                            {role.name}
+                          </div>
+                          <p className="truncate text-xs text-[#646D78]">
+                            {role.subtitle}
+                          </p>
+                        </div>
+                      </div>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-[#646D78] transition-transform group-hover:translate-x-0.5 group-hover:text-[#C2F038]" />
+                    </button>
                   </li>
                 );
               })}
             </ul>
           </section>
 
-          {/* Under role selection: "Continue where you started..." -> Past chats only */}
-          <section
-            aria-label="Continue where you started"
-            className="mt-5 border-t border-border pt-4"
-          >
-            <h2 className="mb-2.5 text-xs font-semibold tracking-tight text-foreground">
-              Continue where you started...
+          <section aria-label="Continue where you started" className="mt-6">
+            <h2 className="mb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+              Continue where you started
             </h2>
 
-            <DepartmentCard
-              name="Past chats"
-              description={
-                unfinishedSessions.length > 0
-                  ? `${unfinishedSessions.length} unfinished consultations`
-                  : "No unfinished consultations"
-              }
-              icon={<History className="h-4 w-4" />}
-              trailing={
-                <ChevronRight className="h-4 w-4 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
-              }
-              onSelect={() => setView("past-chats")}
-            />
+            <button
+              type="button"
+              onClick={() => setView("past-chats")}
+              className="group flex w-full items-center justify-between gap-3 border-y border-white/[0.08] py-3.5 text-left transition-colors hover:bg-[#11151A]"
+            >
+              <div className="flex items-center gap-3">
+                <History className="h-4 w-4 text-[#9BA3AE]" />
+                <div>
+                  <div className="text-sm font-medium text-[#F3F5F7]">
+                    Past chats
+                  </div>
+                  <p className="text-xs text-[#646D78]">
+                    {unfinishedSessions.length > 0
+                      ? `${unfinishedSessions.length} unfinished consultations`
+                      : "No unfinished consultations"}
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="h-4 w-4 shrink-0 text-[#646D78] transition-transform group-hover:translate-x-0.5 group-hover:text-[#F3F5F7]" />
+            </button>
           </section>
         </div>
       )}
 
-      {/* VIEW 2: Difficulty Selection */}
+      {/* VIEW 2: Difficulty & Case Configuration */}
       {view === "difficulty" && selectedRole && (
         <div className="flex flex-1 flex-col justify-between overflow-y-auto px-5 py-5">
           <div className="space-y-5">
-            <Panel className="flex items-center gap-3.5 p-4">
+            <Panel variant="elevated" className="flex items-center gap-3.5 p-4">
               {SelectedIcon && (
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-primary/40 bg-primary/10 text-primary dark:bg-background/70">
-                  <SelectedIcon className="h-5 w-5" />
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[2px] border border-white/[0.12] bg-[#0B0E11] text-[#F3F5F7]">
+                  <SelectedIcon className="h-4 w-4" />
                 </div>
               )}
               <div className="min-w-0">
-                <span className="font-mono text-[10px] uppercase tracking-wider text-secondary">
-                  Selected Role
-                </span>
-                <h1 className="truncate text-base font-semibold text-foreground">
+                <div className="flex items-center gap-1.5">
+                  <span className="h-[5px] w-[5px] rounded-full bg-[#C2F038]" />
+                  <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#9BA3AE]">
+                    Active Discipline
+                  </span>
+                </div>
+                <h1 className="mt-0.5 truncate text-base font-medium text-[#F3F5F7]">
                   {selectedRole.name}
                 </h1>
-                <p className="truncate text-xs text-muted">
+                <p className="truncate text-xs text-[#646D78]">
                   {selectedRole.subtitle}
                 </p>
               </div>
             </Panel>
 
-            <CaseCustomizerPanel
-              idPrefix="mobile"
-              compact
-              state={customizer}
-              onChange={setCustomizer}
-              availableCases={availableCases}
-              isLaunching={isLaunching}
-              launchKind={launchKind}
-              onStartConsultation={() => void handleStartConsultation()}
-              onSurpriseMe={() => void handleSurpriseMe()}
-            />
+            <Panel variant="elevated" className="p-4">
+              <CaseCustomizerPanel
+                idPrefix="mobile"
+                compact
+                state={customizer}
+                onChange={setCustomizer}
+                availableCases={availableCases}
+                isLaunching={isLaunching}
+                launchKind={launchKind}
+                onStartConsultation={() => void handleStartConsultation()}
+                onSurpriseMe={() => void handleSurpriseMe()}
+              />
+            </Panel>
           </div>
         </div>
       )}
 
-      {/* VIEW 3: Past Chats List (Unfinished patient chats listed here) */}
+      {/* VIEW 3: Past Chats Scan-Log List */}
       {view === "past-chats" && (
-        <div className="flex-1 space-y-2.5 overflow-y-auto px-5 py-4">
-          <p className="mb-2 text-xs text-muted">
-            Select a patient to continue your consultation.
+        <div className="flex-1 overflow-y-auto px-5 py-4">
+          <p className="mb-3 text-xs text-[#646D78]">
+            Select a patient to inspect and continue your consultation.
           </p>
 
           {unfinishedSessions.length === 0 ? (
-            <Panel className="p-6 text-center text-xs text-muted">
+            <div className="border-y border-white/[0.08] py-8 text-center text-xs text-[#646D78]">
               No unfinished chats right now.
-            </Panel>
+            </div>
           ) : (
-            <ul className="space-y-2.5">
-              {unfinishedSessions.map((session) => {
-                const lastMessage =
-                  session.messages[session.messages.length - 1]?.text ??
-                  "Consultation started";
-                return (
-                  <li key={session.id}>
-                    <ChatSessionCard
-                      patientName={session.patientName}
-                      roleName={session.roleName}
-                      difficulty={session.difficulty}
-                      previewText={lastMessage}
-                      elapsedSeconds={session.elapsedSeconds}
-                      updatedAt={session.updatedAt}
-                      status={
-                        session.status === "completed"
-                          ? "completed"
-                          : "in_progress"
-                      }
-                      selected={selectedPastChatId === session.id}
-                      onSelect={() => handleOpenPastChat(session)}
-                    />
-                  </li>
-                );
-              })}
+            <ul className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
+              {unfinishedSessions.map((session) => (
+                <li key={session.id}>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenPastChat(session)}
+                    className="group flex w-full items-center justify-between gap-3 py-3.5 text-left transition-colors hover:bg-[#11151A]"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="h-[5px] w-[5px] rounded-full bg-[#C2F038]" />
+                        <span className="text-xs font-medium text-[#F3F5F7]">
+                          {session.patientName}
+                        </span>
+                        <span className="font-mono text-[11px] tabular-nums text-[#9BA3AE]">
+                          Lv.{session.difficulty}
+                        </span>
+                      </div>
+                      <div className="truncate text-[11px] text-[#646D78]">
+                        {session.roleName} ·{" "}
+                        {formatScanDuration(session.elapsedSeconds)}
+                      </div>
+                    </div>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-[#646D78] group-hover:text-[#F3F5F7]" />
+                  </button>
+                </li>
+              ))}
             </ul>
           )}
         </div>
@@ -372,16 +412,19 @@ export function DashboardWindow() {
       {view === "past-chat-detail" && selectedPastChat && (
         <>
           <div className="flex flex-1 flex-col gap-3 overflow-hidden px-4 pt-3.5">
-            <Panel className="flex items-center justify-between gap-3 p-3.5">
+            <Panel
+              variant="elevated"
+              className="flex items-center justify-between gap-3 p-3.5"
+            >
               <div className="min-w-0">
-                <div className="text-sm font-semibold text-foreground">
+                <div className="text-sm font-medium text-[#F3F5F7]">
                   {selectedPastChat.patientName}
                 </div>
-                <div className="truncate text-xs text-muted">
+                <div className="truncate text-xs text-[#646D78]">
                   {selectedPastChat.roleName} · {selectedPastChat.patientMeta}
                 </div>
               </div>
-              <span className="shrink-0 rounded-md border border-secondary/40 bg-secondary/10 px-2 py-0.5 font-mono text-[10px] font-medium text-secondary">
+              <span className="shrink-0 rounded-[2px] border border-white/[0.12] bg-[#0B0E11] px-2 py-0.5 font-mono text-[10px] tabular-nums text-[#9BA3AE]">
                 Lv.{selectedPastChat.difficulty}
               </span>
             </Panel>

@@ -51,3 +51,7 @@ export {
 export { ProgressBar, type ProgressBarProps } from "./ProgressBar";
 export { StatCard, type StatCardProps } from "./StatCard";
 export { TimerBadge, type TimerBadgeProps } from "./TimerBadge";
+export {
+  ViewfinderFrame,
+  type ViewfinderFrameProps,
+} from "./ViewfinderFrame";

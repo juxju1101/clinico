@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ClinicalAvatarStage } from "@/modules/session";
+import { ViewfinderFrame } from "@/components/ui/ViewfinderFrame";
 import type { VoiceEmotion } from "@/modules/voice";
 import type { EmotionState } from "@/types/patient";
 import { ZERO_LIP_SYNC_BANDS, type LipSyncBands } from "./types";
@@ -31,10 +32,6 @@ const EMOTION_TO_VOICE: Record<EmotionState, VoiceEmotion> = {
   defensive: "defensive",
 };
 
-/**
- * Compatibility wrapper around `ClinicalAvatarStage` (`@/modules/session`)
- * preserving `origin/frontend`'s rounded stage container and HUD overlays.
- */
 export function AvatarViewport({
   emotion,
   isSpeaking = false,
@@ -62,132 +59,113 @@ export function AvatarViewport({
   const fallbackBandsRef = useRef<LipSyncBands>({ ...ZERO_LIP_SYNC_BANDS });
 
   const statusText = isListening
-    ? "Listening to you…"
+    ? "LISTENING"
     : isThinking
-      ? "Thinking…"
+      ? "PROCESSING"
       : isSpeaking
-        ? "Speaking…"
-        : "Ready";
+        ? "SPEAKING"
+        : "STANDBY";
 
   const voiceEmotion = EMOTION_TO_VOICE[emotion] ?? "calm";
 
   return (
-    <section
-      aria-label="Patient avatar"
-      data-renderer={renderer}
-      data-preset={preset}
+    <ViewfinderFrame
       className={cn(
-        "relative flex flex-col items-center justify-between overflow-hidden rounded-2xl border border-border bg-surface text-foreground shadow-subtle",
+        "flex flex-col justify-between overflow-hidden bg-[#11151A] text-[#F3F5F7]",
         size === "lg" ? "min-h-[360px]" : "min-h-[260px]",
         className
       )}
     >
-      {/* 3D TalkingHead Clinical Avatar Stage */}
-      <div className="absolute inset-0 z-0">
-        <ClinicalAvatarStage
-          audioBandsRef={audioBandsRef ?? fallbackBandsRef}
-          latestPatientText={latestPatientText}
-          isSpeaking={isSpeaking}
-          emotion={voiceEmotion}
-          difficultyLevel={difficultyLevel}
-          difficultyIntensity={difficultyIntensity}
-          personaPresentation={personaPresentation}
-          avatarUrl={avatarUrl}
-          avatarMode={avatarMode}
-          cameraView={cameraView}
-          onControllerReady={onControllerReady}
-          className="h-full w-full"
-        />
-      </div>
-
-      {/* Subtle bottom gradient for HUD legibility */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 z-[1] h-28 bg-gradient-to-t from-background/85 via-background/40 to-transparent"
-      />
-
-      {/* Top Overlay: Emotion Tag & Optional Actions / Audio Toggle */}
-      <div className="relative z-10 flex w-full items-center justify-between gap-2 px-4 pt-4">
-        <span
-          className={cn(
-            "rounded-full border border-secondary/40 bg-background/80 font-mono font-medium uppercase tracking-wider text-foreground backdrop-blur-sm dark:text-secondary",
-            size === "lg" ? "px-3.5 py-1 text-xs" : "px-2.5 py-0.5 text-[10px]"
-          )}
-        >
-          {EMOTION_LABELS[emotion]}
-        </span>
-
-        <div className="flex items-center gap-1.5">
-          {topActions}
-
-          {onToggleAudio && (
-            <button
-              type="button"
-              onClick={onToggleAudio}
-              aria-label={
-                audioEnabled ? "Mute patient voice" : "Unmute patient voice"
-              }
-              className={cn(
-                "inline-flex items-center justify-center rounded-full border border-border bg-background/80 text-muted backdrop-blur-sm transition-colors hover:border-primary hover:text-primary",
-                size === "lg" ? "h-9 w-9" : "h-7 w-7"
-              )}
-            >
-              {audioEnabled ? (
-                <Volume2
-                  className={cn("text-primary", size === "lg" ? "h-4 w-4" : "h-3.5 w-3.5")}
-                />
-              ) : (
-                <VolumeX className={size === "lg" ? "h-4 w-4" : "h-3.5 w-3.5"} />
-              )}
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Bottom Identity & Live Status */}
-      <div className="relative z-10 mt-auto flex w-full flex-col items-center px-4 pb-3.5 pt-2 text-center">
-        {patientName && (
-          <h1
-            className={cn(
-              "font-semibold tracking-tight text-foreground",
-              size === "lg" ? "text-xl lg:text-2xl" : "text-base"
-            )}
-          >
-            {patientName}
-          </h1>
-        )}
-        {patientMeta && (
-          <p
-            className={cn(
-              "text-muted",
-              size === "lg" ? "mt-0.5 text-sm" : "text-xs"
-            )}
-          >
-            {patientMeta}
-          </p>
-        )}
-
-        <div
-          className={cn(
-            "mt-2.5 inline-flex items-center gap-2 rounded-full border border-border bg-background/85 text-foreground backdrop-blur-sm",
-            size === "lg" ? "px-4 py-1.5 text-xs" : "px-3 py-1 text-[11px]"
-          )}
-        >
-          <span
-            className={cn(
-              "h-1.5 w-1.5 rounded-full",
-              isSpeaking
-                ? "animate-pulse bg-primary"
-                : isListening
-                  ? "animate-pulse bg-secondary"
-                  : isThinking
-                    ? "animate-pulse bg-muted"
-                    : "bg-primary"
-            )}
+      <section
+        aria-label="Patient avatar"
+        data-renderer={renderer}
+        data-preset={preset}
+        className="relative flex flex-1 flex-col justify-between"
+      >
+        {/* 3D TalkingHead Clinical Avatar Stage */}
+        <div className="absolute inset-0 z-0">
+          <ClinicalAvatarStage
+            audioBandsRef={audioBandsRef ?? fallbackBandsRef}
+            latestPatientText={latestPatientText}
+            isSpeaking={isSpeaking}
+            emotion={voiceEmotion}
+            difficultyLevel={difficultyLevel}
+            difficultyIntensity={difficultyIntensity}
+            personaPresentation={personaPresentation}
+            avatarUrl={avatarUrl}
+            avatarMode={avatarMode}
+            cameraView={cameraView}
+            onControllerReady={onControllerReady}
+            className="h-full w-full"
           />
-          <span>{statusText}</span>
         </div>
-      </div>
-    </section>
+
+        {/* Top Telemetry Overlay: EMOTION + Actions / AUDIO */}
+        <div className="relative z-10 flex w-full items-center justify-between gap-2 px-4 pt-3.5">
+          <div className="inline-flex items-center gap-2 rounded-[2px] border border-white/[0.1] bg-[#0B0E11]/90 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.12em]">
+            <span className="text-[#646D78]">EMOTION</span>
+            <span className="text-[#F3F5F7]">{EMOTION_LABELS[emotion]}</span>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {topActions}
+
+            {onToggleAudio && (
+              <button
+                type="button"
+                onClick={onToggleAudio}
+                aria-label={
+                  audioEnabled ? "Mute patient voice" : "Unmute patient voice"
+                }
+                className="inline-flex h-7 items-center gap-1.5 rounded-full border border-white/[0.14] bg-[#0B0E11]/90 px-2.5 font-mono text-[10px] uppercase tracking-[0.1em] text-[#9BA3AE] transition-colors hover:border-white/[0.3] hover:text-[#F3F5F7]"
+              >
+                <span
+                  className={cn(
+                    "h-[5px] w-[5px] rounded-full",
+                    audioEnabled ? "bg-[#C2F038]" : "bg-[#646D78]"
+                  )}
+                />
+                <span>AUDIO</span>
+                {audioEnabled ? (
+                  <Volume2 className="h-3 w-3 text-[#F3F5F7]" />
+                ) : (
+                  <VolumeX className="h-3 w-3 text-[#646D78]" />
+                )}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Bottom Identity & Telemetry Bar (Flat hairline, zero gradient) */}
+        <div className="relative z-10 mt-auto flex w-full items-end justify-between gap-3 border-t border-white/[0.08] bg-[#0B0E11]/90 px-4 py-3">
+          <div className="min-w-0">
+            {patientName && (
+              <h1
+                className={cn(
+                  "truncate font-medium tracking-tight text-[#F3F5F7]",
+                  size === "lg" ? "text-base lg:text-lg" : "text-sm"
+                )}
+              >
+                {patientName}
+              </h1>
+            )}
+            {patientMeta && (
+              <p className="truncate text-xs text-[#9BA3AE]">{patientMeta}</p>
+            )}
+          </div>
+
+          <div className="inline-flex shrink-0 items-center gap-2 rounded-[2px] border border-white/[0.1] bg-[#11151A] px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.12em] text-[#F3F5F7]">
+            <span className="text-[#646D78]">SPEAKER</span>
+            <span
+              className={cn(
+                "h-[5px] w-[5px] rounded-full",
+                isSpeaking || isListening ? "bg-[#C2F038]" : "bg-[#646D78]"
+              )}
+            />
+            <span>{statusText}</span>
+          </div>
+        </div>
+      </section>
+    </ViewfinderFrame>
   );
 }

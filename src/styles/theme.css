@@ -1,74 +1,58 @@
 /* ==========================================================================
-   Avelios Dual Theme:
-   - Default (Light): Pure white surfaces with crisp navy borders & teal/blue accents
-   - Dark (.dark): Persistent dark navy (#06152F) & deep blue (#0B2450) mode
-   Controlled explicitly by the app theme toggle (ignores OS auto-switching).
+   Avelios Precision Instrument & LiDAR Minimalism Design System
+   Matte obsidian surfaces, 1px hairline dividers, and surgical #C2F038
+   laser-lime restraint. Zero glow, zero gradients, zero bento cards.
    ========================================================================== */
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-:root {
-  color-scheme: light;
-
-  /* Light Mode — Pure White Surfaces, Navy/Teal Borders & Decorative Accents */
-  --background: #ffffff;
-  --surface: #ffffff;
-  --surface-elevated: #f8fafc;
-  --surface-muted: #f1f5f9;
-
-  --foreground: #06152f;
-  --muted: #64748b;
-
-  --navy: #06152f;
-  --deep-blue: #0b2450;
-
-  --primary: #00d6c9;
-  --primary-hover: #00bfb4;
-  --primary-foreground: #06152f;
-
-  --secondary: #4da9ff;
-  --secondary-hover: #2d95f8;
-  --secondary-foreground: #06152f;
-
-  /* Navy/Blue Borders & Restrained Shadows */
-  --border: rgba(11, 36, 80, 0.15);
-  --border-strong: rgba(6, 21, 47, 0.72);
-  --ring: rgba(0, 214, 201, 0.55);
-
-  --shadow-subtle: 0 2px 10px -4px rgba(6, 21, 47, 0.08);
-  --shadow-panel: 0 16px 40px -16px rgba(6, 21, 47, 0.18);
-
-  --radius-sm: 0.375rem;
-  --radius-md: 0.625rem;
-  --radius-lg: 0.75rem;
-}
-
+:root,
 :root.dark {
   color-scheme: dark;
 
-  /* Dark Mode — Dark Navy Background & Deep Blue Panels */
-  --background: #06152f;
-  --surface: #0b2450;
-  --surface-elevated: #0f2d63;
-  --surface-muted: #081c3f;
+  /* Precision Instrument & LiDAR Tokens */
+  --bg-canvas: #0b0e11;
+  --bg-surface-elevated: #11151a;
+  --accent-laser: #c2f038;
+  --accent-laser-hover: #d1f75e;
+  --text-primary: #f3f5f7;
+  --text-secondary: #9ba3ae;
+  --text-muted: #646d78;
+  --border-hairline: rgba(255, 255, 255, 0.08);
+  --border-bracket: rgba(255, 255, 255, 0.18);
+  --border-input: rgba(255, 255, 255, 0.14);
 
-  --foreground: #f4f7fb;
-  --muted: #94a3b8;
+  /* Mapped Semantic Tokens */
+  --background: var(--bg-canvas);
+  --surface: var(--bg-canvas);
+  --surface-elevated: var(--bg-surface-elevated);
+  --surface-muted: #0e1217;
 
-  --primary: #00d6c9;
-  --primary-hover: #1fe5d9;
-  --primary-foreground: #041226;
+  --foreground: var(--text-primary);
+  --muted: var(--text-muted);
+  --secondary-text: var(--text-secondary);
 
-  --secondary: #4da9ff;
-  --secondary-hover: #70bbff;
-  --secondary-foreground: #041226;
+  --navy: #0b0e11;
+  --deep-blue: #11151a;
 
-  --border: rgba(148, 163, 184, 0.18);
-  --border-strong: rgba(77, 169, 255, 0.32);
-  --ring: rgba(0, 214, 201, 0.45);
+  --primary: var(--accent-laser);
+  --primary-hover: var(--accent-laser-hover);
+  --primary-foreground: #0b0e11;
 
-  --shadow-subtle: 0 2px 10px -4px rgba(2, 8, 20, 0.4);
-  --shadow-panel: 0 12px 32px -12px rgba(2, 8, 20, 0.65);
+  --secondary: var(--text-secondary);
+  --secondary-hover: var(--text-primary);
+  --secondary-foreground: #0b0e11;
+
+  --border: var(--border-hairline);
+  --border-strong: var(--border-bracket);
+  --ring: rgba(194, 240, 56, 0.5);
+
+  --shadow-subtle: none;
+  --shadow-panel: none;
+
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 0px;
 }
 
 :where(:root) {
@@ -84,7 +68,7 @@
 
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted);
+  --color-muted-foreground: var(--text-secondary);
 
   --color-navy: var(--navy);
   --color-deep-blue: var(--deep-blue);
@@ -101,11 +85,11 @@
   --color-border-strong: var(--border-strong);
   --color-ring: var(--ring);
 
-  --shadow-subtle: var(--shadow-subtle);
-  --shadow-panel: var(--shadow-panel);
+  --shadow-subtle: none;
+  --shadow-panel: none;
 
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system,
-    sans-serif;
+  --font-sans: var(--font-inter), var(--font-plus-jakarta), var(--font-geist-sans),
+    ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo,
     monospace;
 }
@@ -113,40 +97,37 @@
 @layer base {
   html,
   body {
-    background-color: var(--background);
-    color: var(--foreground);
-    font-family: var(--font-sans), sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
-    transition: background-color 180ms ease, color 180ms ease;
   }
 
   ::selection {
-    background-color: rgba(0, 214, 201, 0.25);
-    color: var(--foreground);
+    background-color: rgba(194, 240, 56, 0.25);
+    color: var(--text-primary);
   }
 
   :focus-visible {
-    outline: 2px solid var(--ring);
+    outline: 1px solid var(--accent-laser);
     outline-offset: 2px;
   }
 }
 
 @layer components {
   .panel {
-    background-color: var(--surface);
-    color: var(--foreground);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-subtle);
+    background-color: var(--bg-surface-elevated);
+    color: var(--text-primary);
+    border: 1px solid var(--border-hairline);
+    border-radius: 0px;
   }
 
   .panel-elevated {
-    background-color: var(--surface-elevated);
-    color: var(--foreground);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-panel);
+    background-color: var(--bg-surface-elevated);
+    color: var(--text-primary);
+    border: 1px solid var(--border-bracket);
+    border-radius: 0px;
   }
 }

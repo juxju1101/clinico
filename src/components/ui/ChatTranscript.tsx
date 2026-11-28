@@ -41,7 +41,7 @@ export function ChatTranscript({
       aria-label="Consultation transcript"
       className={cn(
         "flex-1 overflow-y-auto px-0.5 py-1",
-        isLg ? "space-y-3.5" : "space-y-2.5",
+        isLg ? "space-y-3" : "space-y-2.5",
         className
       )}
     >
@@ -55,13 +55,13 @@ export function ChatTranscript({
         >
           <div
             className={cn(
-              "rounded-2xl border leading-relaxed shadow-subtle",
+              "rounded-[2px] border leading-relaxed",
               isLg
-                ? "max-w-[75%] px-4 py-3 text-sm"
+                ? "max-w-[78%] px-4 py-3 text-sm"
                 : "max-w-[85%] px-3.5 py-2 text-xs",
               msg.speaker === "doctor"
-                ? "rounded-tr-sm border-primary/50 bg-primary/10 text-foreground dark:bg-surface-elevated"
-                : "rounded-tl-sm border-border bg-surface text-foreground"
+                ? "border-white/[0.14] bg-[#0B0E11] text-[#F3F5F7]"
+                : "border-white/[0.08] bg-[#11151A] text-[#F3F5F7]"
             )}
           >
             {msg.text}
@@ -73,8 +73,10 @@ export function ChatTranscript({
         <div className="flex justify-end">
           <div
             className={cn(
-              "rounded-2xl rounded-tr-sm border border-secondary/50 bg-secondary/10 italic text-foreground",
-              isLg ? "max-w-[75%] px-4 py-3 text-sm" : "max-w-[85%] px-3.5 py-2 text-xs"
+              "rounded-[2px] border border-[#C2F038]/40 bg-[#0B0E11] italic text-[#9BA3AE]",
+              isLg
+                ? "max-w-[78%] px-4 py-3 text-sm"
+                : "max-w-[85%] px-3.5 py-2 text-xs"
             )}
           >
             {interimText}…
@@ -86,7 +88,7 @@ export function ChatTranscript({
         <div className="flex justify-start">
           <div
             className={cn(
-              "rounded-2xl rounded-tl-sm border border-border bg-surface text-muted",
+              "rounded-[2px] border border-white/[0.08] bg-[#11151A] text-[#646D78]",
               isLg ? "px-4 py-3 text-sm" : "px-3.5 py-2 text-xs"
             )}
           >

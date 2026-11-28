@@ -1,15 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import {
-  Award,
-  BarChart3,
-  CheckCircle2,
-  Clock,
-  Flame,
-  Target,
-  TrendingUp,
-} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getPerformanceTier } from "@/lib/profile-stats";
 import { useProfileStats } from "@/hooks/useProfileStats";
@@ -21,6 +12,7 @@ import {
   ProgressBar,
   StatCard,
   TimerBadge,
+  ViewfinderFrame,
 } from "@/components/ui";
 
 export function DesktopProfileView() {
@@ -47,63 +39,65 @@ export function DesktopProfileView() {
   return (
     <DesktopFrame label="Practitioner profile and performance statistics">
       <DesktopHeader
-        brand="Avelios"
+        brand="AVELIOS"
         subtitle="Learning Profile"
         backLabel="Dashboard"
         backHref="/"
         showProfileButton={false}
         right={
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-3 py-1 font-mono text-xs font-medium text-foreground dark:text-primary">
-            <Flame className="h-3.5 w-3.5 text-primary" />
+          <span className="inline-flex items-center gap-2 rounded-full border border-white/[0.14] px-3 py-1 font-mono text-xs tabular-nums text-[#F3F5F7]">
+            <span className="h-[5px] w-[5px] rounded-full bg-[#C2F038]" />
             {stats.currentStreakDays}d Streak
           </span>
         }
       />
 
       <main className="flex w-full flex-1 flex-col gap-8 px-6 py-8 sm:px-8 lg:px-12">
-        {/* Top Row: Streak Hero + General Percentage Stat Cards */}
+        {/* Top Row: Viewfinder Streak Telemetry + 4 Viewfinder KPI Blocks */}
         <section
           aria-label="Overall progress and learning streak"
           className="grid grid-cols-1 gap-6 lg:grid-cols-12"
         >
-          {/* Learning Streak Card */}
-          <Panel className="flex flex-col justify-between gap-5 p-6 lg:col-span-5">
+          {/* Learning Streak Viewfinder Block */}
+          <ViewfinderFrame className="flex flex-col justify-between gap-5 bg-[#11151A] p-6 lg:col-span-5">
             <div className="flex items-start justify-between gap-4">
-              <div className="flex items-center gap-3.5">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-primary/40 bg-primary/10 text-primary">
-                  <Flame className="h-6 w-6" />
-                </div>
-                <div>
-                  <span className="font-mono text-[11px] uppercase tracking-wider text-secondary">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="h-[5px] w-[5px] rounded-full bg-[#C2F038]" />
+                  <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#646D78]">
                     Learning Streak
                   </span>
-                  <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-                    {stats.currentStreakDays}{" "}
+                </div>
+                <div className="mt-2 flex items-baseline gap-2">
+                  <span className="text-[48px] font-light leading-none tracking-[-0.03em] tabular-nums text-[#F3F5F7]">
+                    {stats.currentStreakDays}
+                  </span>
+                  <span className="text-sm text-[#646D78]">
                     {stats.currentStreakDays === 1 ? "Day" : "Days"}
-                  </h1>
+                  </span>
                 </div>
               </div>
 
-              <div className="rounded-xl border border-border bg-surface-muted/60 px-3 py-1.5 text-right">
-                <div className="font-mono text-[10px] uppercase tracking-wider text-muted">
-                  Best Streak
+              <div className="border border-white/[0.08] bg-[#0B0E11] px-3 py-1.5 text-right">
+                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#646D78]">
+                  Best
                 </div>
-                <div className="font-mono text-sm font-semibold text-foreground">
+                <div className="font-mono text-sm font-medium tabular-nums text-[#F3F5F7]">
                   {stats.longestStreakDays}d
                 </div>
               </div>
             </div>
 
             {/* 7-day visual streak tracker */}
-            <div className="grid grid-cols-7 gap-2">
+            <div className="grid grid-cols-7 gap-1.5">
               {stats.weeklyActivity.map((day) => (
                 <div
                   key={day.isoDate}
                   className={cn(
-                    "flex flex-col items-center gap-1.5 rounded-xl border py-2.5 text-center transition-colors",
+                    "flex flex-col items-center gap-2 rounded-[2px] border py-2.5 text-center",
                     day.active
-                      ? "border-primary/50 bg-primary/10 text-foreground"
-                      : "border-border bg-surface-muted/40 text-muted"
+                      ? "border-[#C2F038]/40 bg-[#0B0E11] text-[#F3F5F7]"
+                      : "border-white/[0.08] bg-[#0B0E11] text-[#646D78]"
                   )}
                 >
                   <span className="font-mono text-[10px] uppercase">
@@ -111,73 +105,70 @@ export function DesktopProfileView() {
                   </span>
                   <span
                     className={cn(
-                      "h-2.5 w-2.5 rounded-full",
-                      day.active ? "bg-primary" : "bg-border-strong"
+                      "h-[5px] w-[5px] rounded-full",
+                      day.active ? "bg-[#C2F038]" : "bg-white/[0.14]"
                     )}
                   />
                 </div>
               ))}
             </div>
 
-            <div className="space-y-2 border-t border-border pt-4">
+            <div className="space-y-2 border-t border-white/[0.08] pt-4">
               <ProgressBar
                 label={`Milestone Goal (${stats.currentStreakDays}/${stats.nextMilestoneDays} days)`}
                 percentage={stats.streakGoalPct}
                 size="sm"
               />
-              <p className="text-xs text-muted">{streakMotivation}</p>
+              <p className="text-xs text-[#646D78]">{streakMotivation}</p>
             </div>
-          </Panel>
+          </ViewfinderFrame>
 
-          {/* 4 Overall StatCards */}
+          {/* 4 Viewfinder StatCards */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-7">
             <StatCard
               label="Overall Clinical Score"
-              value={`${stats.overallScorePct}%`}
+              value={stats.overallScorePct}
+              unit="%"
               hint="Average across all completed consultations"
-              icon={<Award className="h-4 w-4 text-primary" />}
-              className="justify-between p-5"
+              className="justify-between"
             />
             <StatCard
               label="Case Completion Rate"
-              value={`${stats.completionRatePct}%`}
+              value={stats.completionRatePct}
+              unit="%"
               hint={`${stats.completedCount} of ${stats.totalSessions} total consultations finished`}
-              icon={<Target className="h-4 w-4 text-secondary" />}
-              className="justify-between p-5"
+              className="justify-between"
             />
             <StatCard
               label="Consultations Completed"
               value={stats.completedCount}
+              unit="cases"
               hint={`${stats.inProgressCount} currently in progress`}
-              icon={<CheckCircle2 className="h-4 w-4 text-primary" />}
-              className="justify-between p-5"
+              className="justify-between"
             />
             <StatCard
               label="Total Practice Time"
-              value={`${stats.totalMinutes} min`}
+              value={stats.totalMinutes}
+              unit="min"
               hint="Cumulative simulated patient time"
-              icon={<Clock className="h-4 w-4 text-secondary" />}
-              className="justify-between p-5"
+              className="justify-between"
             />
           </div>
         </section>
 
-        {/* Bottom Split: General Percentages (Left) + Individual Consultation Stats (Right) */}
+        {/* Bottom Split: General Percentages (Left) + Frameless Scan-Log Table & Detail (Right) */}
         <section
           aria-label="Detailed percentages and past consultation stats"
           className="grid grid-cols-1 gap-6 lg:grid-cols-12"
         >
           {/* Left: Overall Skill Breakdown & Specialty Percentages */}
           <div className="flex flex-col gap-6 lg:col-span-5">
-            <Panel className="space-y-4 p-6">
-              <div className="flex items-center justify-between border-b border-border pb-3">
-                <div className="flex items-center gap-2">
-                  <BarChart3 className="h-4 w-4 text-primary" />
-                  <h2 className="text-base font-semibold text-foreground">
-                    Overall Clinical Percentages
-                  </h2>
-                </div>
-                <span className="font-mono text-xs text-secondary">
+            <Panel variant="elevated" className="space-y-5 p-6">
+              <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+                <h2 className="text-sm font-medium text-[#F3F5F7]">
+                  Overall Clinical Percentages
+                </h2>
+                <span className="font-mono text-xs tabular-nums text-[#C2F038]">
                   Avg {stats.overallScorePct}%
                 </span>
               </div>
@@ -188,144 +179,166 @@ export function DesktopProfileView() {
                     key={skill.key}
                     label={skill.label}
                     percentage={skill.percentage}
-                    tone={
-                      skill.percentage >= 85 ? "primary" : "secondary"
-                    }
+                    tone={skill.percentage >= 85 ? "primary" : "secondary"}
                   />
                 ))}
               </div>
             </Panel>
 
-            <Panel className="space-y-4 p-6">
-              <div className="flex items-center justify-between border-b border-border pb-3">
-                <div className="flex items-center gap-2">
-                  <TrendingUp className="h-4 w-4 text-secondary" />
-                  <h2 className="text-base font-semibold text-foreground">
-                    Specialty Breakdown
-                  </h2>
-                </div>
-                <span className="font-mono text-xs text-muted">
+            <Panel variant="elevated" className="space-y-5 p-6">
+              <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+                <h2 className="text-sm font-medium text-[#F3F5F7]">
+                  Specialty Breakdown
+                </h2>
+                <span className="font-mono text-xs tabular-nums text-[#646D78]">
                   6 Departments
                 </span>
               </div>
 
-              <div className="space-y-3.5">
-                {stats.specialtyStats.map(({ role, completedCount, averagePct }) => (
-                  <ProgressBar
-                    key={role.id}
-                    label={role.name}
-                    sublabel={
-                      completedCount > 0
-                        ? `${completedCount} case${completedCount === 1 ? "" : "s"}`
-                        : "Not yet practiced"
-                    }
-                    percentage={averagePct}
-                    tone={completedCount > 0 ? "primary" : "secondary"}
-                    size="sm"
-                  />
-                ))}
+              <div className="space-y-4">
+                {stats.specialtyStats.map(
+                  ({ role, completedCount, averagePct }) => (
+                    <ProgressBar
+                      key={role.id}
+                      label={role.name}
+                      sublabel={
+                        completedCount > 0
+                          ? `${completedCount} case${completedCount === 1 ? "" : "s"}`
+                          : "Not yet practiced"
+                      }
+                      percentage={averagePct}
+                      tone={completedCount > 0 ? "primary" : "secondary"}
+                      size="sm"
+                    />
+                  )
+                )}
               </div>
             </Panel>
           </div>
 
-          {/* Right: Individual Past Consultation Breakdown */}
-          <div className="flex flex-col gap-4 lg:col-span-7">
-            <Panel className="flex flex-1 flex-col gap-5 p-6">
-              <div className="flex items-center justify-between border-b border-border pb-3">
+          {/* Right: Frameless Scan-Log Table + Selected Telemetry Detail */}
+          <div className="flex flex-col gap-6 lg:col-span-7">
+            <div className="flex flex-col gap-5 border border-white/[0.08] bg-[#0B0E11] p-6">
+              <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
                 <div>
-                  <h2 className="text-base font-semibold text-foreground">
-                    Individual Consultation Stats
+                  <h2 className="text-sm font-medium text-[#F3F5F7]">
+                    Past Consultations Scan Log
                   </h2>
-                  <p className="text-xs text-muted">
-                    Select any past consultation to inspect individual percentages.
+                  <p className="text-xs text-[#646D78]">
+                    Select a record to inspect individual clinical percentages.
                   </p>
                 </div>
-                <span className="font-mono text-xs text-muted">
+                <span className="font-mono text-xs tabular-nums text-[#646D78]">
                   {stats.completedSessions.length} recorded
                 </span>
               </div>
 
               {stats.completedSessions.length === 0 ? (
-                <div className="flex flex-1 items-center justify-center py-12 text-xs text-muted">
-                  Complete your first consultation to see individual breakdown stats.
+                <div className="py-12 text-center text-xs text-[#646D78]">
+                  Complete your first consultation to see individual breakdown
+                  stats.
                 </div>
               ) : (
-                <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-                  {/* List of completed consultations */}
-                  <ul className="space-y-2.5 xl:col-span-5">
-                    {stats.completedSessions.map((session) => {
-                      const isSelected = activeSession?.id === session.id;
-                      return (
-                        <li key={session.id}>
-                          <button
-                            type="button"
-                            onClick={() => setSelectedSessionId(session.id)}
-                            className={cn(
-                              "flex w-full items-center justify-between gap-3 rounded-xl border p-3.5 text-left transition-colors",
-                              isSelected
-                                ? "border-primary bg-surface-elevated shadow-subtle"
-                                : "border-border bg-surface hover:border-border-strong hover:bg-surface-elevated"
-                            )}
-                          >
-                            <div className="min-w-0">
-                              <div className="truncate text-sm font-semibold text-foreground">
-                                {session.patientName}
-                              </div>
-                              <div className="truncate text-xs text-muted">
-                                {session.roleName} · Lv.{session.difficulty}
-                              </div>
-                              <div className="mt-1 font-mono text-[10px] text-muted">
+                <div className="space-y-6">
+                  {/* Frameless Scan-Log Table */}
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse text-left">
+                      <thead>
+                        <tr className="border-b border-white/[0.08] font-mono text-[10px] uppercase tracking-[0.12em] text-[#646D78]">
+                          <th className="py-2 pr-3 font-normal">Patient</th>
+                          <th className="py-2 pr-3 font-normal">Department</th>
+                          <th className="py-2 pr-3 font-normal">Difficulty</th>
+                          <th className="py-2 pr-3 font-normal">Date</th>
+                          <th className="py-2 text-right font-normal">Score</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/[0.08]">
+                        {stats.completedSessions.map((session) => {
+                          const isSelected = activeSession?.id === session.id;
+                          return (
+                            <tr
+                              key={session.id}
+                              onClick={() => setSelectedSessionId(session.id)}
+                              className={cn(
+                                "cursor-pointer transition-colors",
+                                isSelected
+                                  ? "bg-[#11151A]"
+                                  : "hover:bg-[#11151A]/60"
+                              )}
+                            >
+                              <td className="py-3 pr-3">
+                                <div className="flex items-center gap-2.5">
+                                  <span
+                                    className={cn(
+                                      "h-[5px] w-[5px] shrink-0 rounded-full",
+                                      isSelected
+                                        ? "bg-[#C2F038]"
+                                        : "bg-white/[0.14]"
+                                    )}
+                                  />
+                                  <span className="text-xs font-medium text-[#F3F5F7]">
+                                    {session.patientName}
+                                  </span>
+                                </div>
+                              </td>
+                              <td className="py-3 pr-3 text-xs text-[#9BA3AE]">
+                                {session.roleName}
+                              </td>
+                              <td className="py-3 pr-3 font-mono text-xs tabular-nums text-[#9BA3AE]">
+                                Lv.{session.difficulty}
+                              </td>
+                              <td className="py-3 pr-3 font-mono text-xs tabular-nums text-[#646D78]">
                                 {session.updatedAt}
-                              </div>
-                            </div>
-
-                            <span className="shrink-0 rounded-lg border border-primary/40 bg-primary/10 px-2.5 py-1 font-mono text-xs font-semibold text-foreground dark:text-primary">
-                              {session.resolvedMetrics.overallPct}%
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
+                              </td>
+                              <td className="py-3 text-right font-mono text-xs tabular-nums text-[#F3F5F7]">
+                                {session.resolvedMetrics.overallPct}%
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
 
                   {/* Selected individual consultation detailed percentages */}
                   {activeSession && (
-                    <div className="flex flex-col justify-between gap-5 rounded-xl border border-border bg-surface-muted/40 p-5 xl:col-span-7">
+                    <ViewfinderFrame className="bg-[#11151A] p-5">
                       <div className="space-y-4">
-                        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3.5">
+                        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/[0.08] pb-3.5">
                           <div>
-                            <span className="font-mono text-[10px] uppercase tracking-wider text-secondary">
+                            <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
                               {activeSession.roleName}
                             </span>
-                            <h3 className="text-lg font-semibold text-foreground">
+                            <h3 className="mt-0.5 text-base font-medium text-[#F3F5F7]">
                               {activeSession.patientName}
                             </h3>
-                            <p className="text-xs text-muted">
+                            <p className="text-xs text-[#646D78]">
                               {activeSession.patientMeta} · Difficulty Lv.
                               {activeSession.difficulty}
                             </p>
                           </div>
 
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2.5">
                             <TimerBadge seconds={activeSession.elapsedSeconds} />
-                            <span className="rounded-full border border-secondary/40 bg-secondary/10 px-2.5 py-1 font-mono text-xs font-medium text-secondary">
+                            <span className="font-mono text-xs text-[#9BA3AE]">
                               {
                                 getPerformanceTier(
                                   activeSession.resolvedMetrics.overallPct
                                 ).label
                               }
                             </span>
-                            <span className="rounded-full border border-primary/40 bg-primary/10 px-3 py-1 font-mono text-xs font-semibold text-foreground dark:text-primary">
-                              {activeSession.resolvedMetrics.overallPct}% Overall
+                            <span className="font-mono text-sm font-medium tabular-nums text-[#C2F038]">
+                              {activeSession.resolvedMetrics.overallPct}%
                             </span>
                           </div>
                         </div>
 
-                        <div className="space-y-3.5">
+                        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                           <ProgressBar
                             label="History Completeness"
                             percentage={
-                              activeSession.resolvedMetrics.historyCompletenessPct
+                              activeSession.resolvedMetrics
+                                .historyCompletenessPct
                             }
                             size="sm"
                           />
@@ -341,40 +354,44 @@ export function DesktopProfileView() {
                             percentage={
                               activeSession.resolvedMetrics.questionStructurePct
                             }
+                            tone="secondary"
                             size="sm"
                           />
                           <ProgressBar
                             label="Red Flag Recognition"
                             percentage={
-                              activeSession.resolvedMetrics.redFlagRecognitionPct
+                              activeSession.resolvedMetrics
+                                .redFlagRecognitionPct
                             }
                             size="sm"
                           />
                           <ProgressBar
                             label="Next-Step Management"
                             percentage={
-                              activeSession.resolvedMetrics.nextStepManagementPct
+                              activeSession.resolvedMetrics
+                                .nextStepManagementPct
                             }
+                            tone="secondary"
                             size="sm"
                           />
                         </div>
-                      </div>
 
-                      <div className="flex items-center justify-between border-t border-border pt-3 text-xs text-muted">
-                        <span>
-                          {activeSession.messages.length} conversation turns
-                        </span>
-                        <span className="font-mono text-[11px]">
-                          {activeSession.completedAt ?? activeSession.updatedAt}
-                        </span>
+                        <div className="flex items-center justify-between border-t border-white/[0.08] pt-3 text-xs text-[#646D78]">
+                          <span className="tabular-nums">
+                            {activeSession.messages.length} conversation turns
+                          </span>
+                          <span className="font-mono text-[11px] tabular-nums">
+                            {activeSession.completedAt ??
+                              activeSession.updatedAt}
+                          </span>
+                        </div>
                       </div>
-                    </div>
+                    </ViewfinderFrame>
                   )}
                 </div>
               )}
-            </Panel>
+            </div>
 
-            {/* Calendar underneath Individual Consultation Stats */}
             <ActivityCalendar
               sessions={stats.sessions}
               referenceIsoDate={stats.referenceIsoDate}
