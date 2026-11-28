@@ -1,8 +1,8 @@
 /* ==========================================================================
    Avelios Precision Instrument & LiDAR Minimalism Design System
    Dual-Accent System (Dark: #69D1FA Signal Sky-Blue + #9BE25A Lime-Sage;
-   Light: #0C856E Deep Mint + #0E6BA8 Deep Sky)
-   with Obsidian Dark Mode (#0B0E11) and Warm Alabaster Light Mode (#F2F3EF).
+   Light: #0A6B59 Deep Mint + #0C629A Deep Sky)
+   with Obsidian Dark Mode (#0B0E11) and a muted light palette.
    ========================================================================== */
 
 @custom-variant dark (&:where(.dark, .dark *));
@@ -10,20 +10,20 @@
 :root {
   color-scheme: light;
 
-  /* Warm Alabaster Light Mode (Zero pure #FFFFFF flashbang) */
-  --bg-canvas: #f2f3ef;
-  --bg-surface-elevated: #e4e6df;
-  --bg-surface-hover: rgba(231, 233, 227, 0.72);
-  --bg-backdrop: rgba(242, 243, 239, 0.9);
+  /* Muted canvas, lighter panels, and recessed surfaces. */
+  --bg-canvas: #e3e8e3;
+  --bg-surface-elevated: #edf0eb;
+  --bg-surface-hover: #d9e2dc;
+  --bg-backdrop: rgba(227, 232, 227, 0.92);
 
   /* Dual-Accent System (WCAG-accessible deep-mint & deep-sky in light mode) */
-  --accent-primary: #0c856e;
-  --accent-primary-hover: #096b58;
-  --accent-primary-soft: rgba(12, 133, 110, 0.12);
-  --text-on-accent: #f2f3ef;
+  --accent-primary: #0a6b59;
+  --accent-primary-hover: #085847;
+  --accent-primary-soft: rgba(10, 107, 89, 0.12);
+  --text-on-accent: var(--bg-surface-elevated);
 
-  --accent-secondary: #0e6ba8;
-  --accent-secondary-soft: rgba(14, 107, 168, 0.12);
+  --accent-secondary: #0c629a;
+  --accent-secondary-soft: rgba(12, 98, 154, 0.12);
 
   /* Legacy alias */
   --accent-laser: var(--accent-primary);
@@ -43,16 +43,16 @@
 
   /* Mapped Semantic Tokens */
   --background: var(--bg-canvas);
-  --surface: var(--bg-canvas);
+  --surface: var(--bg-surface-elevated);
   --surface-elevated: var(--bg-surface-elevated);
-  --surface-muted: #e2e4dd;
+  --surface-muted: #d5ddd7;
 
   --foreground: var(--text-primary);
   --muted: var(--text-muted);
   --secondary-text: var(--text-secondary);
 
-  --navy: #f2f3ef;
-  --deep-blue: #e7e9e3;
+  --navy: var(--bg-canvas);
+  --deep-blue: var(--bg-surface-elevated);
 
   --primary: var(--accent-primary);
   --primary-hover: var(--accent-primary-hover);
@@ -60,11 +60,11 @@
 
   --secondary: var(--text-secondary);
   --secondary-hover: var(--text-primary);
-  --secondary-foreground: #f2f3ef;
+  --secondary-foreground: var(--text-on-accent);
 
   --border: var(--border-hairline);
   --border-strong: var(--border-bracket);
-  --ring: rgba(12, 133, 110, 0.45);
+  --ring: rgba(10, 107, 89, 0.45);
 
   --shadow-subtle: none;
   --shadow-panel: none;
