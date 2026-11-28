@@ -505,20 +505,31 @@ async function runAdapterPipelineStress(
       details: `recoveries=${snap4.reconnectRecovery.count}, p50=${snap4.reconnectRecovery.p50}ms, attempts=${mockConnectAttempts}`,
     });
 
-    // Scenario 5: Rapid Connect / Disconnect Race Condition
+    // Scenario 5: Rapid Connect / Disconnect & Overlapping Connect Race Condition
     const s5Start = performance.now();
+    const overlap1 = adapter.connect({
+      systemPrompt: "Overlap 1",
+      initialMuted: true,
+    });
+    const overlap2 = adapter.connect({
+      systemPrompt: "Overlap 2",
+      initialMuted: true,
+    });
+    await Promise.allSettled([overlap1, overlap2]);
+    const overlapSurvived = adapter.status === "connected";
+
     const raceConnectPromise = adapter.connect({
       systemPrompt: "Race test",
       initialMuted: true,
     });
     await adapter.disconnect();
     await raceConnectPromise.catch(() => {});
-    const raceClean = adapter.status === "disconnected";
+    const raceClean = overlapSurvived && adapter.status === "disconnected";
     scenarios.push({
       name: "Rapid connect/disconnect race guard",
       passed: raceClean,
       durationMs: Math.round((performance.now() - s5Start) * 10) / 10,
-      details: `finalStatus=${adapter.status}, closedContexts=${polyfill.getStats().closedContexts}`,
+      details: `overlapSurvived=${overlapSurvived}, finalStatus=${adapter.status}, closedContexts=${polyfill.getStats().closedContexts}`,
     });
 
     // Scenario 6: Audio DSP & Ring-Buffer Memory Bound Check

@@ -181,7 +181,8 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         await player.ensureReady();
       }
 
-      if (seq !== this.connectSeq || this.manualDisconnect) {
+      if (seq !== this.connectSeq) return;
+      if (this.manualDisconnect) {
         await this.cleanupResources();
         return;
       }
@@ -205,7 +206,8 @@ export class GeminiLiveAdapter implements VoiceAdapter {
 
       const model = tokenJson.model?.trim() || DEFAULT_GEMINI_LIVE_MODEL;
 
-      if (seq !== this.connectSeq || this.manualDisconnect) {
+      if (seq !== this.connectSeq) return;
+      if (this.manualDisconnect) {
         await this.cleanupResources();
         return;
       }
@@ -349,7 +351,9 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         } catch {
           // Ignore close failures during cancelled connect
         }
-        await this.cleanupResources();
+        if (seq === this.connectSeq) {
+          await this.cleanupResources();
+        }
         return;
       }
 
@@ -360,7 +364,9 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         await this.ensureMicrophoneStarted(seq);
 
         if (seq !== this.connectSeq || this.manualDisconnect) {
-          await this.cleanupResources();
+          if (seq === this.connectSeq) {
+            await this.cleanupResources();
+          }
           return;
         }
       }
@@ -412,8 +418,8 @@ export class GeminiLiveAdapter implements VoiceAdapter {
           message: error.message,
         });
       }
-      await this.cleanupResources();
       if (seq === this.connectSeq) {
+        await this.cleanupResources();
         this.setStatus("error");
         this.onError?.(error);
         this.onTelemetryEvent?.({
