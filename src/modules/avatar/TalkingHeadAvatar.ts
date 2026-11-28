@@ -32,6 +32,7 @@ export class TalkingHeadAvatar implements AvatarController {
   private mouthActive = false;
 
   private readonly registeredMoods = new Set<string>();
+  private currentMood: AvatarMood | null = null;
 
   constructor(container: HTMLElement) {
     this.container = container;
@@ -73,6 +74,7 @@ export class TalkingHeadAvatar implements AvatarController {
         if (ev.lengthComputable && onProgress) onProgress(Math.round((ev.loaded / ev.total) * 100));
       },
     );
+    this.currentMood = null;
     this.setMood(config.mood ?? 'neutral');
   }
 
@@ -80,13 +82,9 @@ export class TalkingHeadAvatar implements AvatarController {
     const head = this.head;
     if (!head) return;
     const bucket = Math.max(1, Math.min(4, Math.round(intensity * 4))); // 1..4
-    if (bucket === 4) {
-      head.setMood(mood);
-      return;
-    }
     // Weaker versions of a mood: same animations, facial baseline scaled down.
-    const name = `${mood}__${bucket}`;
-    if (!this.registeredMoods.has(name)) {
+    const name = bucket === 4 ? mood : `${mood}__${bucket}`;
+    if (bucket < 4 && !this.registeredMoods.has(name)) {
       const base = head.animMoods[mood];
       if (!base) return;
       const clone = deepClone(base);
@@ -98,6 +96,10 @@ export class TalkingHeadAvatar implements AvatarController {
       this.registeredMoods.add(name);
     }
     head.setMood(name);
+    if (mood === 'tired' && this.currentMood !== 'tired') {
+      head.playGesture('vip_yawn', null);
+    }
+    this.currentMood = mood;
   }
 
   playGesture(gesture: AvatarGesture, durationS?: number): void {
@@ -303,15 +305,15 @@ const MOUTH_TARGETS = [
 ];
 
 const GESTURE_TO_ANIM: Record<AvatarGesture, string> = {
-  nod: 'yes',
-  shake_head: 'no',
+  nod: 'vip_nod',
+  shake_head: 'vip_shake_head',
   shrug: '🤷',
-  grimace: '😬',
+  grimace: 'vip_grimace',
   wince: 'vip_wince',
   cough: 'vip_cough',
   sigh: 'vip_sigh',
   look_away: 'vip_look_away',
-  wave: '👋',
+  wave: 'vip_wave',
 };
 
 const UNSUITABLE_POSES: Record<string, string> = {
@@ -367,75 +369,164 @@ function registerCustomExpressions(head: TalkingHead): void {
   // TalkingHead's idle animations randomly do that in some moods, so swap those poses out.
   for (const mood of Object.values(moods)) keepPatientStanding(mood);
 
+  moods.happy.baseline = { ...moods.happy.baseline, mouthSmile: 0.34, cheekSquintLeft: 0.16, cheekSquintRight: 0.16 };
+  moods.fear.baseline = {
+    browInnerUp: 0.85,
+    browOuterUpLeft: 0.75,
+    browOuterUpRight: 0.75,
+    eyeWideLeft: 0.95,
+    eyeWideRight: 0.95,
+    jawOpen: 0.28,
+    mouthFunnel: 0.38,
+  };
+  moods.disgust.baseline = {
+    browDownLeft: 0.46,
+    browDownRight: 0.32,
+    eyeSquintLeft: 0.42,
+    eyeSquintRight: 0.3,
+    noseSneerLeft: 0.82,
+    noseSneerRight: 0.48,
+    mouthUpperUpLeft: 0.7,
+    mouthUpperUpRight: 0.28,
+    mouthFrownRight: 0.32,
+    headRotateX: -0.07,
+  };
+
   moods.pain = {
     ...deepClone(moods.sad),
     baseline: {
-      browInnerUp: 0.6,
-      browDownLeft: 0.35,
-      browDownRight: 0.35,
-      eyeSquintLeft: 0.5,
-      eyeSquintRight: 0.5,
-      mouthFrownLeft: 0.35,
-      mouthFrownRight: 0.35,
-      mouthPressLeft: 0.3,
-      mouthPressRight: 0.3,
-      noseSneerLeft: 0.15,
-      noseSneerRight: 0.15,
+      browInnerUp: 0.75,
+      browDownLeft: 0.52,
+      browDownRight: 0.43,
+      eyeSquintLeft: 0.68,
+      eyeSquintRight: 0.57,
+      cheekSquintLeft: 0.46,
+      cheekSquintRight: 0.38,
+      mouthFrownLeft: 0.46,
+      mouthFrownRight: 0.46,
+      mouthUpperUpLeft: 0.34,
+      mouthUpperUpRight: 0.26,
+      jawOpen: 0.18,
+      noseSneerLeft: 0.32,
+      noseSneerRight: 0.24,
+      headRotateX: 0.12,
     },
   };
 
   moods.anxious = {
     ...deepClone(moods.fear),
     baseline: {
-      browInnerUp: 0.55,
-      browOuterUpLeft: 0.2,
-      browOuterUpRight: 0.2,
-      eyeWideLeft: 0.2,
-      eyeWideRight: 0.2,
-      mouthStretchLeft: 0.15,
-      mouthStretchRight: 0.15,
-      mouthPressLeft: 0.2,
-      mouthPressRight: 0.2,
+      browInnerUp: 0.95,
+      browOuterUpLeft: 0.52,
+      browOuterUpRight: 0.42,
+      eyeWideLeft: 0.8,
+      eyeWideRight: 0.8,
+      mouthStretchLeft: 0.42,
+      mouthStretchRight: 0.37,
+      mouthPressLeft: 0.27,
+      mouthPressRight: 0.27,
+      jawOpen: 0.12,
+      headRotateX: -0.08,
     },
   };
 
   moods.tired = {
     ...deepClone(moods.sad),
     baseline: {
-      eyeBlinkLeft: 0.35,
-      eyeBlinkRight: 0.35,
+      eyeBlinkLeft: 0.42,
+      eyeBlinkRight: 0.42,
+      eyeSquintLeft: 0.2,
+      eyeSquintRight: 0.2,
       browInnerUp: 0.2,
       mouthFrownLeft: 0.15,
       mouthFrownRight: 0.15,
-      eyesLookDown: 0.15,
+      eyesLookDown: 0.25,
+      headRotateX: 0.1,
     },
   };
 
   const em = head.animEmojis;
 
-  em.vip_wince = {
-    dt: [120, 1300],
-    rescale: [0, 1],
+  em.vip_nod = {
+    dt: [650, 700],
     vs: {
-      browDownLeft: [1],
-      browDownRight: [1],
-      eyeSquintLeft: [1],
-      eyeSquintRight: [1],
-      eyeBlinkLeft: [0.6],
-      eyeBlinkRight: [0.6],
-      noseSneerLeft: [0.6],
-      noseSneerRight: [0.6],
-      mouthStretchLeft: [0.8],
-      mouthStretchRight: [0.8],
-      mouthUpperUpLeft: [0.5],
-      mouthUpperUpRight: [0.5],
-      bodyRotateX: [0.12],
-      headRotateX: [0.12],
+      eyeContact: [1],
+      headMove: [0],
+      headRotateX: [0.3, 0],
+      headRotateY: [0],
+      headRotateZ: [0],
+    },
+  };
+
+  em.vip_shake_head = {
+    dt: [450, 680, 680, 460],
+    vs: {
+      eyeContact: [1],
+      headMove: [0],
+      headRotateX: [-0.04, -0.04, -0.04, 0],
+      headRotateZ: [0, 0, 0, 0],
+      headRotateY: [-0.15, 0.15, -0.12, 0],
+    },
+  };
+
+  const handUp = head.gestureTemplates.handup;
+  head.gestureTemplates.vip_cover_mouth = {
+    ...handUp,
+    'LeftShoulder.rotation': { x: 1.834, y: 0.13, z: -1.56 },
+    'LeftArm.rotation': { x: 0.694, y: -0.474, z: 1.002 },
+    'LeftForeArm.rotation': { x: -0.95, y: -0.853, z: 1.951 },
+    'LeftHand.rotation': { x: 0.165, y: -0.195, z: -0.097 },
+  };
+  em.vip_yawn = {
+    dt: [1, 550, 650, 650, 850],
+    vs: {
+      gesture: [['vip_cover_mouth', 2.7, false, 500], null],
+      headMove: [0],
+      headRotateX: [0, -0.05, -0.13, -0.1, 0],
+      jawOpen: [0, 0.28, 0.78, 0.68, 0],
+      mouthFunnel: [0, 0.12, 0.38, 0.3, 0],
+      eyeBlinkLeft: [0, 0.1, 0.5, 0.42, 0],
+      eyeBlinkRight: [0, 0.1, 0.5, 0.42, 0],
+      chestInhale: [0, 0.35, 0.82, 0.65, 0],
+    },
+  };
+
+  em.vip_grimace = {
+    dt: [180, 170, 140, 340, 380],
+    vs: {
+      eyeBlinkLeft: [0.92, 0.96, 0.94, 0.84, 0],
+      eyeBlinkRight: [0.92, 0.96, 0.94, 0.84, 0],
+      eyeSquintLeft: [0.85, 0.85, 0.85, 0.65, 0],
+      eyeSquintRight: [0.85, 0.85, 0.85, 0.65, 0],
+      jawOpen: [0.28, 0.025, 0.2, 0.025, 0],
+      mouthUpperUpLeft: [0.66, 0.82, 0.74, 0.65, 0],
+      mouthUpperUpRight: [0.66, 0.82, 0.74, 0.65, 0],
+      mouthLowerDownLeft: [0.56, 0.66, 0.6, 0.5, 0],
+      mouthLowerDownRight: [0.56, 0.66, 0.6, 0.5, 0],
+      mouthStretchLeft: [0.55, 0.7, 0.7, 0.58, 0],
+      mouthStretchRight: [0.55, 0.7, 0.7, 0.58, 0],
+    },
+  };
+
+  em.vip_wince = {
+    dt: [170, 300, 530],
+    vs: {
+      headMove: [0],
+      browDownLeft: [0.75, 0.58, 0],
+      browDownRight: [0.75, 0.58, 0],
+      eyeSquintLeft: [0.9, 0.84, 0],
+      eyeSquintRight: [0.9, 0.84, 0],
+      eyeBlinkLeft: [1, 0.94, 0],
+      eyeBlinkRight: [1, 0.94, 0],
+      jawOpen: [0.36, 0.24, 0],
+      mouthStretchLeft: [0.48, 0.3, 0],
+      mouthStretchRight: [0.48, 0.3, 0],
+      headRotateX: [-0.22, -0.14, 0],
     },
   };
 
   em.vip_cough = {
-    dt: [120, 160, 120, 160, 120, 500],
+    dt: [340, 450, 380, 460, 390, 850],
     vs: {
       jawOpen: [0.45, 0.05, 0.45, 0.05, 0.35, 0],
       mouthFunnel: [0.3, 0, 0.3, 0, 0.25, 0],
@@ -445,6 +536,42 @@ function registerCustomExpressions(head: TalkingHead): void {
       browDownRight: [0.6, 0.6, 0.6, 0.6, 0.6, 0],
       headRotateX: [0.18, 0.05, 0.18, 0.05, 0.15, 0],
       bodyRotateX: [0.1, 0.04, 0.1, 0.04, 0.08, 0],
+    },
+  };
+
+  // Fix shoulder and arm angles so TalkingHead does not pick a new pose each sweep.
+  const wavePose = {
+    ...handUp,
+    'LeftShoulder.rotation': { x: 1.75, y: 0.3, z: -1.4 },
+    'LeftArm.rotation': { x: 1.6, y: -0.5, z: 1.1 },
+    'LeftForeArm.rotation': { x: -0.815, y: -0.2, z: 1.575 },
+    'LeftHand.rotation': { x: -0.529, y: -0.2, z: 0.022 },
+  };
+  head.gestureTemplates.vip_wave_center = wavePose;
+  head.gestureTemplates.vip_wave_in = {
+    ...wavePose,
+    'LeftForeArm.rotation': { ...wavePose['LeftForeArm.rotation'], y: -0.25 },
+    'LeftHand.rotation': { ...wavePose['LeftHand.rotation'], z: -0.19 },
+  };
+  head.gestureTemplates.vip_wave_out = {
+    ...wavePose,
+    'LeftForeArm.rotation': { ...wavePose['LeftForeArm.rotation'], y: -0.11 },
+    'LeftHand.rotation': { ...wavePose['LeftHand.rotation'], z: 0.23 },
+  };
+  em.vip_wave = {
+    dt: [1, 650, 220, 420, 420, 420, 420, 220, 1100],
+    vs: {
+      gesture: [
+        ['vip_wave_center', null, false, 650],
+        ['vip_wave_out', null, false, 220],
+        ['vip_wave_in', null, false, 420],
+        ['vip_wave_out', null, false, 420],
+        ['vip_wave_in', null, false, 420],
+        ['vip_wave_out', null, false, 420],
+        ['vip_wave_in', null, false, 420],
+        ['vip_wave_center', 0.22, false, 850],
+        null,
+      ],
     },
   };
 
