@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join, resolve } from "node:path";
 import { loadPatientCase } from "../src/modules/patient-case/load";
 import { validatePatientCase } from "../src/modules/patient-case/validate";
-import { DEPARTMENTS, INTERVIEWEE_RELATIONSHIPS, type PatientCaseV1 } from "../src/modules/patient-case/types";
+import { DEPARTMENTS, INTERVIEWEE_RELATIONSHIPS, REQUESTABLE_SEXES, type PatientCaseV1 } from "../src/modules/patient-case/types";
 import { convertWithReport, createLlmFromEnv, LlmConfigError, type ConfiguredLlm } from "../src/modules/llm";
 import {
   buildGenerationPrompt,
@@ -69,12 +69,14 @@ async function askRequest(): Promise<GenerationRequest | undefined> {
   const difficultyText = await ask("Difficulty 1-10 (Enter to let the generator choose): ");
 
   const ageText = await ask("Patient age 0-120 (Enter to let the generator choose): ");
+  const sex = await askChoice("Patient sex", REQUESTABLE_SEXES);
   const behaviourList = await askList("Patient behaviour(s), e.g. anxious, poor historian, reluctant");
 
   const raw: Record<string, unknown> = { mode };
   if (department) raw.department = department;
   if (difficultyText) raw.difficulty = Number(difficultyText);
   if (ageText) raw.age = Number(ageText);
+  if (sex) raw.sex = sex;
   if (behaviourList) raw.behaviours = behaviourList;
 
   if (mode === "teacher") {
@@ -250,8 +252,7 @@ async function savedCasesFlow() {
   files.forEach((file, i) => {
     try {
       const c = JSON.parse(readFileSync(join(CASES_DIR, file), "utf8"));
-      const g = c.metadata.generation?.requested ?? {};
-      say(`${i + 1}) ${c.metadata.id}  ${c.metadata.department}  difficulty ${c.difficulty}  ${g.ageGroup ?? "age " + c.profile.age}  ${c.metadata.creationSource}`);
+      say(`${i + 1}) ${c.metadata.id}  ${c.metadata.department}  difficulty ${c.difficulty}  age ${c.profile.age}, ${c.profile.sex}${c.interviewee && c.interviewee.relationship !== "self" ? ` (via ${c.interviewee.relationship})` : ""}  ${c.metadata.creationSource}`);
     } catch {
       say(`${i + 1}) ${file}  (unreadable)`);
     }
@@ -366,7 +367,7 @@ async function main() {
       const surprise = validateGenerationRequest({});
       if (!surprise.ok) continue;
       showRequest(surprise.request);
-      say("No preferences: the generator chooses department, difficulty, age, condition and personality.");
+      say("No preferences: the generator chooses department, difficulty, age, sex, condition and personality.");
       await requestMenu(surprise.request);
     } else if (choice === "2") await savedCasesFlow();
     else if (choice === "3") await validateFileFlow();

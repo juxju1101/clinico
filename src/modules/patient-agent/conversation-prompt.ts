@@ -1,4 +1,4 @@
-import type { DeepReadonly, DisclosureRule, MedicalFact, PatientCaseV1, Personality } from "../patient-case/types";
+import type { DeepReadonly, DisclosureRule, MedicalFact, PatientCaseV1, Personality, VoiceProfile } from "../patient-case/types";
 import { difficultyGuideline } from "../patient-generation/difficulty";
 
 /**
@@ -25,7 +25,7 @@ export interface ConversationPromptOptions {
   personalityId?: string;
 }
 
-export const CONVERSATION_PROMPT_VERSION = "b3-conversation-2";
+export const CONVERSATION_PROMPT_VERSION = "b3-conversation-3";
 
 /** Case content is data. Collapse whitespace so it cannot open new sections. */
 function data(value: unknown): string {
@@ -111,13 +111,33 @@ const LENGTH_BY_VERBOSITY: Record<"terse" | "moderate" | "verbose", string> = {
   verbose: "you tend to talk at length, with conversational filler and reactions, but each turn is still one spoken reply and still follows the disclosure rules.",
 };
 
+/**
+ * How the speaker sounds, from the provider-neutral voice profile. It guides
+ * delivery only; the concrete TTS voice is chosen by the voice module (B4.1).
+ */
+export function describeVoice(voice: VoiceProfile | DeepReadonly<VoiceProfile>): string {
+  const { profile, emotionalExpression } = voice;
+  const pace = profile.speakingRate < 0.9 ? "slowly" : profile.speakingRate > 1.1 ? "quickly" : "at an ordinary pace";
+  const intensity = emotionalExpression.intensity;
+  const colour = intensity < 0.34 ? "only slightly" : intensity < 0.67 ? "noticeably" : "strongly";
+  const cues = emotionalExpression.audibleCues?.length
+    ? ` When emotional you may show ${emotionalExpression.audibleCues.map((c) => c.replace(/_/g, " ")).join(", ")} in how you speak (never written as stage directions).`
+    : "";
+  return `Your voice: you sound ${profile.ageImpression.replace(/_/g, " ")}, with a ${profile.timbre} pitch, and speak ${pace}. Emotion colours your voice ${colour}.${cues}`;
+}
+
 export function buildConversationPrompt(doc: Case, options: ConversationPromptOptions = {}): string {
   const personality = activePersonality(doc, options.personalityId);
   const p = doc.profile;
   const interviewee = doc.interviewee && doc.interviewee.relationship !== "self" ? doc.interviewee : undefined;
   const caregiver = interviewee !== undefined;
   const behaviour = interviewee ? interviewee.behaviour : personality.behaviour;
+  // The voice of whoever is heard: the caregiver's own voice, never the patient's.
+  const voice = interviewee ? interviewee.voice : personality.voice;
   const patientLine = `${data(p.name)}, ${p.age}, ${p.sex}, ${data(p.occupation)}`;
+  const speakerDetails = interviewee
+    ? [interviewee.sex && interviewee.sex !== "unspecified" ? interviewee.sex : "", interviewee.age !== undefined ? `aged ${interviewee.age}` : ""].filter(Boolean).join(", ")
+    : "";
 
   const out: string[] = [];
   const section = (title: string, ...lines: string[]) => out.push("", title, ...lines.filter(Boolean));
@@ -132,9 +152,9 @@ export function buildConversationPrompt(doc: Case, options: ConversationPromptOp
   section(
     "WHO YOU ARE",
     caregiver
-      ? `You are ${interviewee!.name ? `${quote(interviewee!.name)}, ` : ""}the ${interviewee!.relationship.replace(/_/g, " ")} of the patient${interviewee!.age !== undefined ? `, aged ${interviewee!.age}` : ""}. You answer on the patient's behalf.`
+      ? `You are ${interviewee!.name ? `${quote(interviewee!.name)}, ` : ""}the ${interviewee!.relationship.replace(/_/g, " ")} of the patient${speakerDetails ? ` (${speakerDetails})` : ""}. You answer on the patient's behalf. You are NOT the patient: your age, sex and voice are your own.`
       : `You are ${patientLine}.`,
-    caregiver ? `The patient: ${patientLine}.` : "",
+    caregiver ? `The patient (not you; refer to them in the third person): ${patientLine}.` : "",
     `Background (personal context; it does not override the disclosure rules below): ${quote(p.personalBackground)}`,
     caregiver && interviewee!.note ? `About you: ${quote(interviewee!.note)}` : "",
     `Setting: ${quote(doc.studentBrief.setting)}`,
@@ -147,6 +167,7 @@ export function buildConversationPrompt(doc: Case, options: ConversationPromptOp
     `Speaking style: ${behaviour.speakingStyle.verbosity}, ${behaviour.speakingStyle.register}${behaviour.speakingStyle.description ? `; ${data(behaviour.speakingStyle.description).replace(/[.]+$/, "")}` : ""}.`,
     `Willingness to share: ${behaviour.disclosureWillingness}.`,
     `Emotional baseline: ${behaviour.emotionalBaseline.replace(/_/g, " ")}.`,
+    voice ? describeVoice(voice) : "",
     "Typical reactions (they change your tone, never what you may reveal):",
     ...behaviour.typicalReactions.map((r) => `- When ${r.trigger.replace(/_/g, " ")}: you become ${r.emotion.replace(/_/g, " ")}. ${data(r.description)}`),
     caregiver ? `The patient's own manner, if they are present or you describe them: ${quote(personality.label)} (${data(personality.type)}).` : "",

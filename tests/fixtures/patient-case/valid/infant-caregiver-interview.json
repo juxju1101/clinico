@@ -150,6 +150,7 @@
     "relationship": "parent",
     "name": "Mother",
     "age": 33,
+    "sex": "female",
     "behaviour": {
       "speakingStyle": {
         "verbosity": "moderate",
@@ -165,6 +166,20 @@
           "description": "Calms and answers more fully."
         }
       ]
+    },
+    "voice": {
+      "profile": {
+        "timbre": "medium",
+        "speakingRate": 1.05,
+        "locale": "en-GB",
+        "ageImpression": "young_adult"
+      },
+      "emotionalExpression": {
+        "intensity": 0.5,
+        "audibleCues": [
+          "hesitation"
+        ]
+      }
     }
   }
 }

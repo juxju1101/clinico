@@ -49,6 +49,10 @@ export function checkPreferences(request: GenerationRequest, doc: PatientCaseV1)
     fail("/profile/age", `requested age ${request.age}, got ${doc.profile.age}`);
   }
 
+  if (request.sex !== undefined && doc.profile.sex !== request.sex) {
+    fail("/profile/sex", `requested sex ${request.sex}, got ${doc.profile.sex}`);
+  }
+
   if (request.behaviours && request.behaviours.length > 0) {
     const personality = doc.personalities.find((p) => p.id === doc.defaultPersonalityId);
     const described = normalizeText(`${personality?.type ?? ""} ${personality?.label ?? ""}`);

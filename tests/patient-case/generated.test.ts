@@ -16,6 +16,7 @@ import {
   REVIEW_STATUSES,
   URGENCIES,
 } from "../../src/modules/patient-case/types";
+import { voiceImpressionsFor } from "../helpers/case-factory";
 
 // Randomised cases from a fixed seed. Valid by construction, so any rejection is a
 // validator bug. The seed makes any failure reproducible.
@@ -137,6 +138,10 @@ export function randomCase(rng: Rng): any {
   const age = int(0, 120);
   // Infants always need a caregiver; older patients sometimes do.
   const withCaregiver = age < 2 || chance(0.2);
+  // The heard voice must fit the speaker's age, and generated cases state every sex.
+  const caregiverAge = age < 60 ? age + int(18, 40) : int(25, 60);
+  const sexes = metadata.generation ? (["female", "male", "intersex"] as const) : (["female", "male", "intersex", "unspecified"] as const);
+  if (!withCaregiver) for (const p of personalities) p.voice.profile.ageImpression = pick(voiceImpressionsFor(age));
   const facts2 = facts.map(({ _intervieweeKnowledge, ...fact }) => {
     if (!withCaregiver) return fact;
     const knowledge = _intervieweeKnowledge;
@@ -153,16 +158,22 @@ export function randomCase(rng: Rng): any {
     ...(withCaregiver
       ? {
           interviewee: {
-            relationship: pick(["parent", "caregiver", "guardian"] as const),
+            relationship: age < 60 ? pick(["parent", "caregiver", "guardian"] as const) : pick(["caregiver", "guardian"] as const),
             name: "Synthetic Relative",
+            age: caregiverAge,
+            sex: pick(sexes),
             behaviour: structuredClone(personalities[0].behaviour),
+            voice: {
+              profile: { timbre: "medium", speakingRate: 1, locale: "en-GB", ageImpression: pick(voiceImpressionsFor(caregiverAge)) },
+              emotionalExpression: { intensity: 0.3 },
+            },
           },
         }
       : {}),
     profile: {
       name: `Synthetic Person ${int(1, 999)}`,
       age,
-      sex: pick(["female", "male", "intersex", "unspecified"]),
+      sex: pick(sexes),
       occupation: "Synthetic occupation",
       personalBackground: "Synthetic background.",
       preferredLanguage: "en",

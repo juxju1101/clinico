@@ -68,10 +68,13 @@ async function main() {
         ...result.payload,
         systemPrompt: `${result.payload.systemPrompt.split("\n").slice(0, 4).join("\n")}\n… (${result.payload.systemPrompt.length} chars; use --full or npm run prompt:case to see it all)`,
       };
-  console.log(`=== ClinicalPatientPayload (personality ${result.personalityId}) ===`);
+  console.log(`=== ClinicalPatientPayload + proposed speakerMeta (personality ${result.personalityId}) ===`);
   console.log(JSON.stringify(shown, null, 2));
-  console.log("\n=== Speaker (not part of the payload; kept for voice/avatar selection in B4.1) ===");
-  console.log(JSON.stringify(result.speaker, null, 2));
+  const p = result.payload.patientMeta!;
+  const s = result.payload.speakerMeta;
+  console.log("\n=== Who is who ===");
+  console.log(`UI shows the patient:   ${p.name}, ${p.age}, ${p.sex ?? "(sex omitted)"}`);
+  console.log(`Voice/avatar speaker:   ${s.relationship === "self" ? "the patient" : `the ${s.relationship}`}${s.name ? ` ${s.name}` : ""}, ${s.age}, ${s.sex ?? "(sex omitted)"}; emotion ${s.emotionalBaseline} -> ${s.baselineEmotion}; voice ${s.voiceProfile.profile.ageImpression}, ${s.voiceProfile.profile.timbre}`);
   console.log("\n=== Compatibility notes ===");
   for (const n of result.compatibility) console.log(`- ${n.field} = ${n.value}: ${n.action}. ${n.reason}`);
 }

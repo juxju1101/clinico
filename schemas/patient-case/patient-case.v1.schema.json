@@ -58,16 +58,30 @@
     },
     "interviewee": {
       "type": "object",
-      "description": "The person answering questions when that is not the patient. Has their own communication behaviour. Never assumes the interviewee knows everything the patient experiences.",
+      "description": "The person answering questions when that is not the patient. Has their own communication behaviour, demographics and voice: they, not the patient, are heard and seen. Never assumes the interviewee knows everything the patient experiences.",
       "additionalProperties": false,
       "required": ["relationship", "behaviour"],
       "properties": {
         "relationship": { "$ref": "#/$defs/intervieweeRelationship" },
         "name": { "type": "string", "minLength": 1, "maxLength": 80 },
         "age": { "type": "integer", "minimum": 0, "maximum": 120 },
+        "sex": { "$ref": "#/$defs/sex" },
         "behaviour": { "$ref": "#/$defs/personality/properties/behaviour" },
+        "voice": {
+          "$ref": "#/$defs/personality/properties/voice",
+          "description": "The interviewee's own provider-neutral voice. The same structure as a personality's voice."
+        },
         "note": { "type": "string", "minLength": 1 }
+      },
+      "if": { "properties": { "relationship": { "not": { "const": "self" } } } },
+      "then": {
+        "required": ["age", "sex", "voice"],
+        "properties": { "age": true, "sex": true, "voice": true }
       }
+    },
+    "sex": {
+      "enum": ["female", "male", "intersex", "unspecified"],
+      "description": "Generated cases never use unspecified (enforced by validate.ts when metadata.generation is present)."
     },
     "generationRequest": {
       "type": "object",
@@ -79,6 +93,7 @@
         "difficulty": { "type": "integer", "minimum": 1, "maximum": 10 },
         "ageGroup": { "$ref": "#/$defs/ageGroup" },
         "age": { "type": "integer", "minimum": 0, "maximum": 120 },
+        "sex": { "enum": ["female", "male", "intersex"] },
         "personalityType": { "$ref": "#/$defs/personalityType" },
         "behaviours": {
           "type": "array",
@@ -232,7 +247,7 @@
       "properties": {
         "name": { "type": "string", "minLength": 1, "maxLength": 80 },
         "age": { "type": "integer", "minimum": 0, "maximum": 120 },
-        "sex": { "enum": ["female", "male", "intersex", "unspecified"] },
+        "sex": { "$ref": "#/$defs/sex" },
         "occupation": { "type": "string", "minLength": 1 },
         "personalBackground": {
           "type": "string",

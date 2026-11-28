@@ -46,7 +46,8 @@ describe("student-facing projection", () => {
     const doc: any = baseCase();
     withInterviewee(doc, "parent");
     const view = toStudentView(doc);
-    assert.deepEqual(view.interviewee, { relationship: "parent", name: "Synthetic Relative" });
+    assert.deepEqual(view.interviewee, { relationship: "parent", name: "Synthetic Relative", age: 65, sex: "female" });
+    assert.equal(JSON.stringify(view).includes("timbre"), false, "the voice is not part of the student view");
     assert.ok(!JSON.stringify(view).includes("willingness"));
   });
 });

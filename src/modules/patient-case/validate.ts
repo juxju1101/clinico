@@ -1,6 +1,6 @@
 import Ajv2020, { type ErrorObject } from "ajv/dist/2020";
 import patientCaseSchema from "../../../schemas/patient-case/patient-case.v1.schema.json" with { type: "json" };
-import type { DisclosureRule, PatientCaseV1 } from "./types";
+import type { DisclosureRule, PatientCaseV1, VoiceAgeImpression } from "./types";
 
 export const PATIENT_CASE_SCHEMA = patientCaseSchema;
 
@@ -170,6 +170,7 @@ export function checkCrossFieldRules(doc: PatientCaseV1): ValidationIssue[] {
   }
 
   issues.push(...checkIntervieweeRules(doc));
+  issues.push(...checkSpeakerRules(doc));
   return issues;
 }
 
@@ -223,6 +224,64 @@ export function checkIntervieweeRules(doc: PatientCaseV1): ValidationIssue[] {
     });
   }
 
+  return issues;
+}
+
+/**
+ * Ages a voice's ageImpression can plausibly portray (inclusive). Deliberately
+ * wide and overlapping: this catches contradictions (a child's voice for a
+ * 70-year-old), not matters of taste.
+ */
+export const VOICE_AGE_RANGES: Record<VoiceAgeImpression, [number, number]> = {
+  child: [0, 13],
+  adolescent: [10, 21],
+  young_adult: [16, 40],
+  adult: [18, 70],
+  middle_aged: [35, 75],
+  older_adult: [55, 120],
+};
+
+/**
+ * The person who is heard (the patient, or a non-self interviewee) must have a
+ * voice that fits their age. Generated cases must state the sex of the patient
+ * and of the interviewee: "unspecified" is for hand-written cases only.
+ */
+export function checkSpeakerRules(doc: PatientCaseV1): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const voiceFits = (impression: VoiceAgeImpression, age: number) => {
+    const [low, high] = VOICE_AGE_RANGES[impression];
+    return age >= low && age <= high;
+  };
+  const interviewee = doc.interviewee && doc.interviewee.relationship !== "self" ? doc.interviewee : undefined;
+
+  if (interviewee) {
+    const impression = interviewee.voice?.profile.ageImpression;
+    if (impression && interviewee.age !== undefined && !voiceFits(impression, interviewee.age)) {
+      issues.push({
+        path: "/interviewee/voice/profile/ageImpression",
+        message: `"${impression}" does not fit the interviewee's age ${interviewee.age} (fits ${VOICE_AGE_RANGES[impression].join("-")})`,
+      });
+    }
+  } else {
+    doc.personalities.forEach((p, i) => {
+      const impression = p.voice.profile.ageImpression;
+      if (!voiceFits(impression, doc.profile.age)) {
+        issues.push({
+          path: `/personalities/${i}/voice/profile/ageImpression`,
+          message: `"${impression}" does not fit the patient's age ${doc.profile.age} (fits ${VOICE_AGE_RANGES[impression].join("-")})`,
+        });
+      }
+    });
+  }
+
+  if (doc.metadata.generation) {
+    if (doc.profile.sex === "unspecified") {
+      issues.push({ path: "/profile/sex", message: "A generated case must state the patient's sex (female, male or intersex)" });
+    }
+    if (interviewee?.sex === "unspecified") {
+      issues.push({ path: "/interviewee/sex", message: "A generated case must state the interviewee's sex (female, male or intersex)" });
+    }
+  }
   return issues;
 }
 

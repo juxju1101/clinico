@@ -84,7 +84,7 @@ For student-generated cases, `metadata.generation` records the request: the pref
 
 ### 4.2 `profile`
 
-`name`, `age` (0-120), `sex` (`female`, `male`, `intersex`, `unspecified`), `occupation`, `personalBackground`, `preferredLanguage` (BCP 47, e.g. `en`).
+`name`, `age` (0-120), `sex` (`$defs/sex`: `female`, `male`, `intersex`, `unspecified`), `occupation`, `personalBackground`, `preferredLanguage` (BCP 47, e.g. `en`). Generated cases never use `unspecified` (section 16).
 
 `personalBackground` is agent-facing. The student learns it by asking.
 
@@ -392,3 +392,26 @@ Version stays `1.0.0`. All additions are optional, so existing cases remain vali
 - **`metadata.generation.requested`**: now records the full request (mode, age group, exact age, behaviours, condition, symptoms, history, objectives, interviewee relationship, instructions).
 
 The validator adds `checkIntervieweeRules` in `validate.ts`. Full details, the difficulty measure and the CLI are in `docs/patient-generation.md`.
+
+## 16. Speaker demographics and voice (voice/avatar compatibility)
+
+Version stays `1.0.0`; see the migration note below.
+
+- **`$defs/sex`** is shared by `profile.sex` and `interviewee.sex`.
+- **`interviewee.sex`** and **`interviewee.voice`** are new. `voice` reuses the personality voice structure (`$ref: #/$defs/personality/properties/voice`); there is no second voice schema.
+- **For any relationship other than `self`, `interviewee.age`, `.sex` and `.voice` are required** (schema `if`/`then`).
+- **`metadata.generation.requested.sex`** records a requested patient sex.
+- New cross-field rules (`checkSpeakerRules` in `validate.ts`):
+  - the heard voice's `ageImpression` must fit the speaker's age (`VOICE_AGE_RANGES`, wide and overlapping): every personality voice against `profile.age` in a self-interview, `interviewee.voice` against `interviewee.age` otherwise. Personality voices in a caregiver interview are not checked, because the patient is not heard;
+  - a generated case (`metadata.generation` present) may not use `unspecified` for the patient's or the interviewee's sex.
+- Types: `Sex`, `REQUESTABLE_SEXES`, `VoiceProfile`, `VoiceAgeImpression` (now including `child` and `adolescent`, which the schema already allowed).
+
+**Migration for saved cases.** These changes only add requirements, so a case saved before them can now fail validation:
+
+| Saved case | Fails at | Fix |
+| --- | --- | --- |
+| Caregiver interview (non-self interviewee) without `age`, `sex` or `voice` | `/interviewee` | add the missing fields (or regenerate) |
+| Generated case with `profile.sex` or `interviewee.sex` = `unspecified` | `/profile/sex`, `/interviewee/sex` | set the sex (or regenerate) |
+| A heard voice whose `ageImpression` contradicts the speaker's age | `.../voice/profile/ageImpression` | choose a fitting impression |
+
+Nothing is migrated automatically, because filling a caregiver's demographics or voice would be inventing them. `npm run validate:case -- .vip-debug/cases` lists every saved case that needs attention. Self-interview cases with a stated sex and fitting voices are unaffected. All fixtures were updated and validate.

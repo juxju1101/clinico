@@ -1,4 +1,12 @@
-import type { PatientCaseV1 } from "../../src/modules/patient-case/types";
+import type { PatientCaseV1, VoiceAgeImpression } from "../../src/modules/patient-case/types";
+import { VOICE_AGE_RANGES } from "../../src/modules/patient-case/validate";
+
+/** Voice age impressions the validator accepts for a speaker of this age. */
+export function voiceImpressionsFor(age: number): VoiceAgeImpression[] {
+  return (Object.keys(VOICE_AGE_RANGES) as VoiceAgeImpression[]).filter(
+    (k) => age >= VOICE_AGE_RANGES[k][0] && age <= VOICE_AGE_RANGES[k][1]
+  );
+}
 
 /**
  * Builds a neutral, valid patient case for structural tests.
@@ -29,7 +37,7 @@ export function baseCase(): PatientCaseV1 {
     profile: {
       name: "Synthetic Person",
       age: 40,
-      sex: "unspecified",
+      sex: "female",
       occupation: "Test subject",
       personalBackground: "Neutral synthetic background.",
       preferredLanguage: "en",

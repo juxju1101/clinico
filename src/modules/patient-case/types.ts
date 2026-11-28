@@ -136,6 +136,7 @@ export interface GenerationRequestRecord {
   difficulty?: number;
   ageGroup?: AgeGroup;
   age?: number;
+  sex?: RequestableSex;
   personalityType?: PersonalityType;
   behaviours?: string[];
   condition?: string;
@@ -172,10 +173,16 @@ export interface PatientCaseMetadata {
   generation?: PatientCaseGeneration;
 }
 
+export const SEXES = ["female", "male", "intersex", "unspecified"] as const;
+export type Sex = (typeof SEXES)[number];
+/** Sexes a generation request may ask for. A generated case never uses "unspecified". */
+export const REQUESTABLE_SEXES = ["female", "male", "intersex"] as const;
+export type RequestableSex = (typeof REQUESTABLE_SEXES)[number];
+
 export interface PatientProfile {
   name: string;
   age: number;
-  sex: "female" | "male" | "intersex" | "unspecified";
+  sex: Sex;
   occupation: string;
   personalBackground: string;
   preferredLanguage: string;
@@ -277,7 +284,7 @@ export interface Personality {
       timbre: "low" | "medium" | "high";
       speakingRate: number;
       locale: string;
-      ageImpression: "young_adult" | "adult" | "middle_aged" | "older_adult";
+      ageImpression: VoiceAgeImpression;
     };
     emotionalExpression: {
       intensity: number;
@@ -288,6 +295,11 @@ export interface Personality {
 
 /** Communication behaviour: shared by personalities and interviewees. */
 export type Behaviour = Personality["behaviour"];
+
+export const VOICE_AGE_IMPRESSIONS = ["child", "adolescent", "young_adult", "adult", "middle_aged", "older_adult"] as const;
+export type VoiceAgeImpression = (typeof VOICE_AGE_IMPRESSIONS)[number];
+/** Provider-neutral voice description: shared by personalities and interviewees. */
+export type VoiceProfile = Personality["voice"];
 
 export interface PatientCaseV1 {
   $schema?: string;
@@ -306,10 +318,16 @@ export interface PatientCaseV1 {
   extensions?: Record<string, unknown>;
 }
 
+/**
+ * The person answering when that is not the patient. For any relationship
+ * other than "self", age, sex and voice are required (schema if/then).
+ */
 export interface Interviewee {
   relationship: IntervieweeRelationship;
   name?: string;
   age?: number;
+  sex?: Sex;
   behaviour: Behaviour;
+  voice?: VoiceProfile;
   note?: string;
 }

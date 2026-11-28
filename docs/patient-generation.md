@@ -18,9 +18,9 @@ Student and teacher modes use the same engine and produce the same schema. The d
 | --- | --- | --- | --- |
 | `department` | optional | optional | ER, GP or specialist |
 | `difficulty` | optional | optional | integer 1-10 |
-| `ageGroup` | optional | optional | infant 0-1, child 2-11, adolescent 12-17, adult 18-64, older_adult 65-120 |
+| `age` | optional | optional | exact age 0-120. The only age input: the age group is derived from it and recorded for reference. |
+| `sex` | optional | optional | `female`, `male` or `intersex`. Left out: the generator chooses a medically appropriate one. |
 | `behaviours` | optional | optional | any words, 2-40 characters, up to 5. Not a fixed list. |
-| `age` | no | optional | exact age; must sit inside `ageGroup` if both are given |
 | `condition` | no | optional | must be the expected diagnosis |
 | `symptoms`, `history` | no | optional | each must be represented by a fact |
 | `learningObjectives` | no | optional | each must be covered by a case objective |
@@ -346,3 +346,15 @@ When difficulty is not requested, the model's chosen level is kept (the B1 valid
 **Variety.** With nothing requested, the model alone decides, so successive Surprise Me cases may favour common departments or mid-range difficulties. If more spread is needed later, add it as a frontend choice of preferences, not as a second pipeline.
 
 CLI: `npm run generate:case`, then `5`.
+
+## 18. Patient sex and caregiver demographics (voice/avatar compatibility)
+
+Prompt version `b2-prompt-9`. No extra LLM calls; retries and targeted patches work as before.
+
+- **Patient sex** is an optional preference in both modes (`female`, `male`, `intersex`). Given: binding, checked by `checkPreferences` (`/profile/sex`) and recorded in `metadata.generation.requested.sex`. Not given (including Surprise Me): the model chooses a medically appropriate sex.
+- **Generated cases always state age and sex.** Age and sex were already required by the schema. A generated case (one with `metadata.generation`) may not use `unspecified` for the patient or the interviewee; the validator rejects it, and the model gets a normal validation retry.
+- **Caregivers** (any non-self interviewee) need their own `age`, `sex` and `voice` (the same provider-neutral voice structure as a personality). Enforced by the B1 schema; the generation prompt and format rules say so.
+- **Voice fits the speaker.** The heard voice's `ageImpression` must fit the speaker's age: every personality voice in a self-interview, the interviewee's voice in a caregiver interview. The ranges are wide on purpose (`VOICE_AGE_RANGES` in `validate.ts`); a mismatch is a normal validation retry with the path named.
+- **Consistency of facts with age and sex** (e.g. no menstrual history for a male) is asked for in the prompt. It is not checked by code, because that would need clinical judgement.
+- The CLI asks "Patient sex" after the age; the saved-cases list shows age, sex and the interviewee.
+- The system prompt budget test was raised from 700 to 775 estimated tokens for these lines.

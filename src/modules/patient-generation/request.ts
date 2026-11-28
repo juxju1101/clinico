@@ -2,7 +2,9 @@ import {
   AGE_GROUPS,
   DEPARTMENTS,
   INTERVIEWEE_RELATIONSHIPS,
+  REQUESTABLE_SEXES,
   type AgeGroup,
+  type RequestableSex,
   type GenerationRequestRecord,
   type IntervieweeRelationship,
 } from "../patient-case/types";
@@ -24,6 +26,8 @@ export interface GenerationRequest {
    * is derived from it (ageGroupOf) and is never a separate preference.
    */
   age?: number;
+  /** Patient sex, in either mode. Unspecified: the generator chooses a medically appropriate one. */
+  sex?: RequestableSex;
   behaviours?: string[];
   /** Teacher only. */
   condition?: string;
@@ -101,6 +105,9 @@ export function validateGenerationRequest(input: unknown): RequestResult {
   if (raw.age !== undefined && (!Number.isInteger(raw.age) || (raw.age as number) < 0 || (raw.age as number) > 120)) {
     issues.push({ path: "/age", message: "must be an integer from 0 to 120" });
   }
+  if (raw.sex !== undefined && !REQUESTABLE_SEXES.includes(raw.sex as RequestableSex)) {
+    issues.push({ path: "/sex", message: `must be one of ${REQUESTABLE_SEXES.join(", ")}` });
+  }
   if (raw.intervieweeRelationship !== undefined && !INTERVIEWEE_RELATIONSHIPS.includes(raw.intervieweeRelationship as IntervieweeRelationship)) {
     issues.push({ path: "/intervieweeRelationship", message: `must be one of ${INTERVIEWEE_RELATIONSHIPS.join(", ")}` });
   }
@@ -133,6 +140,7 @@ export function validateGenerationRequest(input: unknown): RequestResult {
   if (raw.department !== undefined) request.department = raw.department as (typeof DEPARTMENTS)[number];
   if (raw.difficulty !== undefined) request.difficulty = raw.difficulty as number;
   if (raw.age !== undefined) request.age = raw.age as number;
+  if (raw.sex !== undefined) request.sex = raw.sex as RequestableSex;
   if (behaviours.length > 0) request.behaviours = behaviours;
   if (condition) request.condition = condition;
   if (symptoms.length > 0) request.symptoms = symptoms;
@@ -154,6 +162,7 @@ export function toRequestRecord(request: GenerationRequest): GenerationRequestRe
     record.age = request.age;
     record.ageGroup = ageGroupOf(request.age); // derived, recorded for reference only
   }
+  if (request.sex !== undefined) record.sex = request.sex;
   if (request.behaviours) record.behaviours = request.behaviours;
   if (request.condition) record.condition = request.condition;
   if (request.symptoms) record.symptoms = request.symptoms;

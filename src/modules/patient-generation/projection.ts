@@ -26,6 +26,7 @@ export interface StudentView {
     relationship: NonNullable<PatientCaseV1["interviewee"]>["relationship"];
     name?: string;
     age?: number;
+    sex?: PatientCaseV1["profile"]["sex"];
   };
   learningObjectives: { area: string; description: string }[];
 }
@@ -52,6 +53,7 @@ export function toStudentView(doc: PatientCaseV1): StudentView {
       relationship: doc.interviewee.relationship,
       ...(doc.interviewee.name ? { name: doc.interviewee.name } : {}),
       ...(doc.interviewee.age !== undefined ? { age: doc.interviewee.age } : {}),
+      ...(doc.interviewee.sex !== undefined ? { sex: doc.interviewee.sex } : {}),
     };
   }
   return view;

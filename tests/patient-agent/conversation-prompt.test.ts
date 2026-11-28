@@ -167,9 +167,33 @@ describe("caregiver interviews", () => {
     doc.interviewee.behaviour.emotionalBaseline = "anxious";
     const text = prompt(doc);
     assert.ok(text.startsWith("You are role-playing the parent of a patient"));
-    assert.ok(text.includes("The patient: Synthetic Person, 40"));
+    assert.ok(text.includes("The patient (not you; refer to them in the third person): Synthetic Person, 40"));
     assert.ok(text.includes("Your own manner as the person answering:"));
     assert.ok(text.includes("Emotional baseline: anxious."));
+  });
+
+  test("the caregiver's own sex, age and voice are used, never the patient's", () => {
+    const doc: any = baseCase();
+    doc.profile.sex = "male";
+    withInterviewee(doc, "parent", "observed");
+    doc.interviewee.sex = "female";
+    doc.interviewee.voice.profile = { timbre: "high", speakingRate: 1.2, locale: "en-GB", ageImpression: "older_adult" };
+    doc.interviewee.voice.emotionalExpression = { intensity: 0.8, audibleCues: ["voice_tremor"] };
+    const text = prompt(doc);
+    assert.ok(text.includes('You are "Synthetic Relative", the parent of the patient (female, aged 65).'));
+    assert.ok(text.includes("You are NOT the patient"));
+    assert.ok(text.includes("Synthetic Person, 40, male"), "the patient keeps their own identity");
+    assert.ok(text.includes("Your voice: you sound older adult, with a high pitch, and speak quickly. Emotion colours your voice strongly."));
+    assert.ok(text.includes("voice tremor"));
+    assert.ok(!text.includes("you sound adult"), "the patient's personality voice is not used for the caregiver");
+  });
+
+  test("in a self-interview the active personality's voice is used", () => {
+    const doc: any = baseCase();
+    assert.ok(prompt(doc).includes("Your voice: you sound adult, with a medium pitch, and speak at an ordinary pace. Emotion colours your voice only slightly."));
+    const guarded = prompt(doc, "persona-2");
+    assert.ok(guarded.includes("Your voice: you sound middle aged, with a low pitch, and speak at an ordinary pace. Emotion colours your voice noticeably."));
+    assert.ok(guarded.includes("sighing"));
   });
 
   test("observed facts are reported from the outside; facts the caregiver cannot know are unknown", () => {
@@ -221,7 +245,7 @@ describe("caregiver negatives and response length", () => {
 describe("no invented facts (b3-conversation-2)", () => {
   test("the prompt version was incremented", async () => {
     const { CONVERSATION_PROMPT_VERSION } = await import("../../src/modules/patient-agent");
-    assert.equal(CONVERSATION_PROMPT_VERSION, "b3-conversation-2");
+    assert.equal(CONVERSATION_PROMPT_VERSION, "b3-conversation-3");
   });
 
   test("unspecified daily activities are neither described nor assumed normal", () => {

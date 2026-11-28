@@ -82,7 +82,8 @@ export const FORMAT_RULES: FormatRule[] = [
   },
   {
     name: "interviewee",
-    text: "non-self interviewee: intervieweeKnowledge on every fact (unknown needs unknownAnswer); under-2s need one; parents 15+ years older.",
+    keywords: ["if", "then", "not"],
+    text: "non-self interviewee: needs age, sex and voice, and intervieweeKnowledge on every fact (unknown needs unknownAnswer); under-2s need one; parents 15+ years older.",
   },
   {
     name: "required-content",

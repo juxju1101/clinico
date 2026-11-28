@@ -3,7 +3,15 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { buildConversationPrompt, GENERIC_OPEN_TOPICS, toSessionPayload, VOICE_EMOTIONS } from "../../src/modules/patient-agent";
+import {
+  buildConversationPrompt,
+  EMOTION_TO_VOICE,
+  GENERIC_OPEN_TOPICS,
+  toSessionPayload,
+  VOICE_EMOTIONS,
+  type ClinicalPatientPayload,
+} from "../../src/modules/patient-agent";
+import { EMOTIONS } from "../../src/modules/patient-case/types";
 import { validatePatientCase } from "../../src/modules/patient-case/validate";
 import { baseCase } from "../helpers/case-factory";
 import { withInterviewee } from "../helpers/mock-llm";
@@ -16,15 +24,20 @@ const valid = (doc: any) => {
 };
 const convert = (doc: any, personalityId?: string) => toSessionPayload(valid(doc), { personalityId });
 const CONTRACT_KEYS = ["systemPrompt", "difficultyLevel", "patientMeta", "openTopics", "caseId"];
-const META_KEYS = ["id", "name", "age", "sex", "department", "setting", "chiefComplaint", "voiceName", "avatarUrl", "baselineEmotion"];
 
-describe("a normal patient", () => {
+const PATIENT_META_KEYS = ["id", "name", "age", "sex", "department", "setting", "chiefComplaint", "voiceName", "avatarUrl", "baselineEmotion"];
+const SPEAKER_KEYS = ["relationship", "name", "age", "sex", "baselineEmotion", "emotionalBaseline", "voiceProfile", "voiceName", "avatarUrl"];
+
+describe("an adult self-interview", () => {
   const doc = loadFixture("chest-tightness-acs.json");
-  const { payload, speaker } = convert(doc);
+  const { payload } = convert(doc);
 
-  test("the payload follows the contract exactly, with no extra fields", () => {
-    for (const key of Object.keys(payload)) assert.ok(CONTRACT_KEYS.includes(key), `unexpected payload key ${key}`);
-    for (const key of Object.keys(payload.patientMeta!)) assert.ok(META_KEYS.includes(key), `unexpected patientMeta key ${key}`);
+  test("the payload is the contract plus only the proposed speakerMeta", () => {
+    for (const key of Object.keys(payload)) assert.ok([...CONTRACT_KEYS, "speakerMeta"].includes(key), `unexpected payload key ${key}`);
+    for (const key of Object.keys(payload.patientMeta!)) assert.ok(PATIENT_META_KEYS.includes(key), `unexpected patientMeta key ${key}`);
+    for (const key of Object.keys(payload.speakerMeta)) assert.ok(SPEAKER_KEYS.includes(key), `unexpected speakerMeta key ${key}`);
+    const contractOnly: ClinicalPatientPayload = payload; // still assignable to the teammate's type
+    assert.ok(contractOnly.systemPrompt);
   });
 
   test("systemPrompt is the conversation prompt; caseId and difficulty are the case's", () => {
@@ -46,10 +59,16 @@ describe("a normal patient", () => {
     });
   });
 
-  test("the patient is the speaker, with their voice description kept for B4.1", () => {
-    assert.equal(speaker.isPatient, true);
-    assert.equal(speaker.relationship, "self");
-    assert.deepEqual(speaker.voice, doc.personalities[0].voice);
+  test("the speaker is the patient, with the active personality's voice", () => {
+    assert.deepEqual(payload.speakerMeta, {
+      relationship: "self",
+      name: "Frank Miller",
+      age: 58,
+      sex: "male",
+      baselineEmotion: "defensive",
+      emotionalBaseline: "defensive",
+      voiceProfile: doc.personalities[0].voice,
+    });
   });
 
   test("a specialist case names its specialty in the department", () => {
@@ -67,7 +86,7 @@ describe("alternative personalities", () => {
     assert.equal(b.payload.systemPrompt, buildConversationPrompt(valid(doc), { personalityId: "frank-anxious-talkative" }));
     assert.equal(a.payload.patientMeta!.baselineEmotion, "defensive");
     assert.equal(b.payload.patientMeta!.baselineEmotion, "anxious");
-    assert.deepEqual(b.speaker.voice, doc.personalities[1].voice);
+    assert.deepEqual(b.payload.speakerMeta.voiceProfile, doc.personalities[1].voice);
     assert.equal(b.personalityId, "frank-anxious-talkative");
   });
 
@@ -75,7 +94,7 @@ describe("alternative personalities", () => {
     const a = convert(doc, "frank-downplaying").payload;
     const b = convert(doc, "frank-anxious-talkative").payload;
     assert.equal(a.caseId, b.caseId);
-    assert.equal(a.patientMeta!.name, b.patientMeta!.name);
+    assert.deepEqual([a.patientMeta!.name, a.patientMeta!.age, a.patientMeta!.sex], [b.patientMeta!.name, b.patientMeta!.age, b.patientMeta!.sex]);
     assert.equal(a.difficultyLevel, b.difficultyLevel);
   });
 
@@ -84,92 +103,125 @@ describe("alternative personalities", () => {
   });
 });
 
-describe("caregiver interviews", () => {
-  const result = convert(loadFixture("infant-caregiver-interview.json"));
-
-  test("patientMeta names the patient but leaves out age and sex that would present the wrong person", () => {
-    assert.equal(result.payload.patientMeta!.name, "Oskar Lind");
-    assert.equal(result.payload.patientMeta!.age, undefined);
-    assert.equal(result.payload.patientMeta!.sex, undefined);
-    const fields = result.compatibility.map((n) => n.field);
-    assert.ok(fields.includes("patientMeta.age") && fields.includes("patientMeta.sex"));
+describe("caregiver interviews: patient and speaker stay separate", () => {
+  test("infant: patientMeta is the infant, speakerMeta is the mother", () => {
+    const doc = loadFixture("infant-caregiver-interview.json");
+    const { payload, compatibility } = convert(doc);
+    assert.equal(payload.patientMeta!.name, "Oskar Lind");
+    assert.equal(payload.patientMeta!.age, 1);
+    assert.equal(payload.patientMeta!.sex, "male");
+    assert.deepEqual(payload.speakerMeta, {
+      relationship: "parent",
+      name: "Mother",
+      age: 33,
+      sex: "female",
+      baselineEmotion: "anxious",
+      emotionalBaseline: "anxious",
+      voiceProfile: doc.interviewee.voice,
+    });
+    assert.equal(payload.patientMeta!.baselineEmotion, "anxious", "the session's initial emotion is the speaker's");
+    assert.ok(payload.systemPrompt.startsWith("You are role-playing the parent of a patient"));
+    const note = compatibility.find((n) => n.field === "patientMeta.age / patientMeta.sex")!;
+    assert.equal(note.action, "needs_integration");
   });
 
-  test("the speaker is the caregiver, with their emotion; the prompt is the caregiver's", () => {
-    assert.deepEqual(result.speaker, { isPatient: false, relationship: "parent", name: "Mother", age: 33, emotionalBaseline: "anxious" });
-    assert.equal(result.payload.patientMeta!.baselineEmotion, "anxious");
-    assert.ok(result.payload.systemPrompt.startsWith("You are role-playing the parent of a patient"));
+  test("child: the caregiver's voice is used, never the patient's personality voice", () => {
+    const doc: any = baseCase();
+    doc.profile.age = 6;
+    doc.profile.sex = "male";
+    for (const p of doc.personalities) p.voice.profile.ageImpression = "child";
+    withInterviewee(doc, "guardian");
+    doc.interviewee.sex = "male";
+    const { payload } = convert(doc);
+    assert.deepEqual([payload.patientMeta!.age, payload.patientMeta!.sex], [6, "male"]);
+    assert.deepEqual([payload.speakerMeta.relationship, payload.speakerMeta.age, payload.speakerMeta.sex], ["guardian", 31, "male"]);
+    assert.deepEqual(payload.speakerMeta.voiceProfile, doc.interviewee.voice);
+    assert.notEqual(payload.speakerMeta.voiceProfile.profile.ageImpression, "child");
   });
 
-  test("the missing caregiver sex and voice are reported, not guessed", () => {
-    const note = result.compatibility.find((n) => n.field === "speaker.sex / speaker.voice");
-    assert.ok(note && note.action === "omitted");
-    assert.equal(result.speaker.sex, undefined);
-    assert.equal(result.speaker.voice, undefined);
-  });
-
-  test("a caregiver's emotion is used even when the patient's differs", () => {
+  test("a caregiver's emotion is used even when the patient's differs, and the original is kept", () => {
     const doc: any = baseCase();
     withInterviewee(doc, "guardian");
-    doc.interviewee.behaviour.emotionalBaseline = "relieved";
+    doc.interviewee.behaviour.emotionalBaseline = "distressed";
     doc.personalities[0].behaviour.emotionalBaseline = "defensive";
-    assert.equal(convert(doc).payload.patientMeta!.baselineEmotion, "relieved");
+    const { payload } = convert(doc);
+    assert.equal(payload.patientMeta!.baselineEmotion, "anxious");
+    assert.equal(payload.speakerMeta.baselineEmotion, "anxious");
+    assert.equal(payload.speakerMeta.emotionalBaseline, "distressed");
+  });
+
+  test("a caregiver without age, sex or voice is refused, never guessed", () => {
+    const doc: any = valid(loadFixture("infant-caregiver-interview.json"));
+    const broken = structuredClone(doc);
+    delete broken.interviewee.voice;
+    assert.throws(() => toSessionPayload(broken), /needs age, sex and voice/);
   });
 });
 
-describe("incompatible values are handled explicitly", () => {
-  test("every VoiceEmotion in the contract is reachable, and exact matches pass through without a note", () => {
+describe("emotion compatibility", () => {
+  test("every case emotion has an explicit mapping to a real VoiceEmotion", () => {
+    assert.deepEqual(Object.keys(EMOTION_TO_VOICE).sort(), [...EMOTIONS].sort());
+    for (const [from, m] of Object.entries(EMOTION_TO_VOICE)) {
+      assert.ok((VOICE_EMOTIONS as readonly string[]).includes(m.to), `${from} -> ${m.to}`);
+      assert.equal(m.exact, from === m.to, `${from}: exact iff the name is the same`);
+      if (!m.exact) assert.ok(m.reason, `${from}: lossy mappings are explained`);
+    }
+    assert.deepEqual([...VOICE_EMOTIONS], ["calm", "anxious", "defensive", "in_pain", "relieved"]);
+  });
+
+  test("exact emotions pass through without a note", () => {
     for (const e of ["anxious", "defensive", "in_pain", "relieved"]) {
       const doc: any = baseCase();
       doc.personalities[0].behaviour.emotionalBaseline = e;
       const r = convert(doc);
       assert.equal(r.payload.patientMeta!.baselineEmotion, e);
-      assert.ok(!r.compatibility.some((n) => n.field === "patientMeta.baselineEmotion"));
+      assert.ok(!r.compatibility.some((n) => n.field === "baselineEmotion"));
     }
-    assert.deepEqual([...VOICE_EMOTIONS], ["calm", "anxious", "defensive", "in_pain", "relieved"]);
   });
 
-  test("neutral is mapped to the contract's calm, with a note", () => {
-    const r = convert(baseCase()); // persona-1 baseline is neutral
-    assert.equal(r.payload.patientMeta!.baselineEmotion, "calm");
-    assert.equal(r.compatibility.find((n) => n.field === "patientMeta.baselineEmotion")!.action, "mapped");
-  });
-
-  test("cooperative, confused and distressed have no equivalent: left out, with a note", () => {
-    for (const e of ["cooperative", "confused", "distressed"]) {
+  test("lossy emotions are mapped, reported, and the original is preserved", () => {
+    const expected: Record<string, string> = { neutral: "calm", cooperative: "calm", confused: "calm", distressed: "anxious" };
+    for (const [e, to] of Object.entries(expected)) {
       const doc: any = baseCase();
       doc.personalities[0].behaviour.emotionalBaseline = e;
       const r = convert(doc);
-      assert.equal(r.payload.patientMeta!.baselineEmotion, undefined, e);
-      const note = r.compatibility.find((n) => n.field === "patientMeta.baselineEmotion")!;
-      assert.equal(note.action, "omitted");
-      assert.equal(note.value, e);
+      assert.equal(r.payload.speakerMeta.baselineEmotion, to, e);
+      assert.equal(r.payload.speakerMeta.emotionalBaseline, e);
+      const note = r.compatibility.find((n) => n.field === "baselineEmotion")!;
+      assert.deepEqual([note.action, note.value], ["mapped", e]);
     }
   });
+});
 
-  test("intersex and unspecified sex are left out, with a note about the avatar default", () => {
+describe("demographics are never silently coerced", () => {
+  test("intersex and unspecified sex are left out (not mapped to non-binary), with a note about the avatar default", () => {
     for (const sex of ["intersex", "unspecified"]) {
       const doc: any = baseCase();
       doc.profile.sex = sex;
       const r = convert(doc);
       assert.equal(r.payload.patientMeta!.sex, undefined);
+      assert.equal(r.payload.speakerMeta.sex, undefined);
       const note = r.compatibility.find((n) => n.field === "patientMeta.sex")!;
       assert.equal(note.value, sex);
       assert.ok(note.reason.includes('defaults a missing sex to "F"'));
     }
   });
 
-  test("female and male pass through unchanged", () => {
+  test("an intersex caregiver is reported separately from the patient", () => {
     const doc: any = baseCase();
-    doc.profile.sex = "female";
-    assert.equal(convert(doc).payload.patientMeta!.sex, "female");
+    withInterviewee(doc, "parent");
+    doc.interviewee.sex = "intersex";
+    const r = convert(doc);
+    assert.equal(r.payload.patientMeta!.sex, "female");
+    assert.equal(r.payload.speakerMeta.sex, undefined);
+    assert.ok(r.compatibility.some((n) => n.field === "speakerMeta.sex" && n.value === "intersex"));
   });
 
   test("voice and avatar selection are left for B4.1, with notes", () => {
     const r = convert(baseCase());
     assert.equal(r.payload.patientMeta!.voiceName, undefined);
-    assert.equal(r.payload.patientMeta!.avatarUrl, undefined);
-    assert.ok(r.compatibility.some((n) => n.field === "patientMeta.voiceName"));
+    assert.equal(r.payload.speakerMeta.avatarUrl, undefined);
+    assert.ok(r.compatibility.some((n) => n.field === "voiceName"));
   });
 });
 
@@ -177,8 +229,8 @@ describe("hidden information is never in the payload", () => {
   for (const name of readdirSync(resolve(__dirname, "../fixtures/patient-case/valid")).filter((n) => n.endsWith(".json"))) {
     test(`${name}: no diagnosis, assessment, objectives, title or facts in metadata or topics`, () => {
       const doc = loadFixture(name);
-      const { payload, speaker } = convert(doc);
-      const visible = JSON.stringify({ ...payload, systemPrompt: undefined, speaker });
+      const { payload } = convert(doc);
+      const visible = JSON.stringify({ ...payload, systemPrompt: undefined });
       const a = doc.medical.clinicalAssessment;
       const hidden = [
         a.expectedDiagnosis,

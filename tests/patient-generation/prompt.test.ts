@@ -80,12 +80,13 @@ describe("prompt construction", () => {
     assert.ok(system.includes("Do not infer communication ability from age alone"));
   });
 
-  test("the system prompt stays short (at most about 700 tokens)", () => {
+  test("the system prompt stays short (at most about 775 tokens)", () => {
     // Measured ratio for this prompt style: 8,016 characters = 1,980 tokens.
     // The budget was 600; Fix 4 (condition-specific history, paediatric observations,
-    // history-only reasoning) raised it to 700. Keep any further growth deliberate.
+    // history-only reasoning) raised it to 700. Patient sex, caregiver demographics and
+    // voice/age consistency (voice/avatar compatibility) raised it to 775. Keep any further growth deliberate.
     const estimatedTokens = buildGenerationPrompt(student).system.length / (8016 / 1980);
-    assert.ok(estimatedTokens <= 700, `estimated ${Math.round(estimatedTokens)} tokens`);
+    assert.ok(estimatedTokens <= 775, `estimated ${Math.round(estimatedTokens)} tokens`);
   });
 });
 
@@ -137,9 +138,9 @@ describe("medical history instructions", () => {
     assert.ok(system.includes("caregivers report what they observed. Then EVERY fact needs intervieweeKnowledge."));
   });
 
-  test("the prompt version was incremented for Fix 4", async () => {
+  test("the prompt version was incremented for patient sex and caregiver demographics", async () => {
     const { GENERATION_PROMPT_VERSION } = await import("../../src/modules/patient-generation/prompt");
-    assert.equal(GENERATION_PROMPT_VERSION, "b2-prompt-8");
+    assert.equal(GENERATION_PROMPT_VERSION, "b2-prompt-9");
   });
 
   test("clue clarity follows difficulty without making the history less complete", () => {

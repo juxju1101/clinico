@@ -37,7 +37,8 @@ export function formatCaseReport(doc: PatientCaseV1, info: ReportInfo = {}): str
     line("The patient describes their own symptoms.");
   } else {
     const i = doc.interviewee!;
-    line(`${i.relationship}${i.name ? ` (${i.name})` : ""}${i.age !== undefined ? `, age ${i.age}` : ""}`);
+    line(`${i.relationship}${i.name ? ` (${i.name})` : ""}${i.age !== undefined ? `, age ${i.age}` : ""}${i.sex ? `, ${i.sex}` : ""}`);
+    if (i.voice) line(`Voice: ${i.voice.profile.ageImpression}, ${i.voice.profile.timbre} timbre, rate ${i.voice.profile.speakingRate}, ${i.voice.profile.locale}`);
     line(`Behaviour: ${i.behaviour.speakingStyle.verbosity}, ${i.behaviour.speakingStyle.register}; emotion ${i.behaviour.emotionalBaseline}; willingness ${i.behaviour.disclosureWillingness}`);
     if (i.note) line(`Note: ${i.note}`);
   }

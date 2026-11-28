@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- tests and fixtures deliberately build and mutate arbitrary JSON */
 import { LlmError, type LlmClient, type LlmRequest, type LlmResponse, type LlmUsage } from "../../src/modules/llm";
-import { baseCase } from "./case-factory";
+import { baseCase, voiceImpressionsFor } from "./case-factory";
 
 /**
  * A scripted LLM. Each call consumes the next scripted entry: either the text
@@ -71,7 +71,13 @@ export function withInterviewee(doc: any, relationship: string, knowledge: "dire
   doc.interviewee = {
     relationship,
     name: "Synthetic Relative",
+    age: doc.profile.age + 25,
+    sex: "female",
     behaviour: structuredClone(doc.personalities[0].behaviour),
+    voice: {
+      profile: { timbre: "medium", speakingRate: 1, locale: "en-GB", ageImpression: voiceImpressionsFor(doc.profile.age + 25)[0] },
+      emotionalExpression: { intensity: 0.3 },
+    },
   };
   for (const fact of doc.medical.facts) {
     fact.intervieweeKnowledge = fact.id === "fact-c" ? "unknown" : knowledge;

@@ -2,9 +2,18 @@
 
 Written for: the patient-engine and voice/avatar/session teammates.
 
-`toSessionPayload(case, { personalityId? })` in `src/modules/patient-agent/session-payload.ts` turns a validated `PatientCaseV1` into the teammate's existing `ClinicalPatientPayload`. It is deterministic and offline. The payload conforms exactly to the contract.
+`toSessionPayload(case, { personalityId? })` in `src/modules/patient-agent/session-payload.ts` turns a validated `PatientCaseV1` into the teammate's `ClinicalPatientPayload`, plus one proposed optional field, `speakerMeta`. It is deterministic and offline.
 
-**Contract source:** `origin/night/clinical-session-adapter`, `src/modules/session/types.ts` (commit `bb6c271`) and `docs/INTEGRATION_CONTRACT.md` (commit `c5f3049`). This was checked again before implementing: there is one copy, and it is unchanged. The types are mirrored in `src/modules/patient-agent/session-contract.ts` until the session module is merged. After the merge, that file should re-export from `@/modules/session` and `@/modules/voice`.
+**Contract source:** `origin/night/clinical-session-adapter`, `src/modules/session/types.ts` and `src/modules/voice/types.ts`. Re-checked at `c5f3049`: the types are unchanged since `bb6c271`; only `docs/INTEGRATION_CONTRACT.md` was added. They are mirrored verbatim in `src/modules/patient-agent/session-contract.ts` until the session module is merged (B4.2). After the merge, the mirrored part re-exports from `@/modules/session` and `@/modules/voice`.
+
+## Patient vs. speaker
+
+| | `patientMeta` (existing) | `speakerMeta` (proposed) |
+| --- | --- | --- |
+| Describes | who the case is about | who is heard and seen |
+| Used for | UI header, sidebar | voice, avatar |
+| Self-interview | the patient | the patient |
+| Caregiver interview | the patient (name, age, sex) | the caregiver (relationship, name, age, sex, emotion, voice) |
 
 ## Mapping
 
@@ -12,43 +21,82 @@ Written for: the patient-engine and voice/avatar/session teammates.
 | --- | --- | --- |
 | `systemPrompt` | `buildConversationPrompt(case, personality)` | B3.1 prompt |
 | `caseId`, `patientMeta.id` | `metadata.id` | |
-| `difficultyLevel` | `difficulty` | requested difficulty, 1–10 |
-| `patientMeta.name` | `profile.name` | always the patient |
-| `patientMeta.age`, `.sex` | `profile.age`, `profile.sex` | left out in caregiver interviews (see below) |
+| `difficultyLevel` | `difficulty` | 1–10 |
+| `patientMeta.name`, `.age`, `.sex` | `profile` | **always the patient**, also in caregiver interviews |
 | `patientMeta.department` | `metadata.department` (+ `specialty`) | e.g. `specialist: psychiatry` |
 | `patientMeta.setting` | `studentBrief.setting` | student-facing |
-| `patientMeta.chiefComplaint` | `studentBrief.referralReason` | already student-facing. A chief-complaint fact may be guarded or worded in the patient's voice, so it is not used. |
-| `patientMeta.baselineEmotion` | the speaker's emotional baseline | see emotion mapping |
-| `patientMeta.voiceName`, `.avatarUrl` | not set | B4.1 |
+| `patientMeta.chiefComplaint` | `studentBrief.referralReason` | already student-facing |
+| `patientMeta.baselineEmotion` | the **speaker's** baseline, mapped | the session uses it as the initial voice/avatar emotion |
+| `speakerMeta.relationship` | `"self"` or `interviewee.relationship` | |
+| `speakerMeta.name`, `.age`, `.sex` | `profile` (self) or `interviewee` | sex has the same type as `patientMeta.sex` |
+| `speakerMeta.baselineEmotion` | speaker's baseline, mapped to `VoiceEmotion` | |
+| `speakerMeta.emotionalBaseline` | speaker's baseline, **original** | one of the 8 `EmotionState` values |
+| `speakerMeta.voiceProfile` | active personality's `voice` (self) or `interviewee.voice` | provider-neutral; same structure as the case schema |
+| `voiceName`, `avatarUrl` | not set | B4.1 |
 | `openTopics` | fixed generic list (8 history areas) | identical for every case, so it reveals nothing |
 
-The converter also returns, outside the payload:
+`compatibility` lists every value that was mapped, left out, or depends on a teammate change.
 
-- `speaker`: who is heard and seen. This is the patient, or the caregiver with relationship, name and age. For a patient it includes the case's voice description, for B4.1.
-- `compatibility`: one note per value that was mapped or left out, with the reason.
+## Emotion mapping (`EMOTION_TO_VOICE`)
 
-## Incompatibilities (handled explicitly, never silently)
+| Case emotion | VoiceEmotion | Exact | Why |
+| --- | --- | --- | --- |
+| `anxious`, `defensive`, `in_pain`, `relieved` | same | yes | |
+| `neutral` | `calm` | no | `calm` is the voice contract's resting state |
+| `cooperative` | `calm` | no | willingness is not an expression |
+| `confused` | `calm` | no | no confusion value; `calm` avoids implying fear or pain |
+| `distressed` | `anxious` | no | closest negative state |
 
-| Our value | Contract | Handling |
-| --- | --- | --- |
-| emotion `anxious`, `defensive`, `in_pain`, `relieved` | same names | passed through |
-| emotion `neutral` | `calm` | mapped to `calm` (the contract's resting state), with a note |
-| emotion `cooperative`, `confused`, `distressed` | no equivalent | left out, with a note |
-| sex `female`, `male` | same | passed through |
-| sex `intersex`, `unspecified` | no equivalent | left out, with a note. **The avatar's `resolveAvatarBody` turns a missing sex into `"F"`.** |
-| caregiver interview: patient and speaker differ | one `patientMeta` for header, voice and avatar | name = patient; age and sex left out (they would present the infant while the mother speaks); `baselineEmotion` = the caregiver's |
+The mapping is total: no emotion is dropped. Every lossy mapping produces a `mapped` note, the original is kept in `speakerMeta.emotionalBaseline`, and the conversation prompt still plays the original emotion. `set_emotion` instructions are left for B4.1.
 
-## Smallest contract extensions needed (proposals for the teammate; their code is not modified)
+## Sex mapping
 
-1. **Separate speaker.** Add `speaker?: { relationship: string; name?: string; age?: number; sex?: "M" | "F" }` to `ClinicalPatientPayload`. When present, voice and avatar use it, and the header still shows `patientMeta`. Without it, caregiver interviews cannot present the right person.
-2. **Missing sex.** `resolveAvatarBody(undefined)` returns `"F"`. A neutral or explicit fallback would avoid silently presenting a woman when sex is unknown.
-3. **Emotions.** Either add `neutral`, `cooperative`, `confused` and `distressed` to `VOICE_EMOTIONS` (the avatar guide already lists aliases for them), or confirm that `calm` is the intended stand-in for `neutral`.
+`female` and `male` pass through. `intersex` and `unspecified` are left out with a note. Mapping intersex to the contract's `non-binary` would be incorrect, because one is a sex and the other a gender identity. Note that `resolveAvatarBody(undefined)` returns `"F"`. Generated cases never use `unspecified`.
 
-## Blockers before B4.1 (voice and avatar selection)
+## Proposed contract extension (the teammate's code is not modified)
 
-- **Caregiver sex and voice are not in `PatientCaseV1`.** The interviewee has relationship, name, age and behaviour, but no sex or voice. A caregiver's voice and avatar cannot be chosen without guessing. Adding optional `interviewee.sex` and `interviewee.voice` fields is a B1 schema change and needs a decision.
-- **The voice-description-to-voice-name mapping** (timbre, rate, accent, apparent age → provider voice) belongs to B4.1.
-- **Emotion tool.** The teammate's legacy prompt told the model to call a `set_emotion` tool. The B3.1 prompt does not. Agree who adds that instruction.
+```ts
+// src/modules/session/types.ts
+export interface ClinicalSpeakerMeta {
+  relationship: "self" | "parent" | "caregiver" | "guardian" | "spouse_partner" | "sibling" | "other";
+  name?: string;
+  age: number;
+  sex?: ClinicalPatientMeta["sex"];
+  baselineEmotion: VoiceEmotion;
+  emotionalBaseline: EmotionState;   // original, unmapped
+  voiceProfile: {
+    profile: { timbre: "low" | "medium" | "high"; speakingRate: number; locale: string;
+               ageImpression: "child" | "adolescent" | "young_adult" | "adult" | "middle_aged" | "older_adult" };
+    emotionalExpression: { intensity: number; audibleCues?: string[] };
+  };
+  voiceName?: string;
+  avatarUrl?: string;
+}
+
+export interface ClinicalPatientPayload {
+  // ...existing fields unchanged
+  speakerMeta?: ClinicalSpeakerMeta;
+}
+```
+
+It is additive and optional: today's hook ignores the field, and our payload type still assigns to `ClinicalPatientPayload`.
+
+**Required teammate changes in `useClinicalSession.ts` (4 lines):**
+
+1. `personaPresentation.sex`: `resolveAvatarBody(activePayload?.speakerMeta?.sex ?? activePayload?.patientMeta?.sex)`
+2. `personaPresentation.age`: `activePayload?.speakerMeta?.age ?? activePayload?.patientMeta?.age`
+3. `voiceName` in `connect(...)`: `payload.speakerMeta?.voiceName ?? payload.patientMeta?.voiceName`
+4. `avatarUrl`: `speakerMeta?.avatarUrl ?? patientMeta?.avatarUrl ?? DEFAULT_AVATAR_URL`
+
+The initial emotion can stay on `patientMeta.baselineEmotion`, which we already set to the speaker's. Optionally, they can use `speakerMeta.baselineEmotion` for clarity. The header and sidebar keep reading `patientMeta`.
+
+## Remaining incompatibilities and blockers
+
+- **Caregiver avatar (blocker until the 4 lines above land):** `patientMeta` now carries the patient's real age and sex in caregiver interviews, as the UI needs. The current hook also feeds `patientMeta` to the avatar. Until it reads `speakerMeta`, an infant case shows an infant-aged, male-bodied avatar speaking with the mother's prompt. This is reported as a `needs_integration` note.
+- **Concrete voice and avatar selection** (`voiceProfile` → provider voice name, sex/age → avatar asset) is B4.1.
+- **`set_emotion`** instructions are B4.1; the teammate's `enrichSystemPromptWithEmotionTool` already appends one.
+- **Missing sex → `"F"`** in `resolveAvatarBody`. This now only affects intersex and hand-written `unspecified` cases.
+- **Temporary types:** `session-contract.ts` mirrors the contract. Replace it with imports after the B4.2 merge.
 
 ## Offline check
 

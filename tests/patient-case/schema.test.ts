@@ -132,7 +132,8 @@ describe("valid cases", () => {
 
   test("a child voice is valid", () => {
     const doc: any = baseCase();
-    doc.personalities[0].voice.profile.ageImpression = "child";
+    doc.profile.age = 8;
+    doc.personalities.forEach((p: any) => (p.voice.profile.ageImpression = "child"));
     assertValid(doc);
   });
 });

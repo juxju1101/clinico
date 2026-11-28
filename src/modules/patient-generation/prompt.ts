@@ -9,7 +9,7 @@ import type { GenerationRequest } from "./request";
  * patient-agent prompt, which will be written in B3 to play the case.
  */
 
-export const GENERATION_PROMPT_VERSION = "b2-prompt-8";
+export const GENERATION_PROMPT_VERSION = "b2-prompt-9";
 
 export interface GenerationPrompt {
   system: string;
@@ -33,7 +33,9 @@ Disclosure
 
 Speakers
 - A personality changes how the patient speaks, reacts and discloses, never the facts. Use clinically relevant behaviour. Requested behaviours appear in the default personality's type.
-- If someone else answers, add an interviewee with own behaviour; caregivers report what they observed. Then EVERY fact needs intervieweeKnowledge.
+- profile.sex is never unspecified. Facts and background fit the patient's age and sex.
+- If someone else answers, add an interviewee with own name, behaviour and voice; caregivers report what they observed. Then EVERY fact needs intervieweeKnowledge.
+- Each voice's ageImpression fits its speaker's age (personality voices: the patient; interviewee.voice: the interviewee).
 - Match vocabulary to the speaker's age. Do not infer communication ability from age alone.
 
 Difficulty
@@ -65,6 +67,11 @@ export function buildGenerationPrompt(
     lines.push(`Patient age (required): ${request.age}.`);
   } else {
     lines.push("Age: not specified. Choose an age that suits the scenario.");
+  }
+  if (request.sex !== undefined) {
+    lines.push(`Patient sex (required): ${request.sex}.`);
+  } else {
+    lines.push("Sex: not specified. Choose a sex that is medically appropriate for the scenario.");
   }
 
   if (request.behaviours && request.behaviours.length > 0) {
