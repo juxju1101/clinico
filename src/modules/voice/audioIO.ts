@@ -887,9 +887,10 @@ export class PcmAudioPlayer {
         typeof ctx.createMediaStreamDestination === "function" &&
         typeof document !== "undefined"
       ) {
+        let speakerHandle: SpeakerAudioElementHandle | null = null;
         try {
           const streamDest = ctx.createMediaStreamDestination();
-          const speakerHandle = createSpeakerAudioElement({
+          speakerHandle = createSpeakerAudioElement({
             muted: this._muted,
           });
           speakerHandle.element.srcObject = streamDest.stream;
@@ -904,6 +905,8 @@ export class PcmAudioPlayer {
           if (this.speakerElementHandle) {
             this.speakerElementHandle.cleanup();
             this.speakerElementHandle = null;
+          } else if (speakerHandle) {
+            speakerHandle.cleanup();
           }
         }
       }

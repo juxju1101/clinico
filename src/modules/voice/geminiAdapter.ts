@@ -285,6 +285,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       this.resolveSetupComplete = resolve;
       this.rejectSetupWait = reject;
     });
+    void this.setupCompletePromise.catch(() => {});
   }
 
   private markSetupComplete(): void {
@@ -326,7 +327,6 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     config: VoiceConnectConfig,
     options: { isReconnect: boolean; includeHistoryFallback?: boolean }
   ): Promise<void> {
-    let setupCompleted = false;
     let errorReportedForSession = false;
 
     try {
@@ -490,20 +490,23 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       const attemptLiveConnect = async (
         includeExtendedConfig: boolean
       ): Promise<Session> => {
-        setupCompleted = false;
+        let attemptSetupCompleted = false;
+        let attemptAborted = false;
         let preSetupError: Error | null = null;
         const liveConfig = buildLiveConfig(includeExtendedConfig);
         const liveCallbacks = {
           onmessage: (message: LiveServerMessage) => {
-            if (seq !== this.connectSeq) return;
+            if (attemptAborted || seq !== this.connectSeq) return;
             this.handleServerMessage(seq, message);
           },
           onerror: (event: { message?: string }) => {
-            if (seq !== this.connectSeq || this.manualDisconnect) return;
+            if (attemptAborted || seq !== this.connectSeq || this.manualDisconnect) {
+              return;
+            }
             const err = new Error(
               event?.message || "Gemini Live WebSocket error."
             );
-            if (!setupCompleted) {
+            if (!attemptSetupCompleted) {
               preSetupError = err;
               this.failSetupWait(err);
               return;
@@ -517,10 +520,12 @@ export class GeminiLiveAdapter implements VoiceAdapter {
             });
           },
           onclose: (event: { code?: number; reason?: string }) => {
-            if (seq !== this.connectSeq || this.manualDisconnect) return;
+            if (attemptAborted || seq !== this.connectSeq || this.manualDisconnect) {
+              return;
+            }
             const reason = event?.reason || "Unexpected closure";
             const code = event?.code;
-            if (!setupCompleted) {
+            if (!attemptSetupCompleted) {
               const err =
                 preSetupError ??
                 new Error(
@@ -559,18 +564,24 @@ export class GeminiLiveAdapter implements VoiceAdapter {
 
         this.resetSetupGate();
 
-        const candidateSession = this.deps.connectLive
-          ? await this.deps.connectLive({
-              apiKey,
-              model,
-              config: liveConfig,
-              callbacks: liveCallbacks,
-            })
-          : await ai.live.connect({
-              model,
-              config: liveConfig,
-              callbacks: liveCallbacks,
-            });
+        let candidateSession: Session;
+        try {
+          candidateSession = this.deps.connectLive
+            ? await this.deps.connectLive({
+                apiKey,
+                model,
+                config: liveConfig,
+                callbacks: liveCallbacks,
+              })
+            : await ai.live.connect({
+                model,
+                config: liveConfig,
+                callbacks: liveCallbacks,
+              });
+        } catch (connectErr) {
+          attemptAborted = true;
+          throw connectErr;
+        }
 
         if (this.deps.connectLive) {
           this.markSetupComplete();
@@ -578,6 +589,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
           try {
             await this.waitForSetupComplete(SETUP_COMPLETE_TIMEOUT_MS);
           } catch (setupErr) {
+            attemptAborted = true;
             try {
               candidateSession.close();
             } catch {
@@ -587,7 +599,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
           }
         }
 
-        setupCompleted = true;
+        attemptSetupCompleted = true;
         return candidateSession;
       };
 

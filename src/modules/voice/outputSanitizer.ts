@@ -130,7 +130,7 @@ export function sanitizePatientOutput(text: string): string {
     .filter((s) => s.length > 0);
 
   const kept: string[] = [];
-  let strippedCharacterBreak = false;
+  let strippedCharacterBreak = withoutCodeBlocks !== trimmed;
 
   for (const sentence of sentences) {
     if (!isDisallowedSegment(sentence)) {

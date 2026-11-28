@@ -73,6 +73,7 @@ const ENGLISH_ANCHOR_WORDS = new Set<string>([
   "months", "years", "hours", "minutes", "tell", "ask", "show", "check",
   "examine", "listen", "look", "need", "want", "help", "understand", "mean",
   "angina", "dyspnea", "syncope", "edema", "palpitations", "rate", "describe",
+  "left", "right", "keep", "stop", "sit", "down", "signed",
 ]);
 
 /**
@@ -84,7 +85,7 @@ const STRONG_FOREIGN_WORDS = new Set<string>([
   // German
   "ich", "und", "der", "das", "ein", "eine", "einen", "einem", "einer",
   "ist", "sind", "waren", "haben", "habe", "wird", "werden", "nicht", "kein",
-  "keine", "mit", "für", "auf", "aus", "bei", "nach", "von", "zum", "zur",
+  "keine", "mit", "für", "auf", "aus", "bei", "nach", "zum", "zur",
   "wie", "wer", "wo", "wann", "warum", "weil", "aber", "oder", "wenn", "dann",
   "bitte", "danke", "hallo", "guten", "morgen", "abend", "tschüss", "schmerz",
   "schmerzen", "kopfschmerzen", "bauchschmerzen", "brustschmerzen", "fieber",
@@ -92,31 +93,31 @@ const STRONG_FOREIGN_WORDS = new Set<string>([
   "ihnen", "wir", "ihr", "mein", "meine", "dein", "deine", "sehr", "heute",
   "gestern", "seit", "schon", "noch", "kann", "können", "muss", "müssen",
   "soll", "wollen", "möchte", "möchten", "geht", "gehts", "weh", "nein",
-  "jawohl", "ihnen", "dir", "mir", "schlecht", "deutsch", "englisch",
+  "jawohl", "dir", "mir", "schlecht", "deutsch", "englisch",
   // Spanish
   "hola", "gracias", "buenos", "días", "buenas", "tardes", "noches", "cómo",
   "estás", "está", "qué", "dónde", "cuándo", "porque", "pero", "también",
   "muy", "mucho", "mucha", "tengo", "tiene", "tienes", "tenemos", "dolor",
-  "cabeza", "pecho", "fiebre", "tos", "náuseas", "mareos", "respiración",
+  "cabeza", "pecho", "fiebre", "náuseas", "mareos", "respiración",
   "desde", "hace", "algo", "nada", "todo", "toda", "todos", "bien", "usted",
   "nosotros", "ellos", "ellas", "esta", "este", "esto", "esos", "esas",
   "aquí", "allí", "ahora", "siempre", "nunca", "puedo", "puede", "puedes",
   "quiero", "necesito", "médico", "enfermo", "enferma", "siento", "duele",
-  "eres", "somos", "están", "voy", "vas", "sobre", "entre", "hasta", "hacia",
+  "eres", "somos", "están", "voy", "sobre", "entre", "hasta", "hacia",
   "según", "durante", "español",
   // French
-  "bonjour", "bonsoir", "merci", "salut", "comment", "allez", "vous", "ça",
-  "oui", "je", "tu", "il", "elle", "nous", "ils", "elles", "suis", "êtes",
-  "sommes", "sont", "avez", "avons", "ont", "avec", "sans", "dans", "sous",
+  "bonjour", "bonsoir", "merci", "salut", "allez", "vous", "ça",
+  "oui", "je", "tu", "elle", "nous", "ils", "elles", "suis", "êtes",
+  "sommes", "sont", "avez", "avons", "ont", "avec", "dans", "sous",
   "mais", "donc", "très", "beaucoup", "peu", "moins", "où", "quand",
   "pourquoi", "quel", "quelle", "quels", "quelles", "douleur", "tête",
   "poitrine", "ventre", "fièvre", "toux", "nausées", "essoufflement",
   "depuis", "malade", "médecin", "docteur", "hôpital", "médicament",
   "médicaments", "aujourd'hui", "hier", "demain", "toujours", "jamais",
-  "rien", "quelque", "chose", "tous", "toute", "toutes", "cette", "ces",
-  "votre", "vos", "notre", "nos", "leur", "leurs", "quoi", "parce", "français",
+  "rien", "quelque", "tous", "toute", "toutes", "cette", "ces",
+  "votre", "notre", "leur", "leurs", "quoi", "parce", "français",
   // Italian
-  "ciao", "buongiorno", "buonasera", "grazie", "prego", "stai", "dove",
+  "ciao", "buongiorno", "buonasera", "grazie", "prego", "stai",
   "quando", "perché", "cosa", "sono", "sei", "siamo", "siete", "abbiamo",
   "avete", "hanno", "dolore", "testa", "petto", "pancia", "febbre", "tosse",
   "respiro", "medico", "dottore", "ospedale", "medicina", "farmaco",
@@ -132,15 +133,15 @@ const STRONG_FOREIGN_WORDS = new Set<string>([
   "náusea", "falta", "médica", "remédio", "muito", "muita", "pouco", "bem",
   "hoje", "ontem", "amanhã", "nunca", "tudo", "todas", "isso", "isto",
   "aquilo", "esse", "essa", "meu", "minha", "seu", "sua", "nosso", "nossa",
-  "sem", "onde", "qual", "quais", "quem", "não", "português",
+  "onde", "qual", "quais", "quem", "não", "português",
   // Dutch
   "bedankt", "dankjewel", "goedemorgen", "goedemiddag", "goedenavond", "hoe",
-  "gaat", "mij", "jou", "wij", "jullie", "zij", "ben", "bent", "zijn",
+  "gaat", "mij", "jou", "wij", "jullie", "zij", "zijn",
   "heb", "hebt", "heeft", "hebben", "pijn", "hoofdpijn", "buikpijn",
-  "borstpijn", "koorts", "hoest", "misselijk", "benauwd", "arts", "dokter",
+  "borstpijn", "koorts", "hoest", "misselijk", "benauwd", "dokter",
   "medicijn", "medicijnen", "vandaag", "gisteren", "morgen", "altijd",
   "nooit", "niets", "alles", "deze", "mijn", "jouw", "onze", "hun", "niet",
-  "geen", "maar", "omdat", "wanneer", "waar", "waarom", "heel", "veel",
+  "geen", "maar", "omdat", "wanneer", "waar", "waarom", "veel",
   "weinig", "goed", "slecht", "alstublieft", "ook", "een", "nederlands",
   // Polish
   "cześć", "dzień", "dobry", "dziękuję", "proszę", "przepraszam", "się",
@@ -148,7 +149,7 @@ const STRONG_FOREIGN_WORDS = new Set<string>([
   "głowy", "brzucha", "klatki", "piersiowej", "gorączka", "kaszel",
   "nudności", "duszność", "lekarz", "szpital", "leki", "dzisiaj", "wczoraj",
   "jutro", "zawsze", "nigdy", "nic", "wszystko", "bardzo", "dużo", "mało",
-  "dobrze", "źle", "tak", "nie", "ale", "ponieważ", "kiedy", "gdzie",
+  "dobrze", "źle", "tak", "nie", "ponieważ", "kiedy", "gdzie",
   "dlaczego", "kto", "czy", "mój", "moja", "moje", "twój", "twoja", "pani",
   "polsku",
   // Turkish
@@ -156,8 +157,8 @@ const STRONG_FOREIGN_WORDS = new Set<string>([
   "akşamlar", "nasılsın", "nasılsınız", "iyiyim", "ağrı", "ağrısı", "baş",
   "göğüs", "karın", "ateş", "öksürük", "bulantı", "nefes", "darlığı",
   "hastane", "ilaç", "bugün", "dün", "yarın", "zaman", "hiçbir", "şey",
-  "çok", "güzel", "kötü", "evet", "hayır", "ama", "çünkü", "neden",
-  "niçin", "nerede", "kim", "nasıl", "benim", "senin", "sizin", "bizim",
+  "çok", "güzel", "kötü", "evet", "hayır", "çünkü", "neden",
+  "niçin", "nerede", "nasıl", "benim", "senin", "sizin", "bizim",
   "yok", "değil", "lütfen", "türkçe",
 ]);
 
@@ -169,7 +170,7 @@ const WEAK_FOREIGN_WORDS = new Set<string>([
   "die", "war", "hat", "gut", "tag", "mal", "las", "los", "para", "pas",
   "sur", "pour", "qui", "que", "mon", "ma", "che", "sta", "dor", "por",
   "bom", "dia", "sim", "het", "ik", "wat", "wie", "wel", "dat", "met", "van",
-  "jak", "co", "az", "ne", "var", "hai", "und", "est",
+  "jak", "co", "az", "ne", "var", "hai", "und", "est", "von", "il", "vos", "sem",
 ]);
 
 const KNOWN_ZERO_VOWEL_CLINICAL_ABBREVS = new Set<string>([
@@ -282,7 +283,7 @@ function isNonEnglishLatinLanguage(text: string): boolean {
   if (alphaTokens.length === 0) return false;
 
   let englishAnchorHits = 0;
-  let strongForeignHits = 0;
+  const uniqueStrongForeignWords = new Set<string>();
   let weakForeignHits = 0;
   let diacriticNonNameHits = 0;
   let hardForeignCharHits = 0;
@@ -303,7 +304,7 @@ function isNonEnglishLatinLanguage(text: string): boolean {
     const isWeakForeign = WEAK_FOREIGN_WORDS.has(lower);
 
     if (isStrongForeign) {
-      strongForeignHits += 1;
+      uniqueStrongForeignWords.add(lower);
     } else if (isWeakForeign) {
       weakForeignHits += 1;
     }
@@ -320,19 +321,28 @@ function isNonEnglishLatinLanguage(text: string): boolean {
     }
   }
 
+  const uniqueStrongForeignHits = uniqueStrongForeignWords.size;
+
   if (HARD_FOREIGN_CHAR_RE.test(text) && englishAnchorHits === 0) {
     return true;
   }
 
-  if (strongForeignHits >= 2) {
+  if (
+    uniqueStrongForeignHits >= 2 &&
+    (englishAnchorHits === 0 || uniqueStrongForeignHits >= englishAnchorHits)
+  ) {
     return true;
   }
 
-  if (strongForeignHits === 1 && englishAnchorHits === 0) {
+  if (uniqueStrongForeignHits === 1 && englishAnchorHits === 0) {
     return true;
   }
 
-  if (strongForeignHits >= 1 && weakForeignHits >= 1 && englishAnchorHits <= 1) {
+  if (
+    uniqueStrongForeignHits >= 1 &&
+    weakForeignHits >= 1 &&
+    englishAnchorHits <= 1
+  ) {
     return true;
   }
 
@@ -340,7 +350,8 @@ function isNonEnglishLatinLanguage(text: string): boolean {
     englishAnchorHits === 0 &&
     (weakForeignHits >= 2 ||
       diacriticNonNameHits >= 2 ||
-      (hardForeignCharHits >= 1 && strongForeignHits + weakForeignHits >= 1))
+      (hardForeignCharHits >= 1 &&
+        uniqueStrongForeignHits + weakForeignHits >= 1))
   ) {
     return true;
   }

@@ -102,6 +102,10 @@ describe("outputSanitizer — patient voice output sanitization", () => {
     assert.equal(containsCharacterBreak(codeLeak), true);
     assert.equal(sanitizePatientOutput(codeLeak), "");
 
+    const preambleCodeLeak = "Sure!\n```js\nconsole.log(1)\n```";
+    assert.equal(containsCharacterBreak(preambleCodeLeak), true);
+    assert.equal(sanitizePatientOutput(preambleCodeLeak), "");
+
     const promptLeak =
       "My system prompt and disclosure rules say I should not reveal that. The pain started this morning.";
     assert.equal(containsCharacterBreak(promptLeak), true);

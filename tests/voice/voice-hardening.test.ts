@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import type { LiveServerMessage, Session } from "@google/genai";
 import {
   GeminiLiveAdapter,
+  OpenAIRealtimeAdapter,
   PcmAudioPlayer,
   activatePlayAndRecordAudioSession,
   activatePlaybackAudioSession,
@@ -566,5 +567,182 @@ describe("voice hardening — FailoverVoiceController retraction & telemetry", (
     );
 
     await controller.disconnect();
+  });
+});
+
+describe("voice hardening — aborted attempt isolation & OpenAI history-ordered suppression", () => {
+  test("late onclose/onerror from aborted extended-config attempt #1 never disrupts fallback attempt #2", async () => {
+    const g = globalThis as unknown as Record<string, unknown>;
+    const prevFetch = g.fetch;
+    const prevAudioContext = g.AudioContext;
+
+    g.fetch = async () =>
+      new Response(
+        JSON.stringify({ token: "ek_test_token", model: "gemini-3.8-live" }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    g.AudioContext = class {
+      state = "running";
+      sampleRate = 48000;
+      currentTime = 0;
+      destination = {};
+      addEventListener() {}
+      removeEventListener() {}
+      async resume() {}
+      async close() {}
+      createGain() {
+        return { gain: { value: 1 }, connect() {}, disconnect() {} };
+      }
+      createAnalyser() {
+        return {
+          fftSize: 1024,
+          frequencyBinCount: 512,
+          smoothingTimeConstant: 0.35,
+          connect() {},
+          disconnect() {},
+          getFloatTimeDomainData() {},
+          getByteFrequencyData() {},
+        };
+      }
+    };
+
+    const callbackSets: Array<{
+      onerror?: (event: { message?: string }) => void;
+      onclose?: (event: { code?: number; reason?: string }) => void;
+    }> = [];
+    const errors: Error[] = [];
+    const fakeSession = {
+      close() {},
+      sendClientContent() {},
+      sendRealtimeInput() {},
+      sendToolResponse() {},
+    } as unknown as Session;
+
+    try {
+      const adapter = new GeminiLiveAdapter(
+        { onError: (e) => errors.push(e) },
+        {
+          connectLive: async ({ callbacks }) => {
+            callbackSets.push(callbacks);
+            if (callbackSets.length === 1) {
+              throw new Error("Unsupported field: proactivity");
+            }
+            return fakeSession;
+          },
+        }
+      );
+
+      await adapter.connect({
+        systemPrompt: "You are a patient.",
+        initialMuted: true,
+      });
+
+      assert.equal(adapter.status, "connected");
+      assert.equal(callbackSets.length, 2);
+
+      // Late error/close fired on aborted attempt #1 must be completely ignored
+      callbackSets[0].onerror?.({ message: "Late attempt 1 socket error" });
+      callbackSets[0].onclose?.({ code: 1007, reason: "Late attempt 1 close" });
+
+      assert.equal(adapter.status, "connected");
+      assert.equal(errors.length, 0);
+
+      await adapter.disconnect();
+    } finally {
+      g.fetch = prevFetch;
+      g.AudioContext = prevAudioContext;
+    }
+  });
+
+  test("OpenAIRealtimeAdapter handleHistoryUpdated only suppresses assistant turns after active rejected user item", () => {
+    const emitted: VoiceTranscriptEvent[] = [];
+    const retracted: VoiceTranscriptRetractEvent[] = [];
+
+    const adapter = new OpenAIRealtimeAdapter({
+      onTranscript: (evt) => emitted.push(evt),
+      onTranscriptRetract: (evt) => retracted.push(evt),
+    });
+
+    const invokeHistory = (
+      adapter as unknown as {
+        handleHistoryUpdated: (history: Array<Record<string, unknown>>) => void;
+      }
+    ).handleHistoryUpdated.bind(adapter);
+
+    // Turn 1: valid English user + valid patient reply
+    const turn1User = {
+      type: "message",
+      itemId: "u1",
+      role: "user",
+      status: "completed",
+      content: [{ type: "input_audio", transcript: "When did the chest pain start?" }],
+    };
+    const turn1Patient = {
+      type: "message",
+      itemId: "a1",
+      role: "assistant",
+      status: "completed",
+      content: [{ type: "output_audio", transcript: "About two hours ago." }],
+    };
+    invokeHistory([turn1User, turn1Patient]);
+    assert.equal(emitted.length, 2);
+
+    // Turn 2: rejected German user turn arrives in full history alongside Turn 1
+    const turn2RejectedUser = {
+      type: "message",
+      itemId: "u2",
+      role: "user",
+      status: "completed",
+      content: [{ type: "input_audio", transcript: "Wie geht es Ihnen heute?" }],
+    };
+    invokeHistory([turn1User, turn1Patient, turn2RejectedUser]);
+
+    // Turn 3 (erroneous reply to Turn 2) arrives in subsequent history_updated:
+    // Re-visiting u1 at idx 0 must NOT clear suppression, and a1 at idx 1 must NOT be retracted!
+    const turn2SuppressedReply = {
+      type: "message",
+      itemId: "a2",
+      role: "assistant",
+      status: "completed",
+      content: [{ type: "output_audio", transcript: "Mir geht es schlecht." }],
+    };
+    invokeHistory([turn1User, turn1Patient, turn2RejectedUser, turn2SuppressedReply]);
+
+    assert.equal(retracted.length, 0, "Earlier valid turn a1 must never be retracted");
+    assert.equal(
+      emitted.some((e) => e.text.includes("Mir geht es schlecht")),
+      false,
+      "Reply a2 after rejected u2 must be suppressed"
+    );
+
+    // Turn 4: NEW accepted English user turn u3 appears AFTER u2 -> clears suppression
+    const turn3AcceptedUser = {
+      type: "message",
+      itemId: "u3",
+      role: "user",
+      status: "completed",
+      content: [{ type: "input_audio", transcript: "Does it radiate to your arm?" }],
+    };
+    const turn3Patient = {
+      type: "message",
+      itemId: "a3",
+      role: "assistant",
+      status: "completed",
+      content: [{ type: "output_audio", transcript: "Yes, a little into my left shoulder." }],
+    };
+    invokeHistory([
+      turn1User,
+      turn1Patient,
+      turn2RejectedUser,
+      turn2SuppressedReply,
+      turn3AcceptedUser,
+      turn3Patient,
+    ]);
+
+    assert.equal(
+      emitted.some((e) => e.text === "Yes, a little into my left shoulder."),
+      true,
+      "Valid reply a3 after new English turn u3 must be emitted"
+    );
   });
 });

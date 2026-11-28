@@ -136,6 +136,7 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
   private reconnectStartedAtMs: number | null = null;
   private isResponseActive = false;
   private suppressingRejectedTurnResponse = false;
+  private activeRejectedUserItemId: string | null = null;
   private rejectedMuteSafetyTimer: ReturnType<typeof setTimeout> | null = null;
 
   private lastConfig: VoiceConnectConfig | null = null;
@@ -694,8 +695,9 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
     });
   }
 
-  private activateRejectedTurnSuppression(): void {
+  private activateRejectedTurnSuppression(rejectedUserItemId: string): void {
     this.suppressingRejectedTurnResponse = true;
+    this.activeRejectedUserItemId = rejectedUserItemId;
     if (this.remoteAudioEl) {
       this.remoteAudioEl.muted = true;
     }
@@ -726,6 +728,7 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
 
   private clearRejectedTurnSuppression(): void {
     this.suppressingRejectedTurnResponse = false;
+    this.activeRejectedUserItemId = null;
     if (this.rejectedMuteSafetyTimer !== null) {
       clearTimeout(this.rejectedMuteSafetyTimer);
       this.rejectedMuteSafetyTimer = null;
@@ -735,7 +738,40 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
     }
   }
 
+  private isAcceptedStudentHistoryItem(item: RealtimeItem): boolean {
+    if (item.type !== "message" || item.role !== "user") {
+      return false;
+    }
+    const { text, hasInputText } = extractMessageText(item);
+    if (!text) return false;
+    const previous = this.emittedTranscripts.get(item.itemId);
+    if (previous?.id.startsWith("nudge-")) {
+      return false;
+    }
+    if (hasInputText) {
+      if (!previous && this.pendingSystemNudges.includes(text)) {
+        return false;
+      }
+      return true;
+    }
+    return filterUserTranscript(text).accepted;
+  }
+
   private handleHistoryUpdated(history: RealtimeItem[]): void {
+    let activeRejectedIdx = this.activeRejectedUserItemId
+      ? history.findIndex((entry) => entry.itemId === this.activeRejectedUserItemId)
+      : -1;
+
+    if (
+      activeRejectedIdx !== -1 &&
+      history
+        .slice(activeRejectedIdx + 1)
+        .some((later) => this.isAcceptedStudentHistoryItem(later))
+    ) {
+      this.clearRejectedTurnSuppression();
+      activeRejectedIdx = -1;
+    }
+
     for (let idx = 0; idx < history.length; idx++) {
       const item = history[idx];
       if (item.type !== "message") continue;
@@ -764,20 +800,16 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
             this.suppressedRejectedUserItemIds.add(item.itemId);
             const hasLaterAcceptedUserTurn = history
               .slice(idx + 1)
-              .some((later) => {
-                if (later.type !== "message" || later.role !== "user") {
-                  return false;
-                }
-                const laterExtracted = extractMessageText(later);
-                if (!laterExtracted.text) return false;
-                return (
-                  laterExtracted.hasInputText ||
-                  filterUserTranscript(laterExtracted.text).accepted
-                );
-              });
+              .some((later) => this.isAcceptedStudentHistoryItem(later));
             if (!hasLaterAcceptedUserTurn) {
-              this.activateRejectedTurnSuppression();
+              activeRejectedIdx = idx;
+              this.activateRejectedTurnSuppression(item.itemId);
             }
+          } else if (
+            this.activeRejectedUserItemId === item.itemId &&
+            activeRejectedIdx === -1
+          ) {
+            activeRejectedIdx = idx;
           }
           if (isFinal) {
             this.onTelemetryEvent?.({
@@ -790,14 +822,25 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
           continue;
         }
         text = filtered.text;
-        if (this.suppressingRejectedTurnResponse) {
+        // Clear suppression ONLY when a NEW accepted user turn appears AFTER
+        // the active rejected user item (never when re-visiting earlier history).
+        if (
+          activeRejectedIdx !== -1 &&
+          idx > activeRejectedIdx &&
+          this.suppressingRejectedTurnResponse
+        ) {
           this.clearRejectedTurnSuppression();
+          activeRejectedIdx = -1;
         }
       } else if (speaker === "patient") {
         if (this.suppressedAssistantItemIds.has(item.itemId)) {
           continue;
         }
-        if (this.suppressingRejectedTurnResponse) {
+        if (
+          this.suppressingRejectedTurnResponse &&
+          activeRejectedIdx !== -1 &&
+          idx > activeRejectedIdx
+        ) {
           const previous = this.emittedTranscripts.get(item.itemId);
           if (previous) {
             this.emittedTranscripts.delete(item.itemId);

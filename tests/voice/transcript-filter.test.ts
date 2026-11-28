@@ -161,6 +161,14 @@ describe("transcriptFilter — English-only & noise filtering", () => {
       "Have you had an ECG or CBC recently?",
       "Where?",
       "Sure",
+      "Does it hurt in your left heel or right heel?",
+      "Did your heel hurt when you bent it?",
+      "Left heel?",
+      "Keep it bent.",
+      "I chose to stop.",
+      "No comment.",
+      "Ben, sit down.",
+      "Signed out AMA?",
     ];
 
     for (const raw of validClinicalTurns) {
