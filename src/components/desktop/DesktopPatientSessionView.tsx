@@ -243,7 +243,7 @@ export function DesktopPatientSessionView() {
 
       {/* Persistent Asymmetric 2-Column Workspace (40% / 60% split) */}
       <main className="grid min-h-0 w-full flex-1 grid-cols-1 gap-6 overflow-hidden px-6 py-5 sm:px-8 lg:grid-cols-12 lg:gap-12 lg:px-12 lg:py-6">
-        {/* Left: ViewfinderFrame 3D Avatar Viewport + Concise Chief Presentation */}
+        {/* Left: ViewfinderFrame 3D Avatar Viewport */}
         <div className="flex min-h-0 flex-col gap-4 overflow-hidden lg:col-span-5">
           <AvatarViewport
             patientName={profile.patientName}
@@ -272,15 +272,6 @@ export function DesktopPatientSessionView() {
             size="lg"
             className="min-h-0 flex-1"
           />
-
-          <div className="shrink-0 border-b border-[var(--border-hairline)] pb-3.5">
-            <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
-              Chief Presentation
-            </div>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-              {profile.summary}
-            </p>
-          </div>
         </div>
 
         {/* Right: Calm Unboxed Consultation Transcript Stream + Interaction Dock */}
