@@ -17,6 +17,14 @@ export function useCoachHint(options: UseCoachHintOptions): UseCoachHintReturn {
     transcript,
     openTopics,
     difficultyLevel,
+    caseKey,
+    caseId,
+    revealedFactIds,
+    patientSex,
+    patientName,
+    intervieweeRelationship,
+    previousHintTopics,
+    facts,
     cooldownMs = DEFAULT_COOLDOWN_MS,
   } = options;
 
@@ -30,11 +38,65 @@ export function useCoachHint(options: UseCoachHintOptions): UseCoachHintReturn {
   const abortRef = useRef<AbortController | null>(null);
   const lastRequestMsRef = useRef<number>(0);
   const generationRef = useRef<number>(0);
+  const shownTopicsRef = useRef<string[]>([]);
+  const hadConversationTurnsRef = useRef<boolean>(false);
 
-  const latestInputsRef = useRef({ transcript, openTopics, difficultyLevel });
   useEffect(() => {
-    latestInputsRef.current = { transcript, openTopics, difficultyLevel };
-  }, [transcript, openTopics, difficultyLevel]);
+    shownTopicsRef.current = [];
+  }, [caseKey, caseId]);
+
+  useEffect(() => {
+    if (transcript.length > 1) {
+      hadConversationTurnsRef.current = true;
+    } else if (transcript.length <= 1 && hadConversationTurnsRef.current) {
+      hadConversationTurnsRef.current = false;
+      shownTopicsRef.current = [];
+    }
+  }, [transcript.length]);
+
+  const latestInputsRef = useRef({
+    transcript,
+    openTopics,
+    difficultyLevel,
+    caseKey,
+    caseId,
+    revealedFactIds,
+    patientSex,
+    patientName,
+    intervieweeRelationship,
+    previousHintTopics,
+    facts,
+    history,
+  });
+  useEffect(() => {
+    latestInputsRef.current = {
+      transcript,
+      openTopics,
+      difficultyLevel,
+      caseKey,
+      caseId,
+      revealedFactIds,
+      patientSex,
+      patientName,
+      intervieweeRelationship,
+      previousHintTopics,
+      facts,
+      history,
+    };
+  }, [
+    transcript,
+    openTopics,
+    difficultyLevel,
+    caseKey,
+    caseId,
+    revealedFactIds,
+    patientSex,
+    patientName,
+    intervieweeRelationship,
+    previousHintTopics,
+    facts,
+    history,
+  ]);
 
   const clearHint = useCallback(() => {
     generationRef.current += 1;
@@ -67,11 +129,55 @@ export function useCoachHint(options: UseCoachHintOptions): UseCoachHintReturn {
       setIsLoading(true);
       setError(null);
 
+      const latest = latestInputsRef.current;
+      const historyTopics = [...latest.history]
+        .reverse()
+        .map((entry) => entry.targetTopic)
+        .filter((t): t is string => Boolean(t && t.trim()));
+      const combinedShown = Array.from(
+        new Set([...shownTopicsRef.current, ...historyTopics])
+      );
+      const mergedPreviousTopics =
+        override?.previousHintTopics ??
+        (latest.previousHintTopics
+          ? [...latest.previousHintTopics, ...combinedShown]
+          : combinedShown);
+
       const payload: CoachHintRequest = {
-        transcript: override?.transcript ?? latestInputsRef.current.transcript,
-        openTopics: override?.openTopics ?? latestInputsRef.current.openTopics,
-        difficultyLevel:
-          override?.difficultyLevel ?? latestInputsRef.current.difficultyLevel,
+        transcript: override?.transcript ?? latest.transcript,
+        openTopics: override?.openTopics ?? latest.openTopics,
+        difficultyLevel: override?.difficultyLevel ?? latest.difficultyLevel,
+        ...(override?.caseKey ?? latest.caseKey
+          ? { caseKey: override?.caseKey ?? latest.caseKey }
+          : {}),
+        ...(override?.caseId ?? latest.caseId
+          ? { caseId: override?.caseId ?? latest.caseId }
+          : {}),
+        ...(override?.revealedFactIds ?? latest.revealedFactIds
+          ? {
+              revealedFactIds:
+                override?.revealedFactIds ?? latest.revealedFactIds,
+            }
+          : {}),
+        ...(override?.patientSex ?? latest.patientSex
+          ? { patientSex: override?.patientSex ?? latest.patientSex }
+          : {}),
+        ...(override?.patientName ?? latest.patientName
+          ? { patientName: override?.patientName ?? latest.patientName }
+          : {}),
+        ...(override?.intervieweeRelationship ?? latest.intervieweeRelationship
+          ? {
+              intervieweeRelationship:
+                override?.intervieweeRelationship ??
+                latest.intervieweeRelationship,
+            }
+          : {}),
+        ...(mergedPreviousTopics.length > 0
+          ? { previousHintTopics: mergedPreviousTopics.slice(-16) }
+          : {}),
+        ...(override?.facts ?? latest.facts
+          ? { facts: override?.facts ?? latest.facts }
+          : {}),
       };
 
       const timeoutSignal = AbortSignal.timeout(COACH_HINT_TIMEOUT_MS);
@@ -102,6 +208,12 @@ export function useCoachHint(options: UseCoachHintOptions): UseCoachHintReturn {
 
         const ts = Date.now();
         lastRequestMsRef.current = ts;
+        if (data.targetTopic?.trim()) {
+          shownTopicsRef.current = [
+            ...shownTopicsRef.current,
+            data.targetTopic.trim(),
+          ].slice(-16);
+        }
         setHint(data.hint);
         setTargetTopic(data.targetTopic);
         setLastUpdatedAt(ts);

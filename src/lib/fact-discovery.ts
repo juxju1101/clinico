@@ -9,6 +9,9 @@ export interface DiscoveryFactCandidate {
   label: string;
   layDescription: string;
   isCritical: boolean;
+  finding?: "present" | "absent";
+  topics?: string[];
+  onFile?: boolean;
 }
 
 export interface DiscoveredFactMatch {
@@ -20,13 +23,28 @@ export interface DiscoveredFactMatch {
 }
 
 const PURE_GREETING_OR_FILLER_RE =
-  /^(hi|hello|hey|good (morning|afternoon|evening)|hallo|guten (tag|morgen|abend)|thanks|thank you|danke|ok|okay|alright|sure|yes|no|yeah|nope|uh|um|hmm|mhm)[.!?\s]*$/i;
+  /^(hi|hello|hey|good (morning|afternoon|evening)|hallo|guten (tag|morgen|abend)|thanks|thank you|danke|ok|okay|alright|sure|yes|no|yeah|nope|uh|um|hmm|mhm|i see|got it)[.!?\s]*$/i;
 
 const CLINICAL_INQUIRY_CUE_RE =
-  /\b(what|when|where|how|why|which|who|tell|describe|explain|walk me|any|have you|do you|did you|are you|were you|can you|could you|would you|feel|feeling|pain|ache|symptom|symptoms|history|med|medication|medications|pill|pills|allergy|allergies|fever|breath|breathing|shortness|chest|sleep|stress|work|family|smoking|smoke|alcohol|drink|onset|start|started|duration|long|radiat|worse|better|trigger|relief|nausea|vomit|dizzy|dizziness|sweat|sweating|schmerz|wann|seit|wie|wo|was|medikament|allergie|fieber|atem)\b/i;
+  /\b(what|when|where|how|why|which|who|tell|describe|explain|walk me|any|have you|do you|did you|are you|were you|can you|could you|would you|feel|feeling|pain|ache|symptom|symptoms|history|med|medication|medications|pill|pills|allergy|allergies|fever|breath|breathing|shortness|chest|sleep|stress|work|family|smoking|smoke|alcohol|drink|onset|start|started|duration|long|radiate|radiating|radiation|worse|better|trigger|relief|nausea|vomit|vomiting|dizzy|dizziness|sweat|sweating|schmerz|wann|seit|wie|wo|was|medikament|allergie|fieber|atem)\b/i;
 
 const OPEN_HISTORY_PROMPT_RE =
   /\b(what brings you|brings you in|how can i help|what('?s| is) going on|tell me (more|about)|describe what|what symptoms|anything else|other symptoms|was führt sie|wie kann ich helfen)\b/i;
+
+const OPEN_PROMPT_ALLOWED_CATEGORIES = new Set([
+  "chief_complaint",
+  "hpi",
+  "symptom",
+  "onset",
+  "severity",
+  "timing",
+  "aggravating_factor",
+  "relieving_factor",
+  "associated_symptom",
+]);
+
+const EXPLICIT_NEGATION_RE =
+  /\b(no|not|never|none|neither|nor|denies|deny|denied|nothing|haven't|hasn't|hadn't|don't|doesn't|didn't|won't|wouldn't|can't|cannot|without|free of|nope|nah)\b/i;
 
 const STOPWORDS = new Set([
   "the",
@@ -39,6 +57,7 @@ const STOPWORDS = new Set([
   "have",
   "has",
   "had",
+  "having",
   "been",
   "were",
   "was",
@@ -47,9 +66,12 @@ const STOPWORDS = new Set([
   "when",
   "where",
   "which",
+  "whose",
+  "whom",
   "their",
   "there",
   "about",
+  "around",
   "since",
   "after",
   "before",
@@ -83,14 +105,106 @@ const STOPWORDS = new Set([
   "done",
   "patient",
   "reports",
+  "report",
+  "reported",
   "denies",
+  "deny",
+  "denied",
+  "explicitly",
   "history",
   "present",
+  "absent",
   "symptoms",
   "symptom",
+  "feel",
   "feels",
   "feeling",
+  "think",
+  "thinking",
+  "thought",
+  "really",
+  "actually",
+  "basically",
+  "honestly",
+  "frankly",
+  "probably",
+  "maybe",
+  "usually",
+  "always",
+  "never",
+  "none",
+  "nothing",
+  "anything",
+  "something",
+  "everything",
+  "someone",
+  "anyone",
+  "everyone",
+  "like",
+  "fine",
+  "okay",
+  "alright",
+  "good",
+  "well",
+  "sure",
+  "yeah",
+  "nope",
+  "right",
+  "normal",
+  "little",
+  "pretty",
+  "quite",
+  "kind",
+  "sort",
+  "thing",
+  "things",
+  "other",
+  "another",
+  "going",
+  "getting",
+  "looking",
+  "trying",
+  "talking",
+  "asking",
+  "saying",
+  "said",
+  "says",
+  "tell",
+  "told",
+  "want",
+  "wanted",
+  "need",
+  "needed",
+  "take",
+  "took",
+  "taken",
+  "taking",
+  "make",
+  "made",
+  "making",
+  "come",
+  "came",
+  "coming",
+  "know",
+  "knew",
+  "known",
+  "recent",
+  "recently",
+  "previous",
+  "previously",
+  "prior",
+  "today",
+  "yesterday",
+  "morning",
+  "afternoon",
+  "evening",
+  "night",
   "started",
+  "start",
+  "happened",
+  "happen",
+  "bother",
+  "bothered",
   "hours",
   "days",
   "weeks",
@@ -101,6 +215,49 @@ const STOPWORDS = new Set([
   "mild",
   "moderate",
   "severe",
+  "doctor",
+  "clinic",
+  "visit",
+  "could",
+  "would",
+  "should",
+  "might",
+  "still",
+  "either",
+  "neither",
+  "without",
+  "though",
+  "although",
+  "because",
+  "here",
+  "your",
+  "mine",
+  "myself",
+  "yourself",
+  "himself",
+  "herself",
+  "themselves",
+  "first",
+  "last",
+  "next",
+  "back",
+  "down",
+  "away",
+  "home",
+  "haven",
+  "hasn",
+  "hadn",
+  "didn",
+  "doesn",
+  "wouldn",
+  "couldn",
+  "shouldn",
+  "wasn",
+  "weren",
+  "aren",
+  "isn",
+  "will",
+  "cannot",
   "oder",
   "und",
   "mit",
@@ -127,6 +284,7 @@ const CATEGORY_TOPIC_KEYWORDS: Record<string, string[]> = {
     "tightness",
     "discomfort",
     "symptom",
+    "symptoms",
     "start",
     "started",
     "when",
@@ -134,7 +292,10 @@ const CATEGORY_TOPIC_KEYWORDS: Record<string, string[]> = {
     "duration",
     "worse",
     "better",
-    "radiat",
+    "radiate",
+    "radiates",
+    "radiating",
+    "radiation",
     "location",
     "where",
     "scale",
@@ -142,25 +303,39 @@ const CATEGORY_TOPIC_KEYWORDS: Record<string, string[]> = {
   ],
   red_flag: [
     "sweat",
+    "sweats",
     "sweating",
     "breath",
     "breathing",
+    "breathlessness",
     "shortness",
     "dizzy",
     "dizziness",
+    "lightheaded",
     "faint",
+    "fainted",
+    "fainting",
     "syncope",
     "fever",
+    "temperature",
     "chill",
+    "chills",
     "blood",
     "bleed",
+    "bleeding",
     "chest",
     "arm",
     "jaw",
+    "shoulder",
     "nausea",
+    "nauseous",
     "vomit",
+    "vomiting",
+    "vomited",
     "numb",
+    "numbness",
     "weak",
+    "weakness",
     "vision",
     "weight",
   ],
@@ -168,23 +343,69 @@ const CATEGORY_TOPIC_KEYWORDS: Record<string, string[]> = {
     "history",
     "medical",
     "condition",
+    "conditions",
     "diagnosed",
+    "diagnosis",
     "surgery",
+    "surgical",
+    "operation",
+    "operations",
     "hospital",
     "chronic",
     "previous",
     "past",
     "before",
   ],
+  past_medical_history: [
+    "history",
+    "medical",
+    "condition",
+    "conditions",
+    "diagnosed",
+    "diagnosis",
+    "chronic",
+    "previous",
+    "past",
+  ],
+  surgical_history: ["surgery", "surgical", "operation", "operations", "hospital"],
   medications: [
     "med",
+    "meds",
     "medicine",
+    "medicines",
     "medication",
     "medications",
     "pill",
     "pills",
+    "tablet",
+    "tablets",
     "drug",
+    "drugs",
     "prescription",
+    "prescribed",
+    "taking",
+    "take",
+    "dose",
+    "inhaler",
+    "ibuprofen",
+    "aspirin",
+    "refill",
+  ],
+  medication: [
+    "med",
+    "meds",
+    "medicine",
+    "medicines",
+    "medication",
+    "medications",
+    "pill",
+    "pills",
+    "tablet",
+    "tablets",
+    "drug",
+    "drugs",
+    "prescription",
+    "prescribed",
     "taking",
     "take",
     "dose",
@@ -192,23 +413,65 @@ const CATEGORY_TOPIC_KEYWORDS: Record<string, string[]> = {
     "ibuprofen",
     "aspirin",
   ],
-  allergies: ["allergy", "allergies", "allergic", "reaction"],
-  family_history: ["family", "mother", "father", "parent", "parents", "sibling", "brother", "sister"],
+  allergies: ["allergy", "allergies", "allergic", "reaction", "reactions"],
+  allergy: ["allergy", "allergies", "allergic", "reaction", "reactions"],
+  family_history: [
+    "family",
+    "mother",
+    "father",
+    "parent",
+    "parents",
+    "sibling",
+    "siblings",
+    "brother",
+    "sister",
+    "hereditary",
+    "runs in",
+  ],
   social_history: [
     "smoke",
+    "smokes",
     "smoking",
     "cigarette",
+    "cigarettes",
+    "tobacco",
     "alcohol",
     "drink",
     "drinking",
     "work",
     "job",
+    "occupation",
     "stress",
     "sleep",
     "diet",
     "exercise",
     "living",
     "home",
+  ],
+  lifestyle: [
+    "smoke",
+    "smokes",
+    "smoking",
+    "cigarette",
+    "cigarettes",
+    "alcohol",
+    "drink",
+    "drinking",
+    "stress",
+    "sleep",
+    "diet",
+    "exercise",
+  ],
+  review_of_systems: [
+    "fever",
+    "cough",
+    "breathing",
+    "shortness",
+    "nausea",
+    "sweating",
+    "dizziness",
+    "other symptoms",
+    "associated",
   ],
 };
 
@@ -219,6 +482,7 @@ function isClinicianSpeaker(speaker: string): boolean {
 function tokenizeMeaningful(text: string): string[] {
   const raw = text
     .toLowerCase()
+    .replace(/[_-]+/g, " ")
     .replace(/[^a-z0-9äöüß\s]/gi, " ")
     .split(/\s+/)
     .filter((w) => w.length >= 4 && !STOPWORDS.has(w));
@@ -227,7 +491,32 @@ function tokenizeMeaningful(text: string): string[] {
 
 function hasWordMatch(text: string, token: string): boolean {
   const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`\\b${escaped}`, "i").test(text);
+  return new RegExp(`\\b${escaped}\\b`, "i").test(text);
+}
+
+function isAbsentFact(fact: DiscoveryFactCandidate): boolean {
+  if (fact.finding === "absent") return true;
+  if (fact.finding === "present") return false;
+  return /^\s*(?:no|denies|explicitly denies|without|absent|negative for)\b/i.test(
+    fact.label
+  );
+}
+
+function normalizeForQuoteMatch(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[“”"']/g, "")
+    .replace(/[‘’]/g, "")
+    .replace(/[.…]+$/g, "")
+    .replace(/[^a-z0-9äöüß\s]/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function hasPhraseAtWordBoundary(haystack: string, needle: string): boolean {
+  if (!haystack || !needle) return false;
+  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:^|\\s)${escaped}(?:$|\\s)`, "i").test(haystack);
 }
 
 /**
@@ -261,11 +550,13 @@ export function hasSubstantiveClinicianInquiry(
 
 /**
  * Extracts newly discovered facts from a transcript only when:
- * 1. At least one substantive clinician inquiry preceded the patient's response
- *    (never on turn-0 greetings or unprompted background text).
- * 2. The clinician's inquiry is topically relevant to the fact (or is an open
- *    clinical history prompt) AND the patient's response matches meaningful
- *    fact tokens at word boundaries.
+ * 1. At least one substantive clinician inquiry immediately preceded the patient's
+ *    response (non-sticky across filler turns, never on turn-0 greetings).
+ * 2. The clinician's inquiry is topically relevant to the fact (with open-ended
+ *    prompts restricted strictly to chief_complaint/hpi non-absent findings).
+ * 3. The patient's response matches meaningful clinical tokens at strict word
+ *    boundaries (and for absent findings, contains explicit negation + a clinical
+ *    anchor for that specific finding).
  */
 export function extractDiscoveredFactsFromTranscript(
   transcript: DiscoveryTranscriptTurn[],
@@ -275,7 +566,8 @@ export function extractDiscoveredFactsFromTranscript(
     return [];
   }
 
-  // Pair each post-inquiry patient turn with its preceding substantive clinician inquiry
+  // Pair each post-inquiry patient turn with its immediately preceding substantive clinician inquiry.
+  // Non-substantive clinician filler turns clear lastInquiryText so old topics are non-sticky.
   const pairedExchanges: Array<{
     inquiryText: string;
     patientText: string;
@@ -284,17 +576,19 @@ export function extractDiscoveredFactsFromTranscript(
 
   for (const turn of transcript) {
     if (isClinicianSpeaker(turn.speaker)) {
-      if (isSubstantiveClinicianInquiry(turn.text)) {
-        lastInquiryText = turn.text;
-      }
+      lastInquiryText = isSubstantiveClinicianInquiry(turn.text)
+        ? turn.text
+        : null;
       continue;
     }
 
     if (turn.speaker === "patient" && lastInquiryText !== null) {
-      pairedExchanges.push({
-        inquiryText: lastInquiryText,
-        patientText: turn.text,
-      });
+      if (!PURE_GREETING_OR_FILLER_RE.test(turn.text.trim())) {
+        pairedExchanges.push({
+          inquiryText: lastInquiryText,
+          patientText: turn.text,
+        });
+      }
     }
   }
 
@@ -305,25 +599,45 @@ export function extractDiscoveredFactsFromTranscript(
   const newlyRevealed: DiscoveredFactMatch[] = [];
 
   for (const fact of unrevealedFacts) {
-    const meaningfulTokens = tokenizeMeaningful(
-      `${fact.label} ${fact.layDescription}`
+    if (fact.onFile) continue;
+
+    const absent = isAbsentFact(fact);
+    const topicText = (fact.topics ?? []).join(" ");
+    const labelAndTopicTokens = tokenizeMeaningful(`${fact.label} ${topicText}`);
+    const allTokens = tokenizeMeaningful(
+      `${fact.label} ${fact.layDescription} ${topicText}`
     );
-    if (meaningfulTokens.length === 0) continue;
+
+    const anchorTokens = absent
+      ? labelAndTopicTokens.length > 0
+        ? labelAndTopicTokens
+        : allTokens
+      : allTokens;
+
+    if (anchorTokens.length === 0) continue;
 
     const categoryCues = CATEGORY_TOPIC_KEYWORDS[fact.category] ?? [];
+    const allowOpenPrompt =
+      !absent && OPEN_PROMPT_ALLOWED_CATEGORIES.has(fact.category);
 
     for (const exchange of pairedExchanges) {
-      const patientMatched = meaningfulTokens.filter((tok) =>
+      if (absent && !EXPLICIT_NEGATION_RE.test(exchange.patientText)) {
+        continue;
+      }
+
+      const patientMatched = anchorTokens.filter((tok) =>
         hasWordMatch(exchange.patientText, tok)
       );
-      const patientThreshold = Math.min(2, meaningfulTokens.length);
+      const patientThreshold = absent
+        ? 1
+        : Math.min(2, anchorTokens.length);
       if (patientMatched.length < patientThreshold) {
         continue;
       }
 
       const inquiryRelevantToFact =
-        OPEN_HISTORY_PROMPT_RE.test(exchange.inquiryText) ||
-        meaningfulTokens.some((tok) => hasWordMatch(exchange.inquiryText, tok)) ||
+        (allowOpenPrompt && OPEN_HISTORY_PROMPT_RE.test(exchange.inquiryText)) ||
+        anchorTokens.some((tok) => hasWordMatch(exchange.inquiryText, tok)) ||
         categoryCues.some((cue) => hasWordMatch(exchange.inquiryText, cue));
 
       if (!inquiryRelevantToFact) {
@@ -342,6 +656,53 @@ export function extractDiscoveredFactsFromTranscript(
   }
 
   return newlyRevealed;
+}
+
+/**
+ * Verifies that an evidence quote genuinely appears in a patient turn that
+ * occurred AFTER at least one substantive clinician inquiry.
+ * Rejects both pre-inquiry-only quotes AND hallucinated quotes.
+ */
+export function isQuoteVerifiedInPostInquiryTurn(
+  quote: string,
+  transcript: DiscoveryTranscriptTurn[]
+): boolean {
+  const rawLower = quote
+    .trim()
+    .replace(/^[“"']+|[”"']+$/g, "")
+    .replace(/[.…]+$/g, "")
+    .trim()
+    .toLowerCase();
+  const cleanQuote = normalizeForQuoteMatch(quote);
+  if (!cleanQuote) return false;
+
+  let seenInquiry = false;
+
+  for (const turn of transcript) {
+    if (isClinicianSpeaker(turn.speaker)) {
+      if (isSubstantiveClinicianInquiry(turn.text)) {
+        seenInquiry = true;
+      }
+      continue;
+    }
+
+    if (turn.speaker === "patient" && seenInquiry) {
+      const turnLower = turn.text.toLowerCase();
+      const cleanTurn = normalizeForQuoteMatch(turn.text);
+      if (cleanQuote.length < 3) {
+        if (cleanTurn === cleanQuote) return true;
+        continue;
+      }
+      if (rawLower.length >= 4 && turnLower.includes(rawLower)) {
+        return true;
+      }
+      if (hasPhraseAtWordBoundary(cleanTurn, cleanQuote)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
 }
 
 /**
