@@ -8,7 +8,7 @@ import { LidarDotMatrix } from "@/components/ui/LidarDotMatrix";
 import { ViewfinderFrame } from "@/components/ui/ViewfinderFrame";
 import type { VoiceEmotion } from "@/modules/voice";
 import type { EmotionState } from "@/types/patient";
-import { ZERO_LIP_SYNC_BANDS, type LipSyncBands } from "./types";
+import { ZERO_LIP_SYNC_BANDS, type AvatarCameraView, type LipSyncBands } from "./types";
 import type { AvatarViewportProps } from "./viewport-types";
 
 const EMOTION_LABELS: Record<EmotionState, string> = {
@@ -31,6 +31,13 @@ const EMOTION_TO_VOICE: Record<EmotionState, VoiceEmotion> = {
   distressed: "anxious",
   in_pain: "in_pain",
   defensive: "defensive",
+};
+
+const ROOM_SCALE: Record<AvatarCameraView, number> = {
+  full: 1,
+  mid: 1.12,
+  upper: 1.24,
+  head: 1.45,
 };
 
 export function AvatarViewport({
@@ -206,7 +213,15 @@ export function AvatarViewport({
             (isLg ? "min-h-[320px] xl:min-h-[420px]" : "min-h-[240px]")
         )}
       >
-        <LidarDotMatrix variant="radial" className="z-0" />
+        {avatarMode === "avatar" ? (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 origin-[50%_20%] bg-[url('/assets/consultation-room.jpg')] bg-cover bg-bottom motion-safe:transition-transform motion-safe:duration-300"
+            style={{ transform: `scale(${ROOM_SCALE[cameraView]})` }}
+          />
+        ) : (
+          <LidarDotMatrix variant="radial" className="z-0" />
+        )}
 
         <div className="absolute inset-0 z-[1]">
           <ClinicalAvatarStage
