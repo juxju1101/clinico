@@ -13,15 +13,19 @@ import {
   LogIn,
   RefreshCw,
   RotateCcw,
+  Share2,
   ShieldAlert,
   UserPlus,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { SharePatientModal } from "@/components/share/SharePatientModal";
 import {
   resolveDiscoveredFactIds,
   useResultSession,
 } from "@/hooks/useResultSession";
+import { useSharePatient } from "@/hooks/useSharePatient";
 import { formatDispositionAction } from "@/lib/session-evaluation";
+import { buildLoadedCaseBlueprintFromSession } from "@/lib/shared-patients";
 import { cn } from "@/lib/utils";
 import {
   Button,
@@ -115,6 +119,14 @@ export function MobileResultsContent({
   defaultExpandedSections,
 }: MobileResultsContentProps) {
   const { user, isLoading: isAuthLoading, openAuthModal } = useAuth();
+  const {
+    isSharing,
+    isModalOpen: isShareModalOpen,
+    shareResult,
+    shareError,
+    sharePatient,
+    closeModal: closeShareModal,
+  } = useSharePatient();
 
   const anamnesisFacts = useMemo(
     () => (session?.patientCase?.facts ?? []).filter((f) => !f.onFile),
@@ -200,6 +212,20 @@ export function MobileResultsContent({
   const wrapUpEval = evaluation?.wrapUpEvaluation;
   const eqEval = evaluation?.emotionalIntelligence;
   const doctorWrapUp = session.doctorWrapUp;
+  const currentSession = session;
+
+  function handleShareSessionPatient() {
+    const blueprint = currentSession.caseKey
+      ? currentSession.patientCase
+      : buildLoadedCaseBlueprintFromSession(currentSession);
+    void sharePatient({
+      ...(blueprint ? { loadedCase: blueprint } : {}),
+      roleId: currentSession.roleId,
+      caseKey: currentSession.caseKey,
+      caseId: currentSession.caseId,
+      personalityId: currentSession.personalityId,
+    });
+  }
 
   return (
     <MobileFrame label="Consultation results">
@@ -871,18 +897,31 @@ export function MobileResultsContent({
       </div>
 
       <MobileFrameFooter>
-        <div className="grid grid-cols-2 gap-2.5">
-          <Link
-            href={redoHref}
-            className={buttonVariants({
-              variant: "outline",
-              size: "md",
-              className: "w-full",
-            })}
-          >
-            <RotateCcw className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-            Redo
-          </Link>
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-2.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="md"
+              className="w-full"
+              disabled={isSharing}
+              onClick={handleShareSessionPatient}
+            >
+              <Share2 className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+              {isSharing ? "Sharing…" : "Share patient"}
+            </Button>
+            <Link
+              href={redoHref}
+              className={buttonVariants({
+                variant: "outline",
+                size: "md",
+                className: "w-full",
+              })}
+            >
+              <RotateCcw className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+              Redo
+            </Link>
+          </div>
           <Link
             href="/configure"
             className={buttonVariants({
@@ -896,6 +935,14 @@ export function MobileResultsContent({
           </Link>
         </div>
       </MobileFrameFooter>
+
+      <SharePatientModal
+        open={isShareModalOpen}
+        onClose={closeShareModal}
+        shareResult={shareResult}
+        isLoading={isSharing}
+        error={shareError}
+      />
     </MobileFrame>
   );
 }

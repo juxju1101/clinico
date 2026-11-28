@@ -3,7 +3,7 @@
 import { BRUNETTE_CHILD_MIN_AGE } from "@/modules/avatar/brunetteVariants";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Share2 } from "lucide-react";
 import {
   type CustomizerSex,
   type ProductionCaseEntry,
@@ -72,9 +72,10 @@ export interface CaseCustomizerPanelProps {
   onChange: (updater: (prev: CaseCustomizerState) => CaseCustomizerState) => void;
   availableCases: ProductionCaseEntry[];
   isLaunching: boolean;
-  launchKind: "start" | "surprise" | null;
+  launchKind: "start" | "surprise" | "share" | null;
   onStartConsultation: () => void;
   onSurpriseMe: () => void;
+  onSharePatient?: () => void;
   generationProgress?: GenerationStreamProgress | null;
   error?: string | null;
   compact?: boolean;
@@ -89,6 +90,7 @@ export function CaseCustomizerPanel({
   launchKind,
   onStartConsultation,
   onSurpriseMe,
+  onSharePatient,
   generationProgress,
   error,
   compact = false,
@@ -640,6 +642,25 @@ export function CaseCustomizerPanel({
             ? "Generating case…"
             : "Surprise me"}
         </Button>
+
+        {onSharePatient && (
+          <Button
+            variant="outline"
+            size="lg"
+            className="w-full text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            disabled={
+              isLaunching ||
+              (state.mode === "prebuilt" && availableCases.length === 0)
+            }
+            onClick={onSharePatient}
+            title="Create this patient and generate a shareable practice link"
+          >
+            <Share2 className="h-4 w-4 text-[var(--accent-primary)]" />
+            {isLaunching && launchKind === "share"
+              ? "Creating share link…"
+              : "Create & share patient"}
+          </Button>
+        )}
       </div>
     </div>
   );

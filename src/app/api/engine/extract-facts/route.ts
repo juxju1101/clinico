@@ -11,9 +11,12 @@ import {
   type DiscoveryFactCandidate,
 } from "@/lib/fact-discovery";
 import {
+  buildLoadedCase,
   getCaseFactsByKey,
   loadProductionCaseV1,
 } from "@/lib/patient-engine-server";
+import { parseSharedToken, toSharedCaseKey } from "@/lib/shared-patients";
+import { getSharedPatientByToken } from "@/lib/shared-patients-server";
 import { createDeepSeekClient, readDeepSeekConfig } from "@/modules/llm/deepseek";
 import { createGeminiClient, readGeminiConfig } from "@/modules/llm/gemini";
 
@@ -321,7 +324,55 @@ export async function POST(request: Request) {
   let department = "GP";
   let recommendedDurationSec = 420;
 
-  if (caseKey) {
+  const sharedToken = parseSharedToken(caseKey);
+  if (sharedToken) {
+    try {
+      const shared = await getSharedPatientByToken(sharedToken);
+      if (!shared) {
+        return NextResponse.json(
+          { error: `Shared patient '${caseKey}' not found.` },
+          { status: 404 }
+        );
+      }
+      const doc = shared.patientCaseV1 ?? undefined;
+      const sharedFacts = doc
+        ? buildLoadedCase(
+            toSharedCaseKey(shared.token),
+            doc,
+            shared.personalityId
+          ).facts
+        : shared.loadedCase.facts;
+      resolvedCaseId = doc?.metadata.id ?? shared.loadedCase.caseId;
+      department = doc?.metadata.department ?? shared.loadedCase.department;
+      const v1FactMap = new Map(
+        (doc?.medical.facts ?? []).map((f) => [f.id, f])
+      );
+      truthFacts = sharedFacts
+        .filter((f) => !f.onFile)
+        .map((f) => {
+          const v1 = v1FactMap.get(f.id);
+          return {
+            id: f.id,
+            category: f.category,
+            label: f.label,
+            layDescription: f.detail,
+            isCritical: Boolean(f.isCritical),
+            finding: v1?.groundTruth.finding ?? f.finding,
+            topics: v1 ? [...v1.topics] : f.tags,
+          };
+        });
+    } catch (err) {
+      console.error("Database error in extract-facts (shared):", err);
+      if (fallbackFacts && fallbackFacts.length > 0) {
+        truthFacts = mapFallbackFacts(fallbackFacts);
+      } else {
+        return NextResponse.json(
+          { error: "Failed to load shared patient from database." },
+          { status: 500 }
+        );
+      }
+    }
+  } else if (caseKey) {
     const doc = loadProductionCaseV1(caseKey);
     const engineFacts = getCaseFactsByKey(caseKey);
     if (doc && engineFacts) {

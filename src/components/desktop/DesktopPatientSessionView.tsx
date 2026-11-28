@@ -6,12 +6,16 @@ import {
   FileText,
   Lightbulb,
   RotateCcw,
+  Share2,
   Trash2,
   X,
 } from "lucide-react";
 import { usePatientConsultation } from "@/hooks/usePatientConsultation";
+import { useSharePatient } from "@/hooks/useSharePatient";
+import { buildLoadedCaseBlueprintFromProfile } from "@/lib/shared-patients";
 import { AvatarViewport } from "@/modules/avatar";
 import { ConcludeConsultationModal } from "@/components/patient/ConcludeConsultationModal";
+import { SharePatientModal } from "@/components/share/SharePatientModal";
 import {
   Button,
   ChatTranscript,
@@ -26,6 +30,7 @@ export function DesktopPatientSessionView() {
   const {
     sessionId,
     profile,
+    activeCase,
     facts,
     revealedFactIds,
     avatarMode,
@@ -70,6 +75,27 @@ export function DesktopPatientSessionView() {
   const [confirmAction, setConfirmAction] = useState<
     "restart" | "delete" | null
   >(null);
+  const {
+    isSharing,
+    isModalOpen: isShareModalOpen,
+    shareResult,
+    shareError,
+    sharePatient,
+    closeModal: closeShareModal,
+  } = useSharePatient();
+
+  function handleShareCurrentPatient() {
+    const blueprint =
+      activeCase ??
+      buildLoadedCaseBlueprintFromProfile(profile, difficulty, facts);
+    void sharePatient({
+      loadedCase: blueprint,
+      roleId: profile.roleId,
+      caseKey: activeCase?.key,
+      caseId: activeCase?.caseId,
+      personalityId: activeCase?.personalityId,
+    });
+  }
   const isChartOpen = chartSessionId === sessionId;
   const isConcludeOpen = concludeSessionId === sessionId;
   const isHintOpen = Boolean(coachHint.hint || coachHint.error);
@@ -167,6 +193,19 @@ export function DesktopPatientSessionView() {
               </div>
             ) : (
               <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={isSharing || isCompleting}
+                  onClick={handleShareCurrentPatient}
+                  title="Share this patient blueprint via link"
+                  aria-label="Share patient"
+                >
+                  <Share2 className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                  <span className="hidden xl:inline">
+                    {isSharing ? "Sharing…" : "Share"}
+                  </span>
+                </Button>
                 <Button
                   variant="outline"
                   size="sm"
@@ -404,6 +443,14 @@ export function DesktopPatientSessionView() {
         revealedFactIds={revealedFactIds}
         turnCount={messages.length}
         isSubmitting={isCompleting}
+      />
+
+      <SharePatientModal
+        open={isShareModalOpen}
+        onClose={closeShareModal}
+        shareResult={shareResult}
+        isLoading={isSharing}
+        error={shareError}
       />
     </DesktopFrame>
   );

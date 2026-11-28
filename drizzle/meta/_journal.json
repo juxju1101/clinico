@@ -8,6 +8,13 @@
       "when": 1795895193797,
       "tag": "0000_yellow_blue_blade",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795898404430,
+      "tag": "0001_mean_namor",
+      "breakpoints": true
     }
   ]
 }
