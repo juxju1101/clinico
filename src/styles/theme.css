@@ -1,6 +1,6 @@
 /* ==========================================================================
    Avelios Precision Instrument & LiDAR Minimalism Design System
-   Dual-Accent System (Dark: #E5B54F Instrument Amber + #69D1FA Sky Telemetry;
+   Dual-Accent System (Dark: #69D1FA Signal Sky-Blue + #7BC47F Botanical Sage Green;
    Light: #0C856E Deep Mint + #0E6BA8 Deep Sky)
    with Obsidian Dark Mode (#0B0E11) and Warm Alabaster Light Mode (#F2F3EF).
    ========================================================================== */
@@ -84,13 +84,13 @@
   --bg-backdrop: rgba(11, 14, 17, 0.9);
 
   /* Dual-Accent System */
-  --accent-primary: #e5b54f;
-  --accent-primary-hover: #f0c56b;
-  --accent-primary-soft: rgba(229, 181, 79, 0.14);
+  --accent-primary: #69d1fa;
+  --accent-primary-hover: #8cdcfc;
+  --accent-primary-soft: rgba(105, 209, 250, 0.14);
   --text-on-accent: #0b0e11;
 
-  --accent-secondary: #69d1fa;
-  --accent-secondary-soft: rgba(105, 209, 250, 0.14);
+  --accent-secondary: #7bc47f;
+  --accent-secondary-soft: rgba(123, 196, 127, 0.14);
 
   /* Legacy alias */
   --accent-laser: var(--accent-primary);
@@ -131,7 +131,7 @@
 
   --border: var(--border-hairline);
   --border-strong: var(--border-bracket);
-  --ring: rgba(229, 181, 79, 0.5);
+  --ring: rgba(105, 209, 250, 0.5);
 }
 
 :where(:root) {
