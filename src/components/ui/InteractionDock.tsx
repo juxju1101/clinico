@@ -38,6 +38,7 @@ export interface InteractionDockProps {
   placeholder?: string;
   size?: "md" | "lg";
   className?: string;
+  rightActions?: React.ReactNode;
 }
 
 export function InteractionDock({
@@ -58,6 +59,7 @@ export function InteractionDock({
   placeholder = "Ask the patient a question…",
   size = "md",
   className,
+  rightActions,
 }: InteractionDockProps) {
   const isLg = size === "lg";
   const micMuted = Boolean(isMuted) || !isListening;
@@ -299,7 +301,7 @@ export function InteractionDock({
               />
               <span>{statusLabel}</span>
             </div>
-            <p className="mt-0.5 truncate text-xs leading-relaxed text-[var(--text-muted)]">
+              <p className="mt-0.5 truncate text-xs leading-relaxed text-[var(--text-muted)]">
               {voiceHint ? (
                 <span className="font-medium text-[var(--text-secondary)]">
                   {statusDetail}
@@ -309,40 +311,53 @@ export function InteractionDock({
               )}
             </p>
           </div>
+
+          {rightActions && (
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              {rightActions}
+            </div>
+          )}
         </div>
       )}
 
       {/* Write Controls */}
       {mode === "write" && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            onSendText();
-          }}
-          className={cn("flex items-center", isLg ? "gap-3" : "gap-2")}
-        >
-          <input
-            type="text"
-            value={draftText}
-            onChange={(e) => onDraftChange(e.target.value)}
-            placeholder={placeholder}
-            disabled={isBusy}
-            className={cn(
-              "flex-1 rounded-[2px] border border-[var(--border-input)] bg-[var(--bg-canvas)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none disabled:opacity-50",
-              isLg ? "px-4 py-2.5 text-sm" : "px-3 py-2 text-[13px]"
-            )}
-          />
-          <Button
-            type="submit"
-            size={isLg ? "md" : "icon"}
-            disabled={!draftText.trim() || isBusy}
-            aria-label="Send message"
-            className={isLg ? "px-5" : undefined}
+        <div className={cn("flex items-center", isLg ? "gap-3" : "gap-2")}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              onSendText();
+            }}
+            className={cn("flex flex-1 items-center", isLg ? "gap-3" : "gap-2")}
           >
-            <Send className="h-4 w-4" />
-            {isLg && <span>Send</span>}
-          </Button>
-        </form>
+            <input
+              type="text"
+              value={draftText}
+              onChange={(e) => onDraftChange(e.target.value)}
+              placeholder={placeholder}
+              disabled={isBusy}
+              className={cn(
+                "flex-1 rounded-[2px] border border-[var(--border-input)] bg-[var(--bg-canvas)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none disabled:opacity-50",
+                isLg ? "px-4 py-2.5 text-sm" : "px-3 py-2 text-[13px]"
+              )}
+            />
+            <Button
+              type="submit"
+              size={isLg ? "md" : "icon"}
+              disabled={!draftText.trim() || isBusy}
+              aria-label="Send message"
+              className={isLg ? "px-5" : undefined}
+            >
+              <Send className="h-4 w-4" />
+              {isLg && <span>Send</span>}
+            </Button>
+          </form>
+          {rightActions && (
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              {rightActions}
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

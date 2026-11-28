@@ -94,4 +94,23 @@ describe("InteractionDock telephone-style call controls", () => {
     assert.doesNotMatch(html, /patient audio/);
     assert.match(html, /aria-label="Send message"/);
   });
+
+  test("renders rightActions in both talk and write modes", () => {
+    const rightActions = React.createElement(
+      React.Fragment,
+      null,
+      React.createElement("button", { type: "button" }, "Coach Hint"),
+      React.createElement("button", { type: "button" }, "Patient Chart 0/11")
+    );
+
+    const talkHtml = renderDock({ mode: "talk", rightActions });
+    assert.match(talkHtml, /ml-auto flex shrink-0 items-center gap-2/);
+    assert.match(talkHtml, /Coach Hint/);
+    assert.match(talkHtml, /Patient Chart 0\/11/);
+
+    const writeHtml = renderDock({ mode: "write", rightActions });
+    assert.match(writeHtml, /ml-auto flex shrink-0 items-center gap-2/);
+    assert.match(writeHtml, /Coach Hint/);
+    assert.match(writeHtml, /Patient Chart 0\/11/);
+  });
 });

@@ -120,41 +120,6 @@ export function DesktopPatientSessionView() {
         }
         right={
           <div className="flex items-center gap-2 xl:gap-2.5">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={coachHint.isLoading}
-              aria-pressed={isHintOpen}
-              onClick={() => {
-                if (isHintOpen) {
-                  coachHint.clearHint();
-                } else {
-                  void coachHint.requestHint();
-                }
-              }}
-              className={
-                isHintOpen
-                  ? "border-[var(--accent-primary)]/60 text-[var(--text-primary)]"
-                  : undefined
-              }
-              title={
-                isHintOpen
-                  ? "Hide Socratic coach hint"
-                  : "Get Socratic coach hint"
-              }
-            >
-              <Lightbulb className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-              {coachHint.isLoading ? "Thinking…" : "Coach Hint"}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setChartSessionId(sessionId)}
-              title="View patient chart"
-            >
-              <FileText className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-              Patient Chart
-            </Button>
             <TimerBadge seconds={elapsedSeconds} showLiveDot className="px-1.5" />
             {confirmAction === "restart" ? (
               <div className="inline-flex items-center gap-1 rounded-full border border-[var(--accent-primary)]/60 bg-[var(--bg-surface-elevated)] px-2 py-0.5">
@@ -368,6 +333,48 @@ export function DesktopPatientSessionView() {
               voiceHint={voiceError}
               size="lg"
               className="border-t border-[var(--border-hairline)] pt-5"
+              rightActions={
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={coachHint.isLoading}
+                    aria-pressed={isHintOpen}
+                    onClick={() => {
+                      if (isHintOpen) {
+                        coachHint.clearHint();
+                      } else {
+                        void coachHint.requestHint();
+                      }
+                    }}
+                    className={
+                      isHintOpen
+                        ? "border-[var(--accent-primary)]/60 text-[var(--text-primary)]"
+                        : undefined
+                    }
+                    title={
+                      isHintOpen
+                        ? "Hide Socratic coach hint"
+                        : "Get Socratic coach hint"
+                    }
+                  >
+                    <Lightbulb className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                    {coachHint.isLoading ? "Thinking…" : "Coach Hint"}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setChartSessionId(sessionId)}
+                    title="View patient chart"
+                  >
+                    <FileText className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                    Patient Chart
+                    <span className="ml-1 rounded-full bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
+                      {revealedFactIds.length}/{facts.length}
+                    </span>
+                  </Button>
+                </>
+              }
             />
           </div>
         </section>
