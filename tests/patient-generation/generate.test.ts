@@ -29,7 +29,7 @@ const teacher = { mode: "teacher", department: "ER", difficulty: 3 };
 describe("invalid requests never reach the model", () => {
   test("a bad request is refused before any API call", async () => {
     const { llm, opts } = options([caseJson()]);
-    const result = await generatePatientCase({ mode: "student", department: "ER" }, opts);
+    const result = await generatePatientCase({ mode: "student", difficulty: 11 }, opts);
     assert.equal(result.ok, false);
     assert.ok(!result.ok && result.reason === "invalid_request");
     assert.equal(llm.calls.length, 0);
@@ -88,7 +88,7 @@ describe("happy path", () => {
   });
 
   test("a caregiver interview generates for an infant", async () => {
-    const infantRequest = { mode: "teacher", department: "GP", difficulty: 3, ageGroup: "infant", intervieweeRelationship: "parent" };
+    const infantRequest = { mode: "teacher", department: "GP", difficulty: 3, age: 1, intervieweeRelationship: "parent" };
     const { opts } = options([
       caseJson((d) => {
         d.profile.age = 1;
@@ -129,6 +129,52 @@ describe("happy path", () => {
     assert.ok(result.ok);
     assert.ok(result.latencyMs >= 0);
     assert.ok(result.attempts[0].latencyMs >= 0);
+  });
+});
+
+describe("all preferences optional (Surprise me = empty request)", () => {
+  test("an empty request generates through the normal pipeline with one call", async () => {
+    const { llm, opts } = options([caseJson((d) => (d.difficulty = 7))]);
+    const result = await generatePatientCase({}, opts);
+    assert.ok(result.ok, JSON.stringify(result.ok ? [] : result.issues));
+    assert.equal(llm.calls.length, 1);
+    assert.equal(result.patientCase.metadata.creationSource, "student");
+    assert.deepEqual(result.patientCase.metadata.generation?.requested, { mode: "student" }, "only what was asked is recorded");
+  });
+
+  test("with no requested difficulty, the model's own choice is kept", async () => {
+    const { opts } = options([caseJson((d) => (d.difficulty = 7))]);
+    const result = await generatePatientCase({}, opts);
+    assert.ok(result.ok);
+    assert.equal(result.patientCase.difficulty, 7);
+  });
+
+  test("a requested difficulty still overrides the model's", async () => {
+    const { opts } = options([caseJson((d) => (d.difficulty = 7))]);
+    const result = await generatePatientCase({ difficulty: 2 }, opts);
+    assert.ok(result.ok);
+    assert.equal(result.patientCase.difficulty, 2);
+  });
+
+  test("with no requested department, any department is accepted", async () => {
+    const { llm, opts } = options([caseJson((d) => (d.metadata.department = "GP"))]);
+    const result = await generatePatientCase({}, opts);
+    assert.ok(result.ok);
+    assert.equal(llm.calls.length, 1, "no preference retry");
+    assert.equal(result.patientCase.metadata.department, "GP");
+  });
+
+  test("teacher mode with nothing else set is also valid", async () => {
+    const { opts } = options([caseJson()]);
+    const result = await generatePatientCase({ mode: "teacher" }, opts);
+    assert.ok(result.ok);
+    assert.equal(result.patientCase.metadata.creationSource, "teacher");
+  });
+
+  test("the generated case is still validated strictly", async () => {
+    const { opts } = options([caseJson((d) => (d.difficulty = 11))]);
+    const result = await generatePatientCase({}, opts);
+    assert.equal(result.ok, false, "a model-chosen difficulty outside 1-10 is still rejected");
   });
 });
 

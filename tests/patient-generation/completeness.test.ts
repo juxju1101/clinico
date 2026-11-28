@@ -72,15 +72,15 @@ describe("history completeness check", () => {
 });
 
 describe("in the generation loop", () => {
-  test("an incomplete case is sent back once with the missing areas named, then accepted", async () => {
-    const llm = mockLlm([JSON.stringify(baseCase()), caseJson()]);
+  test("an incomplete case is fixed by a targeted patch that adds only the missing facts", async () => {
+    const missing = JSON.parse(caseJson()).medical.facts.slice(3); // the five history facts the base case lacks
+    const llm = mockLlm([JSON.stringify(baseCase()), JSON.stringify({ addFacts: missing })]);
     const result = await generatePatientCase({ mode: "student", department: "ER", difficulty: 3 }, { llm, sleep: async () => {} });
     assert.ok(result.ok, JSON.stringify(result.ok ? [] : result.issues));
-    assert.deepEqual(result.attempts.map((a) => a.outcome), ["incomplete_history", "ok"]);
+    assert.deepEqual(result.attempts.map((a) => `${a.outcome}/${a.mode}`), ["incomplete_history/full", "ok/patch"]);
     assert.equal(llm.calls.length, 2, "only the normal bounded retry, no extra calls");
-    const retry = llm.calls[1].user;
-    assert.ok(retry.includes("no fact covers current medication"));
-    assert.ok(retry.includes("Keep every existing fact, id and value exactly as it was"));
+    assert.equal(llm.calls[1].schemaName, "patient_case_patch", "the second call asks for a patch, not a whole case");
+    assert.ok(llm.calls[1].user.includes("no fact covers current medication"));
   });
 
   test("an incomplete case never passes as valid after the retry limit", async () => {
@@ -98,9 +98,9 @@ describe("prompt and report", () => {
       assert.ok(s.includes(phrase), `prompt does not mention ${phrase}`);
     }
     assert.ok(s.includes("Medical details belong in facts, not personalBackground"));
-    assert.ok(s.includes('relevant negative (finding "absent")'));
+    assert.ok(s.includes('positive or negative (finding "absent")'));
     assert.ok(s.includes('"unknown_to_patient" only when the speaker cannot know'));
-    assert.ok(s.includes("learning objectives rest on these facts"));
+    assert.ok(s.includes("essentialFactIds and redFlags rest on these facts"));
   });
 
   test("the report shows coverage, negatives and unknowns", () => {

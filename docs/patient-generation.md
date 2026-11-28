@@ -16,8 +16,8 @@ Student and teacher modes use the same engine and produce the same schema. The d
 
 | Input | Student | Teacher | Notes |
 | --- | --- | --- | --- |
-| `department` | required | required | ER, GP or specialist |
-| `difficulty` | required | required | integer 1-10 |
+| `department` | optional | optional | ER, GP or specialist |
+| `difficulty` | optional | optional | integer 1-10 |
 | `ageGroup` | optional | optional | infant 0-1, child 2-11, adolescent 12-17, adult 18-64, older_adult 65-120 |
 | `behaviours` | optional | optional | any words, 2-40 characters, up to 5. Not a fixed list. |
 | `age` | no | optional | exact age; must sit inside `ageGroup` if both are given |
@@ -27,7 +27,7 @@ Student and teacher modes use the same engine and produce the same schema. The d
 | `intervieweeRelationship` | no | optional | self, parent, caregiver, guardian, spouse_partner, sibling, other |
 | `additionalInstructions` | no | optional | free text, up to 1000 characters. Given to the model; not checked automatically. |
 
-Anything left out is chosen by the generator. Student mode rejects teacher-only fields before any API call.
+**Every preference is optional in both modes.** Anything left out is chosen by the generator; anything given is binding. An empty request (`{}`) is valid, and `mode` defaults to `student`. Student mode still rejects teacher-only fields before any API call. The generated case stays strict: whatever the generator chooses must pass the full B1 validator.
 
 An infant cannot be their own interviewee. The request validator refuses that combination.
 
@@ -332,3 +332,17 @@ There must also be at least one relevant negative (`finding: "absent"`).
 ## 16. Provider: DeepSeek by default
 
 B2 uses `createLlmFromEnv`, so the provider follows `LLM_PROVIDER` (default `deepseek`, model `deepseek-flash`, thinking `none`). Gemini still works with `LLM_PROVIDER=gemini`. DeepSeek has JSON mode but no schema enforcement, so the compact schema is appended to the system message. Everything after the model call is unchanged: repairs, the B1 validator, history completeness, preference checks and the retry limit. See `docs/llm-architecture.md`.
+
+---
+
+## 17. Surprise me
+
+Surprise me is **generation with an empty preferences object**. It is not a separate pipeline: `generatePatientCase({}, { llm })`. The generator chooses department, difficulty, age, condition and personality in its single call. The requested-values record contains only `{ mode: "student" }`, so nothing the generator chose is presented as a user preference.
+
+Anything the user does choose is binding as usual. For example, `{ department: "ER" }` fixes the department and leaves the rest to the generator.
+
+When difficulty is not requested, the model's chosen level is kept (the B1 validator still requires 1–10). When it is requested, the requested value always wins.
+
+**Variety.** With nothing requested, the model alone decides, so successive Surprise Me cases may favour common departments or mid-range difficulties. If more spread is needed later, add it as a frontend choice of preferences, not as a second pipeline.
+
+CLI: `npm run generate:case`, then `5`.

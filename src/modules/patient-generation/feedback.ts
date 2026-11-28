@@ -65,6 +65,15 @@ export function formatRetryFeedback(ctx: RetryContext): string {
     lines.push(`- ${issue.path}: ${issue.message}.${current}`);
   }
 
+  const missingKnowledge = ctx.issues
+    .map((i) => /^\/medical\/facts\/(\d+)\/intervieweeKnowledge$/.exec(i.path)?.[1])
+    .filter((n): n is string => n !== undefined);
+  if (missingKnowledge.length > 0) {
+    lines.push(
+      `Add intervieweeKnowledge ("direct", "observed" or "unknown") to every fact listed (facts ${missingKnowledge.join(", ")}). A fact marked "unknown" also needs layPhrasing.unknownAnswer. Do not change the facts themselves.`
+    );
+  }
+
   if (ctx.kind === "completeness") {
     lines.push(
       "Add the missing facts listed above, consistent with the rest of the case. Keep every existing fact, id and value exactly as it was. Return the complete JSON object."

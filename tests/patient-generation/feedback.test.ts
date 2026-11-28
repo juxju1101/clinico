@@ -23,6 +23,25 @@ describe("reading values at a path", () => {
   });
 });
 
+describe("retry feedback for missing caregiver knowledge", () => {
+  test("every fact missing intervieweeKnowledge is named in one instruction, and the facts must not change", () => {
+    const text = formatRetryFeedback({
+      kind: "validation",
+      issues: [
+        { path: "/medical/facts/2/intervieweeKnowledge", message: "Required when the interviewee is not the patient" },
+        { path: "/medical/facts/5/intervieweeKnowledge", message: "Required when the interviewee is not the patient" },
+      ],
+    });
+    assert.ok(text.includes('Add intervieweeKnowledge ("direct", "observed" or "unknown") to every fact listed (facts 2, 5).'));
+    assert.ok(text.includes("Do not change the facts themselves."));
+  });
+
+  test("no such instruction when no fact is missing it", () => {
+    const text = formatRetryFeedback({ kind: "validation", issues: [{ path: "/profile/age", message: "bad" }] });
+    assert.ok(!text.includes("Add intervieweeKnowledge"));
+  });
+});
+
 describe("retry feedback", () => {
   const doc: any = baseCase();
   const issues = [{ path: "/personalities/0/type", message: "must match the free-tag pattern" }];

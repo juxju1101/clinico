@@ -17,10 +17,18 @@ describe("prompt construction", () => {
 
   test("unspecified optional inputs are left to the generator", () => {
     const p = buildGenerationPrompt(student);
-    assert.ok(p.user.includes("Age group: not specified"));
+    assert.ok(p.user.includes("Age: not specified"));
     assert.ok(p.user.includes("Patient behaviour: not specified"));
     assert.ok(p.user.includes("Interviewee: not specified"));
     assert.ok(p.user.includes("Everything not listed above is the generator's choice."));
+  });
+
+  test("an empty request leaves department and difficulty to the generator", () => {
+    const p = buildGenerationPrompt({ mode: "student" });
+    assert.ok(p.user.includes("Department: not specified. Choose ER, GP or specialist"));
+    assert.ok(p.user.includes("Difficulty: not specified. Choose a level from 1 to 10"));
+    assert.ok(p.user.includes("Guide: 1-3 typical symptoms"));
+    assert.ok(!p.user.includes("(required)"), "nothing is marked required when nothing was asked");
   });
 
   test("explicit preferences are marked required and passed through verbatim", () => {
@@ -28,7 +36,6 @@ describe("prompt construction", () => {
       mode: "teacher",
       department: "specialist",
       difficulty: 8,
-      ageGroup: "older_adult",
       age: 71,
       behaviours: ["Conspiracy-minded", "poor historian"],
       condition: "atrial fibrillation",
@@ -38,8 +45,8 @@ describe("prompt construction", () => {
       intervieweeRelationship: "spouse_partner",
       additionalInstructions: "Keep the patient in their seventies.",
     });
-    assert.ok(p.user.includes("Age group (required): older_adult, ages 65-120."));
-    assert.ok(p.user.includes("Exact age (required): 71."));
+    assert.ok(p.user.includes("Patient age (required): 71."));
+    assert.ok(!p.user.includes("Age group"), "no separate age-group line");
     assert.ok(p.user.includes('"Conspiracy-minded", "poor historian"'));
     assert.ok(p.user.includes("Medical condition (required): atrial fibrillation."));
     assert.ok(p.user.includes("Interviewee (required): spouse_partner."));
@@ -73,16 +80,18 @@ describe("prompt construction", () => {
     assert.ok(system.includes("Do not infer communication ability from age alone"));
   });
 
-  test("the system prompt stays short (about 400-600 tokens)", () => {
+  test("the system prompt stays short (at most about 700 tokens)", () => {
     // Measured ratio for this prompt style: 8,016 characters = 1,980 tokens.
+    // The budget was 600; Fix 4 (condition-specific history, paediatric observations,
+    // history-only reasoning) raised it to 700. Keep any further growth deliberate.
     const estimatedTokens = buildGenerationPrompt(student).system.length / (8016 / 1980);
-    assert.ok(estimatedTokens <= 600, `estimated ${Math.round(estimatedTokens)} tokens`);
+    assert.ok(estimatedTokens <= 700, `estimated ${Math.round(estimatedTokens)} tokens`);
   });
 });
 
 describe("caching-friendly prompt structure", () => {
   test("the system prompt is byte-identical for every request; only the user part changes", () => {
-    const a = buildGenerationPrompt({ mode: "student", department: "GP", difficulty: 9, ageGroup: "adult" });
+    const a = buildGenerationPrompt({ mode: "student", department: "GP", difficulty: 9, age: 40 });
     const b = buildGenerationPrompt({ mode: "teacher", department: "ER", difficulty: 2, behaviours: ["anxious"], condition: "asthma" });
     const retry = buildGenerationPrompt(student, { kind: "validation", issues: [{ path: "/x", message: "bad" }] });
     assert.equal(a.system, b.system);
@@ -105,8 +114,32 @@ describe("medical history instructions", () => {
   });
 
   test("every fact has a clinical purpose, not every fact points to the diagnosis, and there is no filler", () => {
-    assert.ok(system.includes("Each fact has a clinical purpose: diagnostic clue, risk factor, differential, relevant negative"));
-    assert.ok(system.includes("Not every fact points to the diagnosis; no filler."));
+    assert.ok(system.includes("facts that separate differentials, gauge severity, show risk factors and decide the next step"));
+    assert.ok(system.includes("not every fact points to the diagnosis; no filler."));
+  });
+
+  test("condition-specific history goes beyond the general areas (Fix 4)", () => {
+    assert.ok(system.includes("Add the condition-specific history a clinician would take"));
+    assert.ok(system.includes("Findings may be positive or negative"));
+  });
+
+  test("children get relevant caregiver observations (Fix 4)", () => {
+    assert.ok(system.includes("For children, include caregiver observations of appetite and fluid intake, and of sleep and activity where relevant."));
+  });
+
+  test("the next step follows from the facts, and objectives fit what history alone can show (Fix 4)", () => {
+    assert.ok(system.includes("History alone often cannot confirm the diagnosis."));
+    assert.ok(system.includes("correctNextStep must follow from the facts"));
+    assert.ok(system.includes("if exams or tests are needed, learning objectives include identifying them, not a definitive diagnosis"));
+  });
+
+  test("a caregiver case requires intervieweeKnowledge on every fact", () => {
+    assert.ok(system.includes("caregivers report what they observed. Then EVERY fact needs intervieweeKnowledge."));
+  });
+
+  test("the prompt version was incremented for Fix 4", async () => {
+    const { GENERATION_PROMPT_VERSION } = await import("../../src/modules/patient-generation/prompt");
+    assert.equal(GENERATION_PROMPT_VERSION, "b2-prompt-8");
   });
 
   test("clue clarity follows difficulty without making the history less complete", () => {
@@ -158,8 +191,8 @@ describe("difficulty guidance", () => {
   test("requested age and behaviour are binding at every level", () => {
     assert.ok(buildGenerationPrompt(student).system.includes("Requested age and behaviour apply at every level"));
     for (const d of [1, 10]) {
-      const p = buildGenerationPrompt({ mode: "teacher", department: "GP", difficulty: d, ageGroup: "child", age: 8, behaviours: ["reserved"] });
-      assert.ok(p.user.includes("Exact age (required): 8."));
+      const p = buildGenerationPrompt({ mode: "teacher", department: "GP", difficulty: d, age: 8, behaviours: ["reserved"] });
+      assert.ok(p.user.includes("Patient age (required): 8."));
       assert.ok(p.user.includes('"reserved"'));
     }
   });

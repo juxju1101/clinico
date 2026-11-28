@@ -1,6 +1,6 @@
 import type { PatientCaseV1 } from "../patient-case/types";
 import type { ValidationIssue } from "../patient-case/validate";
-import { ageGroupOf, type GenerationRequest } from "./request";
+import type { GenerationRequest } from "./request";
 
 /**
  * Checks that the generated case honours every preference the user set
@@ -41,14 +41,12 @@ export function checkPreferences(request: GenerationRequest, doc: PatientCaseV1)
   const issues: ValidationIssue[] = [];
   const fail = (path: string, message: string) => issues.push({ path, message });
 
-  if (doc.metadata.department !== request.department) {
+  if (request.department !== undefined && doc.metadata.department !== request.department) {
     fail("/metadata/department", `requested ${request.department}, got ${doc.metadata.department}`);
   }
 
   if (request.age !== undefined && doc.profile.age !== request.age) {
-    fail("/profile/age", `requested exact age ${request.age}, got ${doc.profile.age}`);
-  } else if (request.ageGroup !== undefined && ageGroupOf(doc.profile.age) !== request.ageGroup) {
-    fail("/profile/age", `requested age group ${request.ageGroup}, but age ${doc.profile.age} is ${ageGroupOf(doc.profile.age)}`);
+    fail("/profile/age", `requested age ${request.age}, got ${doc.profile.age}`);
   }
 
   if (request.behaviours && request.behaviours.length > 0) {

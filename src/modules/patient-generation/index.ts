@@ -2,6 +2,7 @@ export {
   AGE_GROUP_RANGES,
   ageGroupOf,
   toRequestRecord,
+  requestFromRecord,
   validateGenerationRequest,
   type GenerationRequest,
 } from "./request";

@@ -53,7 +53,9 @@ export function stampProvenance(
       ...(options.seed ? { seed: options.seed } : {}),
     },
   };
-  doc.difficulty = request.difficulty;
+  // A requested difficulty is binding. If none was requested, the model's own choice is kept
+  // (and the B1 validator still requires it to be an integer from 1 to 10).
+  if (request.difficulty !== undefined) doc.difficulty = request.difficulty;
 
   if (Array.isArray(doc.medical?.facts)) {
     for (const fact of doc.medical.facts) fact.reviewStatus = "illustrative";

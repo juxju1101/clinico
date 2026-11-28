@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { MIN_PROBES_DEFAULT, repairModelOutput, tagFix } from "../../src/modules/patient-generation/normalize";
 import { validatePatientCase } from "../../src/modules/patient-case/validate";
 import { baseCase } from "../helpers/case-factory";
+import { withInterviewee } from "../helpers/mock-llm";
 
 const pressed = (topics = ["symptom_beta"]) => ({ strategy: "when_pressed", topics });
 
@@ -88,6 +89,54 @@ describe("formatting repairs", () => {
     const { value } = repairModelOutput(doc) as any;
     assert.equal(value.personalities[0].type, "anxious_and_talkative");
     assert.equal(value.personalities[0].behaviour.typicalReactions[0].trigger, "direct_question");
+  });
+
+  test("the interviewee's reaction triggers are normalised the same way", () => {
+    const doc: any = baseCase();
+    withInterviewee(doc, "parent");
+    doc.interviewee.behaviour.typicalReactions[0].trigger = "Empathy Shown";
+    const { value, repairs } = repairModelOutput(doc) as any;
+    assert.equal(value.interviewee.behaviour.typicalReactions[0].trigger, "empathy_shown");
+    assert.ok(repairs.some((r: any) => r.path === "/interviewee/behaviour/typicalReactions/0/trigger"));
+  });
+
+  test("missing intervieweeKnowledge is never filled in: it is left for the validator and a retry", () => {
+    const doc: any = baseCase();
+    withInterviewee(doc, "parent");
+    delete doc.medical.facts[1].intervieweeKnowledge;
+    const { value, repairs } = repairModelOutput(doc) as any;
+    assert.equal(value.medical.facts[1].intervieweeKnowledge, undefined);
+    assert.ok(!repairs.some((r: any) => String(r.path).includes("intervieweeKnowledge")));
+    assert.equal(validatePatientCase(value).ok, false);
+  });
+
+  test("disclosure topics are normalised too, for facts and personality overrides (live failure)", () => {
+    const doc: any = baseCase();
+    doc.medical.facts[1].disclosure.topics = ["Fluid Intake", "symptom_beta"];
+    doc.personalities[1].disclosureOverrides[0].disclosure.topics = ["Night-time Cough"];
+    const { value } = repairModelOutput(doc) as any;
+    assert.deepEqual(value.medical.facts[1].disclosure.topics, ["fluid_intake", "symptom_beta"]);
+    assert.deepEqual(value.personalities[1].disclosureOverrides[0].disclosure.topics, ["nighttime_cough"]);
+    assert.equal(validatePatientCase(value).ok, true);
+  });
+
+  test("an over-long trigger is shortened at a word boundary (live failure)", () => {
+    const doc: any = baseCase();
+    withInterviewee(doc, "parent");
+    doc.interviewee.behaviour.typicalReactions[0].trigger = "student asks about how much the child has been drinking recently";
+    const { value } = repairModelOutput(doc) as any;
+    const fixed = value.interviewee.behaviour.typicalReactions[0].trigger;
+    assert.ok(fixed.length <= 40, fixed);
+    assert.match(fixed, /^[a-z][a-z0-9_-]{1,39}$/);
+    assert.ok(!fixed.endsWith("_"));
+    assert.equal(fixed, "student_asks_about_how_much_the_child");
+  });
+
+  test("repeated separators and punctuation are tidied", () => {
+    assert.equal(tagFix("Student's  -- reassurance!", "^[a-z][a-z0-9_-]{1,39}$"), "students_reassurance");
+    assert.equal(tagFix("Night-time Cough", "^[a-z][a-z0-9_]{1,59}$"), "nighttime_cough", "topic tags allow no hyphen");
+    assert.equal(tagFix("Night-time Cough", "^[a-z][a-z0-9_-]{1,39}$"), "night-time_cough", "free tags keep the hyphen");
+    assert.equal(tagFix("__shy__", "^[a-z][a-z0-9_-]{1,39}$"), "shy");
   });
 
   test("topic tags are normalised and de-duplicated", () => {

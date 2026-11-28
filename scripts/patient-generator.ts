@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join, resolve } from "node:path";
 import { loadPatientCase } from "../src/modules/patient-case/load";
 import { validatePatientCase } from "../src/modules/patient-case/validate";
-import { AGE_GROUPS, DEPARTMENTS, INTERVIEWEE_RELATIONSHIPS, type PatientCaseV1 } from "../src/modules/patient-case/types";
+import { DEPARTMENTS, INTERVIEWEE_RELATIONSHIPS, type PatientCaseV1 } from "../src/modules/patient-case/types";
 import { convertWithReport, createLlmFromEnv, LlmConfigError, type ConfiguredLlm } from "../src/modules/llm";
 import {
   buildGenerationPrompt,
@@ -25,7 +25,7 @@ import {
   toRequestRecord,
   toStudentView,
   validateGenerationRequest,
-  AGE_GROUP_RANGES,
+  requestFromRecord,
   type Attempt,
   type GenerationRequest,
   type GenerationResult,
@@ -56,15 +56,6 @@ async function askChoice(label: string, options: readonly string[], fallback?: s
   }
 }
 
-async function askNumber(label: string, min: number, max: number): Promise<number> {
-  for (;;) {
-    const answer = await ask(`${label} (${min}-${max}): `);
-    const value = Number(answer);
-    if (Number.isInteger(value) && value >= min && value <= max) return value;
-    say(`  Enter a whole number from ${min} to ${max}.`);
-  }
-}
-
 async function askList(label: string, separator = ","): Promise<string[] | undefined> {
   const answer = await ask(`${label} (separate with "${separator}", Enter to skip): `);
   const items = answer.split(separator).map((s) => s.trim()).filter(Boolean);
@@ -74,25 +65,19 @@ async function askList(label: string, separator = ","): Promise<string[] | undef
 async function askRequest(): Promise<GenerationRequest | undefined> {
   say("\n-- New patient request --");
   const mode = (await askChoice("Mode", ["student", "teacher"], "student")) as "student" | "teacher";
-  let department: (typeof DEPARTMENTS)[number] | undefined;
-  while (!department) {
-    const answer = await ask(`Department [${DEPARTMENTS.join("/")}] (required): `);
-    if ((DEPARTMENTS as readonly string[]).includes(answer)) department = answer as (typeof DEPARTMENTS)[number];
-    else say(`  Please choose one of: ${DEPARTMENTS.join(", ")}`);
-  }
-  const difficulty = await askNumber("Difficulty", 1, 10);
+  const department = await askChoice("Department", DEPARTMENTS);
+  const difficultyText = await ask("Difficulty 1-10 (Enter to let the generator choose): ");
 
-  say("Age groups: " + AGE_GROUPS.map((g) => `${g} ${AGE_GROUP_RANGES[g][0]}-${AGE_GROUP_RANGES[g][1]}`).join(", "));
-  const ageGroup = await askChoice("Age group", AGE_GROUPS);
+  const ageText = await ask("Patient age 0-120 (Enter to let the generator choose): ");
   const behaviourList = await askList("Patient behaviour(s), e.g. anxious, poor historian, reluctant");
 
-  const raw: Record<string, unknown> = { mode, department, difficulty };
-  if (ageGroup) raw.ageGroup = ageGroup;
+  const raw: Record<string, unknown> = { mode };
+  if (department) raw.department = department;
+  if (difficultyText) raw.difficulty = Number(difficultyText);
+  if (ageText) raw.age = Number(ageText);
   if (behaviourList) raw.behaviours = behaviourList;
 
   if (mode === "teacher") {
-    const exactAge = await ask("Exact patient age (Enter to skip): ");
-    if (exactAge) raw.age = Number(exactAge);
     const condition = await ask("Medical condition (Enter to skip): ");
     if (condition) raw.condition = condition;
     const symptoms = await askList("Symptoms that must be present");
@@ -134,7 +119,7 @@ function previewPrompt(request: GenerationRequest) {
   say(`(Preview only. No API call. Also saved to ${file})`);
 }
 
-async function runGeneration(request: GenerationRequest): Promise<GenerationResult | undefined> {
+async function runGeneration(request: GenerationRequest, seed?: string): Promise<GenerationResult | undefined> {
   let llm: ConfiguredLlm;
   try {
     llm = createLlmFromEnv(process.env);
@@ -147,6 +132,7 @@ async function runGeneration(request: GenerationRequest): Promise<GenerationResu
     llm: llm.client,
     generator: `${llm.provider}:${llm.model}`,
     onAttempt: printAttempt,
+    ...(seed ? { seed } : {}),
   });
   printResult(result);
   return result;
@@ -158,7 +144,10 @@ function printAttempt(attempt: Attempt) {
   const cache = u ? (u.cachedTokens ? `, cached ${u.cachedTokens} (hit)` : ", cached 0") : "";
   const tokens = u ? ` | tokens in ${u.promptTokens ?? "?"}${cache}, thinking ${u.thinkingTokens ?? "?"}, out ${u.outputTokens ?? "?"}` : "";
   const finish = attempt.finishReason ? ` | finish ${attempt.finishReason}` : "";
-  say(`#${attempt.number} ${attempt.outcome} | ${(attempt.latencyMs / 1000).toFixed(1)} s${tokens}${finish}${attempt.model ? ` | ${attempt.model}` : ""}`);
+  const mode = attempt.mode === "patch" ? " [targeted patch]" : "";
+  say(`#${attempt.number} ${attempt.outcome}${mode} | ${(attempt.latencyMs / 1000).toFixed(1)} s${tokens}${finish}${attempt.model ? ` | ${attempt.model}` : ""}`);
+  for (const a of attempt.patch?.applied ?? []) say(`    patched: ${a}`);
+  for (const i of attempt.patch?.ignored ?? []) say(`    patch ignored: ${i}`);
   for (const repair of attempt.repairs ?? []) say(`    repaired ${repair.path}: ${repair.action}`);
   for (const issue of attempt.issues.slice(0, 10)) say(`    ${issue.path}: ${issue.message}`);
 }
@@ -312,7 +301,7 @@ function checkOffline(raw: unknown) {
     say("No generation provenance: hand-written case, so no preferences to check.");
     return;
   }
-  const request = validateGenerationRequest(requested);
+  const request = validateGenerationRequest(requestFromRecord(requested));
   if (!request.ok) {
     say("Provenance request is not valid:");
     for (const issue of request.issues) say(`  ${issue.path}: ${issue.message}`);
@@ -343,6 +332,18 @@ async function validateFileFlow() {
   checkOffline(raw);
 }
 
+async function requestMenu(request: GenerationRequest, seed?: string) {
+  for (;;) {
+    say("\n [p] preview prompt (no API call)  [g] generate (calls the API)  [b] back");
+    const action = await ask("> ");
+    if (action === "p") previewPrompt(request);
+    else if (action === "g") {
+      const result = await runGeneration(request, seed);
+      if (result) await afterGenerationMenu(result);
+    } else if (action === "b" || action === "") return;
+  }
+}
+
 async function main() {
   say("VIP patient case generator (B2) — local test CLI");
   try {
@@ -353,21 +354,20 @@ async function main() {
   say(`Debug output: ${DEBUG_DIR} (gitignored, contains medical content)`);
 
   for (;;) {
-    say("\nMAIN MENU\n 1) New patient request\n 2) Saved cases\n 3) Validate a case file\n 4) Quit");
+    say("\nMAIN MENU\n 1) New patient request\n 2) Saved cases\n 3) Validate a case file\n 4) Quit\n 5) Surprise me (random patient)");
     const choice = await ask("> ");
     if (choice === "1") {
       const request = await askRequest();
       if (!request) continue;
       showRequest(request);
-      for (;;) {
-        say("\n [p] preview prompt (no API call)  [g] generate (calls the API)  [b] back");
-        const action = await ask("> ");
-        if (action === "p") previewPrompt(request);
-        else if (action === "g") {
-          const result = await runGeneration(request);
-          if (result) await afterGenerationMenu(result);
-        } else if (action === "b" || action === "") break;
-      }
+      await requestMenu(request);
+    } else if (choice === "5") {
+      // Surprise me is generation with an empty preferences object: the generator chooses everything.
+      const surprise = validateGenerationRequest({});
+      if (!surprise.ok) continue;
+      showRequest(surprise.request);
+      say("No preferences: the generator chooses department, difficulty, age, condition and personality.");
+      await requestMenu(surprise.request);
     } else if (choice === "2") await savedCasesFlow();
     else if (choice === "3") await validateFileFlow();
     else if (choice === "4" || choice === "q") break;

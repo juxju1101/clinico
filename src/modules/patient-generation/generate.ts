@@ -4,6 +4,7 @@ import type { ValidationIssue } from "../patient-case/validate";
 import { measureDifficulty, type DifficultyMeasure } from "./difficulty";
 import { completeWithRetry, LlmError, type LlmClient, type LlmResponse, type LlmUsage } from "../llm";
 import { repairModelOutput, type Repair } from "./normalize";
+import { applyPatch, buildPatchPrompt, patchKindFor, patchResponseSchema, type PatchKind } from "./patch";
 import { patientCaseResponseSchema } from "./response-schema";
 import type { RetryContext } from "./feedback";
 import { checkHistoryCompleteness } from "./completeness";
@@ -46,6 +47,10 @@ export interface Attempt {
   usage?: LlmUsage;
   /** Formatting repairs applied before validation. Empty when none were needed. */
   repairs?: Repair[];
+  /** "patch" when this attempt asked only for a targeted correction of the previous case. */
+  mode?: "full" | "patch";
+  /** What a patch attempt added, and what it ignored. */
+  patch?: { applied: string[]; ignored: string[] };
 }
 
 export interface GenerationOptions {
@@ -112,10 +117,13 @@ export async function generatePatientCase(
 
   const attempts: Attempt[] = [];
   let retry: RetryContext | undefined;
+  let nextPatch: { kind: PatchKind; issues: ValidationIssue[]; doc: unknown } | undefined;
   let lastIssues: ValidationIssue[] = [];
 
   for (let number = 1; number <= maxAttempts; number++) {
-    const prompt = buildGenerationPrompt(request, retry);
+    const activePatch = nextPatch;
+    nextPatch = undefined;
+    const prompt = activePatch ? buildPatchPrompt(activePatch.kind, activePatch.issues, activePatch.doc) : buildGenerationPrompt(request, retry);
     const attemptStart = performance.now();
     const record = (outcome: AttemptOutcome, extra: Partial<Attempt> = {}) => {
       const attempt: Attempt = {
@@ -126,6 +134,7 @@ export async function generatePatientCase(
         systemPrompt: prompt.system,
         userPrompt: prompt.user,
         issues: [],
+        mode: activePatch ? "patch" : "full",
         ...extra,
       };
       attempts.push(attempt);
@@ -140,8 +149,8 @@ export async function generatePatientCase(
         {
           system: prompt.system,
           user: prompt.user,
-          schemaName: "patient_case",
-          jsonSchema: patientCaseResponseSchema(),
+          schemaName: activePatch ? "patient_case_patch" : "patient_case",
+          jsonSchema: activePatch ? patchResponseSchema() : patientCaseResponseSchema(),
         },
         { maxRetries: maxTransportRetries, sleep }
       );
@@ -176,6 +185,16 @@ export async function generatePatientCase(
       continue;
     }
 
+    // A patch is merged into the previous case (add-only); the result is checked like any case.
+    let patchInfo: Attempt["patch"];
+    if (activePatch) {
+      const merged = applyPatch(activePatch.doc, parsed);
+      parsed = merged.doc;
+      patchInfo = { applied: merged.applied, ignored: merged.ignored };
+    }
+    // What a later full retry should see as "your previous answer": the merged case, not the patch.
+    const candidateJson = activePatch ? JSON.stringify(parsed) : response.content;
+
     const repaired = repairModelOutput(parsed);
     repairs = repaired.repairs;
     const stamped = stampProvenance(repaired.value, request, {
@@ -188,28 +207,30 @@ export async function generatePatientCase(
     const loaded = loadPatientCase(stamped.doc);
     if (!loaded.ok) {
       lastIssues = loaded.issues;
-      record("invalid_case", { ...responseMeta(response), rawResponse: response.content, issues: lastIssues, repairs });
-      retry = { kind: "validation", issues: lastIssues, previousJson: response.content, previousDoc: parsed };
+      record("invalid_case", { ...responseMeta(response), rawResponse: response.content, issues: lastIssues, repairs, patch: patchInfo });
+      const kind = patchKindFor("invalid_case", lastIssues);
+      if (kind) nextPatch = { kind, issues: lastIssues, doc: repaired.value };
+      else retry = { kind: "validation", issues: lastIssues, previousJson: candidateJson, previousDoc: parsed };
       continue;
     }
 
     const historyIssues = checkHistoryCompleteness(stamped.doc);
     if (historyIssues.length > 0) {
       lastIssues = historyIssues;
-      record("incomplete_history", { ...responseMeta(response), rawResponse: response.content, issues: lastIssues, repairs });
-      retry = { kind: "completeness", issues: lastIssues, previousJson: response.content, previousDoc: parsed };
+      record("incomplete_history", { ...responseMeta(response), rawResponse: response.content, issues: lastIssues, repairs, patch: patchInfo });
+      nextPatch = { kind: "missing_facts", issues: lastIssues, doc: repaired.value };
       continue;
     }
 
     const preferenceIssues = checkPreferences(request, stamped.doc);
     if (preferenceIssues.length > 0) {
       lastIssues = preferenceIssues;
-      record("preference_mismatch", { ...responseMeta(response), rawResponse: response.content, issues: lastIssues, repairs });
-      retry = { kind: "preference", issues: lastIssues, previousJson: response.content, previousDoc: parsed };
+      record("preference_mismatch", { ...responseMeta(response), rawResponse: response.content, issues: lastIssues, repairs, patch: patchInfo });
+      retry = { kind: "preference", issues: lastIssues, previousJson: candidateJson, previousDoc: parsed };
       continue;
     }
 
-    record("ok", { ...responseMeta(response), rawResponse: response.content, repairs });
+    record("ok", { ...responseMeta(response), rawResponse: response.content, repairs, patch: patchInfo });
     return {
       ok: true,
       request,

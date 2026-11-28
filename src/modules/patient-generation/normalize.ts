@@ -16,9 +16,12 @@ import { PATIENT_CASE_SCHEMA } from "../patient-case/validate";
  *  - "when_pressed" with no minProbes gets the documented default of 1,
  *  - minProbes on a strategy that forbids it is removed,
  *  - a numeric string minProbes becomes a number,
- *  - tags (topics, learning objective skills, personality types, reaction
- *    triggers) are lowercased, spaces become underscores, and disallowed
- *    characters are removed, only when the result is then a valid tag,
+ *  - tags (topics, learning objective skills, personality types, and reaction
+ *    triggers of personalities and the interviewee) are lowercased, spaces
+ *    become underscores, and disallowed characters are removed, only when the
+ *    result is then a valid tag,
+ *  - missing intervieweeKnowledge is NOT filled in: that would invent what the
+ *    caregiver knows. The validator rejects it and the model is asked to fix it,
  *  - blood pressure is reduced to "systolic/diastolic" digits.
  */
 
@@ -80,6 +83,14 @@ export function repairModelOutput(input: unknown): RepairResult {
     });
   }
 
+  // The caregiver's reactions use the same free-tag format as a personality's.
+  const intervieweeReactions = doc.interviewee?.behaviour?.typicalReactions;
+  if (Array.isArray(intervieweeReactions)) {
+    intervieweeReactions.forEach((r, j) => {
+      if (isObject(r)) repairTagValue(r, "trigger", `/interviewee/behaviour/typicalReactions/${j}/trigger`, FREE_TAG, repairs);
+    });
+  }
+
   const objectives = doc.learningObjectives;
   if (Array.isArray(objectives)) {
     objectives.forEach((o, i) => {
@@ -119,6 +130,7 @@ function removeNulls(node: unknown, path: string, repairs: Repair[]): void {
 
 function repairDisclosure(rule: unknown, path: string, repairs: Repair[]): void {
   if (!isObject(rule)) return;
+  repairTagList(rule, "topics", `${path}/topics`, TOPIC_TAG, repairs);
   const strategy = rule.strategy;
 
   if (strategy === "when_pressed") {
@@ -161,12 +173,36 @@ function repairTagList(container: Record<string, any>, key: string, path: string
   if (changed) container[key] = [...new Set(fixed)];
 }
 
-/** Returns the normalised tag if it is a valid tag and differs from the input, otherwise undefined. */
+/**
+ * Returns the normalised tag if it is a valid tag and differs from the input,
+ * otherwise undefined. Lowercases, turns spaces into underscores, removes
+ * disallowed characters, collapses repeated separators, and shortens a tag
+ * that is too long at a word boundary. Tags are labels, not clinical content.
+ */
 export function tagFix(value: unknown, pattern: string): string | undefined {
   if (typeof value !== "string") return undefined;
   const re = new RegExp(pattern);
   if (re.test(value)) return undefined;
-  const allowed = pattern.includes("-") ? /[^a-z0-9_-]/g : /[^a-z0-9_]/g;
-  const candidate = value.trim().toLowerCase().replace(/\s+/g, "_").replace(allowed, "");
+  // Ask the pattern itself whether hyphens are allowed (every pattern text contains "a-z").
+  const allowed = re.test("ab-c") ? /[^a-z0-9_-]/g : /[^a-z0-9_]/g;
+  let candidate = value
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "_")
+    .replace(allowed, "")
+    .replace(/([_-])[_-]+/g, "$1")
+    .replace(/^[_-]+|[_-]+$/g, "");
+  const max = maxTagLength(pattern);
+  if (max !== undefined && candidate.length > max) {
+    const cut = candidate.slice(0, max);
+    const boundary = Math.max(cut.lastIndexOf("_"), cut.lastIndexOf("-"));
+    candidate = (boundary >= 2 ? cut.slice(0, boundary) : cut).replace(/[_-]+$/, "");
+  }
   return re.test(candidate) && candidate !== value ? candidate : undefined;
+}
+
+/** Maximum length from a tag pattern like ^[a-z][a-z0-9_]{1,59}$ (first char + up to 59). */
+function maxTagLength(pattern: string): number | undefined {
+  const match = /\{\d+,(\d+)\}\$$/.exec(pattern);
+  return match ? Number(match[1]) + 1 : undefined;
 }

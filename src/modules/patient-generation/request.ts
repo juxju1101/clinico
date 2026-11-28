@@ -9,15 +9,20 @@ import {
 import type { ValidationIssue } from "../patient-case/validate";
 
 /**
- * What a student or teacher asks for. Only department and difficulty are
- * required. Anything left out is chosen by the generator.
+ * What a student or teacher asks for. Every preference is optional, in both
+ * modes: anything left out is chosen by the generator, and anything given is
+ * binding. An empty request ({}) is valid; that is "Surprise me".
+ * mode defaults to "student".
  */
 export interface GenerationRequest {
   mode: "student" | "teacher";
-  department: (typeof DEPARTMENTS)[number];
-  difficulty: number;
-  ageGroup?: AgeGroup;
-  /** Teacher only. Must fall inside ageGroup when both are given. */
+  department?: (typeof DEPARTMENTS)[number];
+  /** 1 to 10. */
+  difficulty?: number;
+  /**
+   * Exact patient age, 0-120, in either mode. The only age input: the age group
+   * is derived from it (ageGroupOf) and is never a separate preference.
+   */
   age?: number;
   behaviours?: string[];
   /** Teacher only. */
@@ -44,7 +49,6 @@ export const AGE_GROUP_RANGES: Record<AgeGroup, [number, number]> = {
 };
 
 const TEACHER_ONLY_FIELDS = [
-  "age",
   "condition",
   "symptoms",
   "history",
@@ -81,17 +85,18 @@ export function validateGenerationRequest(input: unknown): RequestResult {
   }
   const raw = input as Record<string, unknown>;
 
-  if (raw.mode !== "student" && raw.mode !== "teacher") {
+  const mode = raw.mode ?? "student";
+  if (mode !== "student" && mode !== "teacher") {
     issues.push({ path: "/mode", message: "must be \"student\" or \"teacher\"" });
   }
-  if (!DEPARTMENTS.includes(raw.department as (typeof DEPARTMENTS)[number])) {
+  if (raw.department !== undefined && !DEPARTMENTS.includes(raw.department as (typeof DEPARTMENTS)[number])) {
     issues.push({ path: "/department", message: `must be one of ${DEPARTMENTS.join(", ")}` });
   }
-  if (!Number.isInteger(raw.difficulty) || (raw.difficulty as number) < 1 || (raw.difficulty as number) > 10) {
+  if (raw.difficulty !== undefined && (!Number.isInteger(raw.difficulty) || (raw.difficulty as number) < 1 || (raw.difficulty as number) > 10)) {
     issues.push({ path: "/difficulty", message: "must be an integer from 1 to 10" });
   }
-  if (raw.ageGroup !== undefined && !AGE_GROUPS.includes(raw.ageGroup as AgeGroup)) {
-    issues.push({ path: "/ageGroup", message: `must be one of ${AGE_GROUPS.join(", ")}` });
+  if (raw.ageGroup !== undefined) {
+    issues.push({ path: "/ageGroup", message: "not an input: give an age instead (the age group is derived from it)" });
   }
   if (raw.age !== undefined && (!Number.isInteger(raw.age) || (raw.age as number) < 0 || (raw.age as number) > 120)) {
     issues.push({ path: "/age", message: "must be an integer from 0 to 120" });
@@ -100,7 +105,7 @@ export function validateGenerationRequest(input: unknown): RequestResult {
     issues.push({ path: "/intervieweeRelationship", message: `must be one of ${INTERVIEWEE_RELATIONSHIPS.join(", ")}` });
   }
 
-  if (raw.mode === "student") {
+  if (mode === "student") {
     for (const field of TEACHER_ONLY_FIELDS) {
       if (isPresent(raw[field])) {
         issues.push({ path: `/${field}`, message: "only available in teacher mode" });
@@ -108,18 +113,7 @@ export function validateGenerationRequest(input: unknown): RequestResult {
     }
   }
 
-  if (raw.age !== undefined && raw.ageGroup !== undefined && AGE_GROUPS.includes(raw.ageGroup as AgeGroup)) {
-    const range = AGE_GROUP_RANGES[raw.ageGroup as AgeGroup];
-    const age = raw.age as number;
-    if (age < range[0] || age > range[1]) {
-      issues.push({
-        path: "/age",
-        message: `age ${age} is outside ${raw.ageGroup} (${range[0]}-${range[1]})`,
-      });
-    }
-  }
-
-  if (raw.ageGroup === "infant" && raw.intervieweeRelationship === "self") {
+  if (Number.isInteger(raw.age) && (raw.age as number) < 2 && raw.intervieweeRelationship === "self") {
     issues.push({
       path: "/intervieweeRelationship",
       message: "an infant cannot be their own interviewee",
@@ -135,12 +129,9 @@ export function validateGenerationRequest(input: unknown): RequestResult {
 
   if (issues.length > 0) return { ok: false, issues };
 
-  const request: GenerationRequest = {
-    mode: raw.mode as "student" | "teacher",
-    department: raw.department as (typeof DEPARTMENTS)[number],
-    difficulty: raw.difficulty as number,
-  };
-  if (raw.ageGroup !== undefined) request.ageGroup = raw.ageGroup as AgeGroup;
+  const request: GenerationRequest = { mode: mode as "student" | "teacher" };
+  if (raw.department !== undefined) request.department = raw.department as (typeof DEPARTMENTS)[number];
+  if (raw.difficulty !== undefined) request.difficulty = raw.difficulty as number;
   if (raw.age !== undefined) request.age = raw.age as number;
   if (behaviours.length > 0) request.behaviours = behaviours;
   if (condition) request.condition = condition;
@@ -156,13 +147,13 @@ export function validateGenerationRequest(input: unknown): RequestResult {
 
 /** The provenance record written into metadata.generation.requested. */
 export function toRequestRecord(request: GenerationRequest): GenerationRequestRecord {
-  const record: GenerationRequestRecord = {
-    mode: request.mode,
-    department: request.department,
-    difficulty: request.difficulty,
-  };
-  if (request.ageGroup !== undefined) record.ageGroup = request.ageGroup;
-  if (request.age !== undefined) record.age = request.age;
+  const record: GenerationRequestRecord = { mode: request.mode };
+  if (request.department !== undefined) record.department = request.department;
+  if (request.difficulty !== undefined) record.difficulty = request.difficulty;
+  if (request.age !== undefined) {
+    record.age = request.age;
+    record.ageGroup = ageGroupOf(request.age); // derived, recorded for reference only
+  }
   if (request.behaviours) record.behaviours = request.behaviours;
   if (request.condition) record.condition = request.condition;
   if (request.symptoms) record.symptoms = request.symptoms;
@@ -216,4 +207,14 @@ function optionalText(value: unknown, path: string, max: number, issues: Validat
     issues.push({ path: `/${path}`, message: `at most ${max} characters` });
   }
   return trimmed.length > 0 ? trimmed : undefined;
+}
+
+/**
+ * Turns a stored provenance record back into a request. The derived ageGroup
+ * is dropped: it is not an input.
+ */
+export function requestFromRecord(record: GenerationRequestRecord | Record<string, unknown>): Record<string, unknown> {
+  const copy: Record<string, unknown> = { ...(record as Record<string, unknown>) };
+  delete copy.ageGroup;
+  return copy;
 }

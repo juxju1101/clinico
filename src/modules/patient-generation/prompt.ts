@@ -1,7 +1,7 @@
 import { difficultyGuideline } from "./difficulty";
 import { patientCaseFormatRules } from "./format-rules";
 import { formatRetryFeedback, type RetryContext } from "./feedback";
-import { AGE_GROUP_RANGES, type GenerationRequest } from "./request";
+import type { GenerationRequest } from "./request";
 
 /**
  * Prompt for generating a patient CASE (the hidden ground truth plus the
@@ -9,7 +9,7 @@ import { AGE_GROUP_RANGES, type GenerationRequest } from "./request";
  * patient-agent prompt, which will be written in B3 to play the case.
  */
 
-export const GENERATION_PROMPT_VERSION = "b2-prompt-6";
+export const GENERATION_PROMPT_VERSION = "b2-prompt-8";
 
 export interface GenerationPrompt {
   system: string;
@@ -23,15 +23,17 @@ Medicine
 - Build the history around the intended diagnosis, difficulty and learning objectives; keep it plausible and consistent.
 - medical.facts is the ground truth: groundTruth is the clinical fact, layPhrasing is how the speaker says it. Medical details belong in facts, not personalBackground.
 - Cover every history area: chief complaint and its history, associated symptoms, past medical/surgical history, medication, allergies, family history, social history/lifestyle.
-- Each fact has a clinical purpose: diagnostic clue, risk factor, differential, relevant negative (finding "absent") or plausible background. Not every fact points to the diagnosis; no filler. Use awareness "unknown_to_patient" only when the speaker cannot know.
-- essentialFactIds, redFlags and learning objectives rest on these facts.
+- Add the condition-specific history a clinician would take: facts that separate differentials, gauge severity, show risk factors and decide the next step. Findings may be positive or negative (finding "absent"); not every fact points to the diagnosis; no filler. Use awareness "unknown_to_patient" only when the speaker cannot know.
+- For children, include caregiver observations of appetite and fluid intake, and of sleep and activity where relevant.
+- History alone often cannot confirm the diagnosis. correctNextStep must follow from the facts; if exams or tests are needed, learning objectives include identifying them, not a definitive diagnosis.
+- essentialFactIds and redFlags rest on these facts.
 
 Disclosure
 - when_pressed: only after minProbes follow-ups. explicit_only: only when the topic is named directly.
 
 Speakers
 - A personality changes how the patient speaks, reacts and discloses, never the facts. Use clinically relevant behaviour. Requested behaviours appear in the default personality's type.
-- If someone else answers, add an interviewee with own behaviour; caregivers report what they observed.
+- If someone else answers, add an interviewee with own behaviour; caregivers report what they observed. Then EVERY fact needs intervieweeKnowledge.
 - Match vocabulary to the speaker's age. Do not infer communication ability from age alone.
 
 Difficulty
@@ -46,18 +48,23 @@ export function buildGenerationPrompt(
   const lines: string[] = [];
 
   lines.push(`Mode: ${request.mode}`);
-  lines.push(`Department (required): ${request.department}`);
-  lines.push(`Difficulty (required): ${request.difficulty} of 10`);
-  lines.push(`  At this level: ${difficultyGuideline(request.difficulty)}.`);
-
-  if (request.ageGroup !== undefined) {
-    const [low, high] = AGE_GROUP_RANGES[request.ageGroup];
-    lines.push(`Age group (required): ${request.ageGroup}, ages ${low}-${high}.`);
+  if (request.department !== undefined) {
+    lines.push(`Department (required): ${request.department}`);
   } else {
-    lines.push("Age group: not specified. Choose an age that suits the scenario.");
+    lines.push("Department: not specified. Choose ER, GP or specialist (with a specialty) to suit the scenario.");
   }
+  if (request.difficulty !== undefined) {
+    lines.push(`Difficulty (required): ${request.difficulty} of 10`);
+    lines.push(`  At this level: ${difficultyGuideline(request.difficulty)}.`);
+  } else {
+    lines.push("Difficulty: not specified. Choose a level from 1 to 10, set difficulty to it, and write the case to match it.");
+    lines.push(`  Guide: 1-3 ${difficultyGuideline(1)}; 4-6 ${difficultyGuideline(5)}; 7-10 ${difficultyGuideline(8)}.`);
+  }
+
   if (request.age !== undefined) {
-    lines.push(`Exact age (required): ${request.age}.`);
+    lines.push(`Patient age (required): ${request.age}.`);
+  } else {
+    lines.push("Age: not specified. Choose an age that suits the scenario.");
   }
 
   if (request.behaviours && request.behaviours.length > 0) {

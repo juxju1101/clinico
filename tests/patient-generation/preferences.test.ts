@@ -18,6 +18,10 @@ describe("explicit preferences are respected", () => {
     assert.deepEqual(checkPreferences(request(), baseCase()), []);
   });
 
+  test("an unspecified department and difficulty are never checked", () => {
+    assert.deepEqual(checkPreferences({ mode: "student" }, baseCase()), []);
+  });
+
   test("a different department is reported", () => {
     const issues = checkPreferences(request({ department: "GP" }), baseCase());
     assert.equal(issues[0].path, "/metadata/department");
@@ -28,9 +32,8 @@ describe("explicit preferences are respected", () => {
     assert.deepEqual(checkPreferences(request({ age: 40 }), baseCase()), []);
   });
 
-  test("an age group must contain the actual age", () => {
-    assert.equal(checkPreferences(request({ ageGroup: "child" }), baseCase()).length, 1);
-    assert.deepEqual(checkPreferences(request({ ageGroup: "adult" }), baseCase()), []);
+  test("no age requested means any age is accepted", () => {
+    assert.deepEqual(checkPreferences(request(), baseCase()), []);
   });
 
   test("a requested behaviour must appear on the default personality", () => {
