@@ -38,6 +38,7 @@ export function DesktopPatientSessionView() {
     messages,
     emotion,
     draftText,
+    chatError,
     setDraftText,
     interimVoiceText,
     isListening,
@@ -352,6 +353,9 @@ export function DesktopPatientSessionView() {
           />
 
           <div className="relative shrink-0">
+            {mode === "write" && chatError && (
+              <p role="alert" className="px-3 py-2 text-xs text-[var(--text-primary)]">{chatError}</p>
+            )}
             <InteractionDock
               mode={mode}
               onModeChange={handleModeChange}

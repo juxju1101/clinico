@@ -39,6 +39,7 @@ export function PatientSessionView() {
     messages,
     emotion,
     draftText,
+    chatError,
     setDraftText,
     interimVoiceText,
     isListening,
@@ -334,6 +335,9 @@ export function PatientSessionView() {
       </div>
 
       <MobileFrameFooter className="relative shrink-0">
+        {mode === "write" && chatError && (
+          <p role="alert" className="px-3 py-2 text-xs text-[var(--text-primary)]">{chatError}</p>
+        )}
         <InteractionDock
           mode={mode}
           onModeChange={handleModeChange}

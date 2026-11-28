@@ -238,7 +238,7 @@ export function MobileResultsView() {
               factCoverage.elicited.length + factCoverage.missed.length > 0 ? (
                 <>
                   <div className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                    Coverage
+                    Evaluated Findings
                   </div>
                   <div className="mt-1.5 flex items-baseline gap-1">
                     <span className="text-4xl font-medium leading-[1.05] tracking-[-0.035em] tabular-nums text-[var(--text-primary)]">
@@ -413,7 +413,7 @@ export function MobileResultsView() {
             >
               <div className="flex items-baseline justify-between">
                 <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                  02 / Fact Coverage
+                  02 / Evaluated Findings
                 </span>
                 <span className="font-mono text-xs tabular-nums text-[var(--text-secondary)]">
                   {factCoverage.redFlagsElicited}/{factCoverage.redFlagsTotal}{" "}
@@ -460,7 +460,7 @@ export function MobileResultsView() {
                     : "border-transparent text-[var(--text-muted)]"
                 )}
               >
-                Fact sheet ({discoveredFactsCount}/{anamnesisFacts.length})
+                Full fact sheet ({discoveredFactsCount}/{anamnesisFacts.length})
               </button>
             )}
             <button

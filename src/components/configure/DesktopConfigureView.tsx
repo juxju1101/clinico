@@ -100,7 +100,9 @@ export function DesktopConfigureView() {
 
       if (launchRequest.signal.aborted) return;
       if (!loaded) {
-        setLaunchError("Could not prepare the requested patient. Try again or choose a prebuilt case.");
+        setLaunchError(availableCases.length > 0
+          ? "Could not prepare the requested patient. Retry, lower the difficulty, or choose a prebuilt case."
+          : "Could not prepare the requested patient. Retry or lower the difficulty.");
         return;
       }
       const params = new URLSearchParams({
@@ -144,7 +146,9 @@ export function DesktopConfigureView() {
       });
       if (launchRequest.signal.aborted) return;
       if (!loaded) {
-        setLaunchError("Could not prepare the requested patient. Try again or choose a prebuilt case.");
+        setLaunchError(availableCases.length > 0
+          ? "Could not prepare the requested patient. Retry, lower the difficulty, or choose a prebuilt case."
+          : "Could not prepare the requested patient. Retry or lower the difficulty.");
         return;
       }
       const params = new URLSearchParams({

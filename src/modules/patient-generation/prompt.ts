@@ -68,6 +68,10 @@ export function buildGenerationPrompt(
 
   if (request.age !== undefined) {
     lines.push(`Patient age (required): ${request.age}.`);
+    lines.push("If the patient speaks for themselves, omit interviewee or omit interviewee.age. If the speaker is a proxy, use the proxy’s own plausible age and matching voice profile.");
+    if (request.age > 80) {
+      lines.push("For this older patient, prefer a self-interview when clinically appropriate. If a proxy is necessary, use an adult relative or caregiver rather than a parent.");
+    }
   } else {
     lines.push("Age: not specified. Choose an age that suits the scenario.");
   }
