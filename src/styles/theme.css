@@ -71,6 +71,11 @@
   --shadow-panel: 0 12px 32px -12px rgba(2, 8, 20, 0.65);
 }
 
+:where(:root) {
+  --font-geist-sans: ui-sans-serif;
+  --font-geist-mono: ui-monospace;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-surface: var(--surface);
@@ -110,7 +115,7 @@
   body {
     background-color: var(--background);
     color: var(--foreground);
-    font-family: var(--font-sans);
+    font-family: var(--font-sans), sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;

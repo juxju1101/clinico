@@ -11,14 +11,11 @@ const MOBILE_UA_REGEX =
 function isMobileClient(): boolean {
   if (typeof window === "undefined") return false;
   if (window.matchMedia(MOBILE_QUERY).matches) return true;
-  if (
+  return (
     typeof navigator !== "undefined" &&
     MOBILE_UA_REGEX.test(navigator.userAgent) &&
     window.innerWidth <= 1024
-  ) {
-    return true;
-  }
-  return false;
+  );
 }
 
 function subscribe(callback: () => void): () => void {
