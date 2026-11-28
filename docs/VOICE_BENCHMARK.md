@@ -32,7 +32,7 @@ The voice telemetry layer is decoupled from Patient Engine domain logic and UI v
 
 Command:
 ```bash
-npx tsx scripts/voice-pipeline-stress.ts --base-url http://127.0.0.1:3492
+npx tsx scripts/voice-pipeline-stress.ts --base-url http://127.0.0.1:3492 --barge-ins 20
 ```
 
 ### 2.1 HTTP Endpoint & Token Minting Checks

@@ -31,6 +31,8 @@ export interface ClinicalPatientPayload {
   difficultyLevel?: number;
   /** Display & presentation metadata for header, sidebar, and avatar rig. */
   patientMeta?: ClinicalPatientMeta;
+  /** Optional speaker override for caregiver interviews (voice/avatar falls back to patientMeta). */
+  speakerMeta?: ClinicalSpeakerMeta;
   /** Optional list of uncovered clinical history topics for coaching hints. */
   openTopics?: string[];
   /** Optional opaque case identifier for voice session correlation. */
@@ -46,11 +48,11 @@ export interface ClinicalPatientPayload {
 
 ## 2. For the Frontend UI Teammate
 
-### Option A: Headless Hook (`useClinicalSession` + `AvatarStage`)
+### Option A: Headless Hook (`useClinicalSession` + `ClinicalAvatarStage`)
 
 ```tsx
 import {
-  AvatarStage,
+  ClinicalAvatarStage,
   useClinicalSession,
   useCoachHint,
 } from "@/modules/session";
@@ -65,7 +67,7 @@ export function ConsultationView({ payload }: { payload: ClinicalPatientPayload 
 
   return (
     <div className="grid h-screen grid-cols-[1fr_380px]">
-      <AvatarStage {...session.avatarStageProps} />
+      <ClinicalAvatarStage {...session.avatarStageProps} />
       <aside>
         <button onClick={() => void session.startSession(payload)}>Start</button>
         <button onClick={() => void coach.requestHint()}>Coach Hint</button>

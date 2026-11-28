@@ -9,12 +9,12 @@ Any layout or session screen can embed the 3D patient avatar using `AvatarStage`
 ```tsx
 import { AvatarStage } from '@/modules/avatar';
 
-export function PatientPanel({ audioBands, isSpeaking, emotion }: Props) {
+export function PatientPanel({ audioBandsRef, isSpeaking, emotion }: Props) {
   return (
     <AvatarStage
       emotion={emotion}
       isSpeaking={isSpeaking}
-      audioBands={audioBands}
+      audioBandsRef={audioBandsRef}
       difficultyIntensity={0.4}
       personaPresentation={{ sex: 'F', age: 42 }}
       cameraView="upper"
@@ -62,7 +62,8 @@ const {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `audioBands` | `LipSyncBands \| null` | `undefined` | 3-band speech spectrum (`{ rms, low, mid, high }` in `0..1`). Pass `null` or `isSpeaking={false}` to smoothly close the mouth. |
+| `audioBandsRef` | `React.RefObject<LipSyncBands>` | `undefined` | **Preferred for live voice:** 60fps ref-driven speech spectrum pumped via `requestAnimationFrame` with zero React re-renders. |
+| `audioBands` | `LipSyncBands \| null` | `undefined` | Declarative 3-band speech spectrum (`{ rms, low, mid, high }` in `0..1`) for QA/tests. Pass `null` or `isSpeaking={false}` to smoothly close the mouth. |
 | `isSpeaking` | `boolean` | `false` | Indicates active speech; gates lip-sync and arbitrates mouth-blocking gestures. |
 | `emotion` | `AvatarMood \| string` | `'neutral'` | Supports `neutral`, `happy`, `sad`, `angry`, `fear`, `disgust`, `pain`, `anxious`, `tired`, plus common aliases (`calm`, `in_pain`, `defensive`, `distressed`, `relieved`, `cooperative`, `confused`). |
 | `emotionIntensity` | `number` | `1` | `0..1` facial baseline scaling (quantized into 4 levels). |
@@ -85,7 +86,7 @@ const {
 
 `TalkingHeadAvatar` expects a GLB rig with **ARKit** facial blendshapes and **Oculus Viseme** targets:
 
-- **Mouth & Visemes**: `jawOpen`, `viseme_aa`, `viseme_O`, `viseme_U`, `viseme_E`, `viseme_I`, `viseme_SS`, `viseme_FF`, `viseme_PP`, `mouthFunnel`, `mouthSmile`, `mouthFrownLeft/Right`, `mouthStretchLeft/Right`, `mouthUpperUpLeft/Right`, `mouthLowerDownLeft/Right`, `mouthPressLeft/Right`
+- **Mouth & Visemes**: `jawOpen`, `viseme_aa`, `viseme_O`, `viseme_U`, `viseme_E`, `viseme_I`, `viseme_SS`, `viseme_FF`, `viseme_PP`, `mouthFunnel`, `mouthSmileLeft/Right`, `mouthFrownLeft/Right`, `mouthStretchLeft/Right`, `mouthUpperUpLeft/Right`, `mouthLowerDownLeft/Right`, `mouthPressLeft/Right`
 - **Eyes & Brows**: `eyeBlinkLeft/Right`, `eyeSquintLeft/Right`, `eyeWideLeft/Right`, `eyesRotateX/Y`, `browInnerUp`, `browOuterUpLeft/Right`, `browDownLeft/Right`
 - **Posture & Breathing**: `chestInhale`, `headRotateX/Y/Z`, `bodyRotateX`
 
