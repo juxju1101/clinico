@@ -155,7 +155,7 @@ export function DesktopConfigureView() {
   }
 
   return (
-    <DesktopFrame label="Configure clinical consultation">
+    <DesktopFrame label="Configure clinical consultation" lockedViewport>
       <DesktopHeader
         brand="Clinico"
         subtitle="Configure Consultation"
@@ -172,10 +172,10 @@ export function DesktopConfigureView() {
         }
       />
 
-      <main className="flex w-full flex-1 flex-col px-6 pb-16 pt-8 sm:px-8 lg:px-12 lg:pt-10">
-        <div className="grid w-full grid-cols-1 gap-12 lg:grid-cols-12 lg:items-start lg:gap-14">
+      <main className="flex min-h-0 w-full flex-1 flex-col overflow-hidden overflow-x-hidden px-6 py-8 sm:px-8 lg:px-12 lg:py-10">
+        <div className="grid h-full min-h-0 w-full flex-1 grid-cols-1 gap-12 lg:grid-cols-12 lg:items-start lg:gap-14">
           {/* Left Column: 01 / Specialties Spec-Row List */}
-          <div className="flex flex-col lg:col-span-7">
+          <div className="flex max-h-full min-h-0 flex-col overflow-y-auto overflow-x-hidden lg:col-span-7">
             <section aria-label="Specialty selection">
               <div className="flex items-baseline justify-between border-b border-[var(--border-hairline)] pb-3">
                 <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
@@ -251,7 +251,7 @@ export function DesktopConfigureView() {
           {/* Right Column: Parameter Instrument Console */}
           <aside
             aria-label="Consultation parameters"
-            className="lg:sticky lg:top-24 lg:col-span-5"
+            className="max-h-full min-h-0 overflow-y-auto overflow-x-hidden lg:col-span-5"
           >
             <div className="rounded-none border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] p-8">
               <div className="mb-6 border-b border-[var(--border-hairline)] pb-6">
