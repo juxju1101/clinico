@@ -32,7 +32,7 @@ Written for: the patient-engine and voice/avatar/session teammates.
 | `speakerMeta.baselineEmotion` | speaker's baseline, mapped to `VoiceEmotion` | |
 | `speakerMeta.emotionalBaseline` | speaker's baseline, **original** | one of the 8 `EmotionState` values |
 | `speakerMeta.voiceProfile` | active personality's `voice` (self) or `interviewee.voice` | provider-neutral; same structure as the case schema |
-| `voiceName`, `avatarUrl` | not set | B4.1 |
+| `voiceName`, `avatarUrl` | resolved from the **speaker** (B4.1), same values in `patientMeta` and `speakerMeta` | see `docs/voice-avatar.md`; `avatarUrl` is left out when no asset fits |
 | `openTopics` | fixed generic list (8 history areas) | identical for every case, so it reveals nothing |
 
 `compatibility` lists every value that was mapped, left out, or depends on a teammate change.
@@ -93,8 +93,7 @@ The initial emotion can stay on `patientMeta.baselineEmotion`, which we already 
 ## Remaining incompatibilities and blockers
 
 - **Caregiver avatar (blocker until the 4 lines above land):** `patientMeta` now carries the patient's real age and sex in caregiver interviews, as the UI needs. The current hook also feeds `patientMeta` to the avatar. Until it reads `speakerMeta`, an infant case shows an infant-aged, male-bodied avatar speaking with the mother's prompt. This is reported as a `needs_integration` note.
-- **Concrete voice and avatar selection** (`voiceProfile` → provider voice name, sex/age → avatar asset) is B4.1.
-- **`set_emotion`** instructions are B4.1; the teammate's `enrichSystemPromptWithEmotionTool` already appends one.
+- **Voice, avatar and emotion** are resolved in B4.1. Their remaining blockers (avatar assets, the `brunette.glb` fallback, exporting the voice tables) are listed in `docs/voice-avatar.md`.
 - **Missing sex → `"F"`** in `resolveAvatarBody`. This now only affects intersex and hand-written `unspecified` cases.
 - **Temporary types:** `session-contract.ts` mirrors the contract. Replace it with imports after the B4.2 merge.
 

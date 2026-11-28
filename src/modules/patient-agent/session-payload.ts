@@ -1,12 +1,18 @@
 import type { DeepReadonly, Emotion, PatientCaseV1, Sex } from "../patient-case/types";
 import { buildConversationPrompt } from "./conversation-prompt";
-import type {
-  ClinicalPatientMeta,
-  ClinicalPatientPayloadWithSpeaker,
-  ClinicalSpeakerMeta,
-  SpeakerVoiceProfile,
-  VoiceEmotion,
-} from "./session-contract";
+import { EMOTION_TO_VOICE } from "./emotion-map";
+import {
+  emotionPresentation,
+  selectAvatar,
+  selectVoice,
+  type AvatarSelection,
+  type EmotionPresentation,
+  type SpeakerAttributes,
+  type VoiceSelection,
+} from "./presentation";
+import type { ClinicalPatientMeta, ClinicalPatientPayloadWithSpeaker, ClinicalSpeakerMeta, SpeakerVoiceProfile } from "./session-contract";
+
+export { EMOTION_TO_VOICE };
 
 /**
  * B3.3: PatientCaseV1 + personality -> the teammate's ClinicalPatientPayload,
@@ -39,23 +45,6 @@ export const GENERIC_OPEN_TOPICS = [
   "social history and lifestyle",
 ] as const;
 
-/**
- * Every case emotion -> the voice contract's VoiceEmotion. Total: no emotion is
- * dropped. Lossy mappings (exact: false) are reported in `compatibility`; the
- * original value is kept in speakerMeta.emotionalBaseline, and the conversation
- * prompt still plays the original emotion.
- */
-export const EMOTION_TO_VOICE: Record<Emotion, { to: VoiceEmotion; exact: boolean; reason?: string }> = {
-  anxious: { to: "anxious", exact: true },
-  defensive: { to: "defensive", exact: true },
-  in_pain: { to: "in_pain", exact: true },
-  relieved: { to: "relieved", exact: true },
-  neutral: { to: "calm", exact: false, reason: "calm is the voice contract's resting state" },
-  cooperative: { to: "calm", exact: false, reason: "willingness is not an expression; shown as the resting state" },
-  confused: { to: "calm", exact: false, reason: "VoiceEmotion has no confusion; calm avoids implying fear or pain" },
-  distressed: { to: "anxious", exact: false, reason: "VoiceEmotion has no distress; anxious is the closest negative state" },
-};
-
 const SEX_TO_CONTRACT: Record<Sex, ClinicalPatientMeta["sex"] | undefined> = {
   female: "female",
   male: "male",
@@ -67,13 +56,21 @@ const SEX_TO_CONTRACT: Record<Sex, ClinicalPatientMeta["sex"] | undefined> = {
 export interface CompatibilityNote {
   field: string;
   value: string;
-  action: "mapped" | "omitted" | "needs_integration";
+  action: "mapped" | "omitted" | "approximate" | "unsupported" | "needs_integration";
   reason: string;
+}
+
+/** How the speaker is presented: resolved for both providers, the avatar and the emotion. Not part of the payload. */
+export interface PresentationConfig {
+  voice: VoiceSelection;
+  avatar: AvatarSelection;
+  emotion: EmotionPresentation;
 }
 
 export interface SessionPayloadResult {
   payload: ClinicalPatientPayloadWithSpeaker;
   personalityId: string;
+  presentation: PresentationConfig;
   compatibility: CompatibilityNote[];
 }
 
@@ -96,7 +93,7 @@ export function toSessionPayload(doc: Case, options: SessionPayloadOptions = {})
   };
 
   // Who is heard and seen.
-  let speaker: { relationship: ClinicalSpeakerMeta["relationship"]; name?: string; age: number; sex: Sex; emotion: Emotion; voice: unknown };
+  let speaker: { relationship: ClinicalSpeakerMeta["relationship"]; name?: string; age: number; sex: Sex; emotion: Emotion; voice: SpeakerAttributes["voice"] };
   if (interviewee) {
     // The B1 schema requires these for a non-self interviewee; a validated case always has them.
     if (interviewee.age === undefined || interviewee.sex === undefined || interviewee.voice === undefined) {
@@ -161,14 +158,27 @@ export function toSessionPayload(doc: Case, options: SessionPayloadOptions = {})
       reason: `caregiver interview: the current session hook also uses patientMeta for the avatar, so it would present the patient instead of the ${interviewee.relationship} until it reads speakerMeta`,
     });
   }
-  notes.push(
-    { field: "voiceName", value: "-", action: "omitted", reason: "concrete voice selection is B4.1 (speakerMeta.voiceProfile is the provider-neutral input)" },
-    { field: "avatarUrl", value: "-", action: "omitted", reason: "avatar selection is B4.1" }
-  );
+
+  // Voice and avatar are both resolved from the same speaker, never from the patient in a caregiver interview.
+  const voice = selectVoice(speaker);
+  const avatar = selectAvatar(speaker);
+  // voiceName/avatarUrl are presentation fields; patientMeta carries the same values so
+  // today's session hook (which reads patientMeta) already uses the speaker's voice.
+  speakerMeta.voiceName = voice.voiceName;
+  meta.voiceName = voice.voiceName;
+  if (voice.fit === "approximate") {
+    notes.push({ field: "voiceName", value: `${voice.gemini}/${voice.openai}`, action: "approximate", reason: voice.notes.slice(0, -1).join("; ") });
+  }
+  if (avatar.supported) {
+    speakerMeta.avatarUrl = avatar.avatarUrl;
+    meta.avatarUrl = avatar.avatarUrl;
+  } else {
+    notes.push({ field: "avatarUrl", value: "-", action: "unsupported", reason: avatar.reason });
+  }
 
   return {
     payload: {
-      systemPrompt: buildConversationPrompt(doc, { personalityId }),
+      systemPrompt: buildConversationPrompt(doc, { personalityId, voiceSession: true }),
       difficultyLevel: doc.difficulty,
       patientMeta: meta,
       speakerMeta,
@@ -176,6 +186,7 @@ export function toSessionPayload(doc: Case, options: SessionPayloadOptions = {})
       caseId: doc.metadata.id,
     },
     personalityId,
+    presentation: { voice, avatar, emotion: emotionPresentation(speaker.emotion, emotion.to) },
     compatibility: notes,
   };
 }

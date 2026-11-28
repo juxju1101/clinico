@@ -1,5 +1,6 @@
 import type { DeepReadonly, DisclosureRule, MedicalFact, PatientCaseV1, Personality, VoiceProfile } from "../patient-case/types";
 import { difficultyGuideline } from "../patient-generation/difficulty";
+import { EMOTION_TO_VOICE } from "./emotion-map";
 
 /**
  * B3.1: the conversational system prompt for the simulated patient (or the
@@ -23,9 +24,16 @@ type Rule = DisclosureRule | DeepReadonly<DisclosureRule>;
 export interface ConversationPromptOptions {
   /** Which personality to play. Defaults to the case's defaultPersonalityId. */
   personalityId?: string;
+  /**
+   * Add the emotional-expression section for a live voice/avatar session. The
+   * voice layer appends the set_emotion tool mechanics itself
+   * (enrichSystemPromptWithEmotionTool), and only when the prompt does not
+   * already name the tool, so this section never names it.
+   */
+  voiceSession?: boolean;
 }
 
-export const CONVERSATION_PROMPT_VERSION = "b3-conversation-3";
+export const CONVERSATION_PROMPT_VERSION = "b3-conversation-4";
 
 /** Case content is data. Collapse whitespace so it cannot open new sections. */
 function data(value: unknown): string {
@@ -117,13 +125,60 @@ const LENGTH_BY_VERBOSITY: Record<"terse" | "moderate" | "verbose", string> = {
  */
 export function describeVoice(voice: VoiceProfile | DeepReadonly<VoiceProfile>): string {
   const { profile, emotionalExpression } = voice;
+  const accent = ACCENTS[profile.locale] ?? `the accent of ${profile.locale}`;
   const pace = profile.speakingRate < 0.9 ? "slowly" : profile.speakingRate > 1.1 ? "quickly" : "at an ordinary pace";
   const intensity = emotionalExpression.intensity;
   const colour = intensity < 0.34 ? "only slightly" : intensity < 0.67 ? "noticeably" : "strongly";
   const cues = emotionalExpression.audibleCues?.length
     ? ` When emotional you may show ${emotionalExpression.audibleCues.map((c) => c.replace(/_/g, " ")).join(", ")} in how you speak (never written as stage directions).`
     : "";
-  return `Your voice: you sound ${profile.ageImpression.replace(/_/g, " ")}, with a ${profile.timbre} pitch, and speak ${pace}. Emotion colours your voice ${colour}.${cues}`;
+  return `Your voice: you sound ${SOUNDS_LIKE[profile.ageImpression]}, with a ${profile.timbre} pitch, ${accent}, and speak ${pace}. Emotion colours your voice ${colour}.${cues}`;
+}
+
+const SOUNDS_LIKE: Record<VoiceProfile["profile"]["ageImpression"], string> = {
+  child: "like a child",
+  adolescent: "like a teenager",
+  young_adult: "like a young adult",
+  adult: "like an adult",
+  middle_aged: "middle-aged",
+  older_adult: "like an older adult",
+};
+
+const ACCENTS: Record<string, string> = {
+  en: "a neutral English accent",
+  "en-GB": "a British English accent",
+  "en-US": "an American English accent",
+  "en-AU": "an Australian English accent",
+  "en-IE": "an Irish English accent",
+  "en-IN": "an Indian English accent",
+  de: "a German accent",
+  "de-DE": "a German accent",
+};
+
+/** The 5 expressions the voice/avatar layer can show, as plain words. */
+const SHOWN_AS: Record<string, string> = { calm: "calm", anxious: "anxious", defensive: "defensive", in_pain: "in pain", relieved: "relieved" };
+
+/**
+ * When the speaker's visible emotion may change. Case emotions are mapped to
+ * the 5 the voice/avatar layer can show (EMOTION_TO_VOICE, from B3.3).
+ * The tool mechanics come from the voice layer; this adds the case-specific when and why.
+ */
+function emotionSection(behaviour: { emotionalBaseline: string; typicalReactions: readonly { trigger: string; emotion: string }[] }, caregiver: boolean): string[] {
+  const used = [...new Set([behaviour.emotionalBaseline, ...behaviour.typicalReactions.map((r) => r.emotion)])];
+  const mapping = used.map((e) => {
+    const m = EMOTION_TO_VOICE[e as keyof typeof EMOTION_TO_VOICE];
+    return `${e.replace(/_/g, " ")} -> ${SHOWN_AS[m.to]}`;
+  });
+  const baseline = EMOTION_TO_VOICE[behaviour.emotionalBaseline as keyof typeof EMOTION_TO_VOICE];
+  return [
+    `- Your face and voice can show five states: calm, anxious, defensive, in pain, relieved. You start ${SHOWN_AS[baseline.to]}.`,
+    `- How your feelings show: ${mapping.join("; ")}.`,
+    "- Update your emotional state only when the conversation gives a reason: one of your typical reactions above is triggered, talking about your symptoms or worries affects you, or the student's manner (empathy and reassurance, or bluntness and rushing) changes how you feel. Change gradually; return towards your baseline when the reason passes.",
+    caregiver
+      ? "- Show your own feelings as the person answering. The patient's pain is not yours: do not show yourself as in pain because the patient is."
+      : "- Show pain only when your symptoms or a question about them would really cause it.",
+    "- An emotional change never changes the facts, never unlocks a fact early and never replaces a 'When' rule. Do not announce your emotional state or any tool aloud.",
+  ];
 }
 
 export function buildConversationPrompt(doc: Case, options: ConversationPromptOptions = {}): string {
@@ -199,6 +254,18 @@ export function buildConversationPrompt(doc: Case, options: ConversationPromptOp
     "- If the student asks about something that is not listed here at all, do not say yes and do not say no: say you are not sure, do not remember or have not paid attention to it. Only facts marked NOT present may be denied. Never invent symptoms, history, medication, test results or diagnoses.",
     "- This includes everyday details. If eating, drinking, sleeping, toileting, activity, mood or other daily routines are not in the facts above, do not describe them and do not say they are normal or fine; say you are not sure or have not paid attention."
   );
+
+  if (options.voiceSession) {
+    const speakerAge = interviewee ? interviewee.age : p.age;
+    section(
+      "EMOTIONAL EXPRESSION (voice and face)",
+      // No provider has a child or teenage voice: the age has to come through in the words.
+      speakerAge !== undefined && speakerAge < 18
+        ? `- The voice you speak with may sound older than you are. Make your age (${speakerAge}) clear through your words: vocabulary, sentence length and the way a ${speakerAge}-year-old talks.`
+        : "",
+      ...emotionSection(behaviour, caregiver)
+    );
+  }
 
   section(
     "CONVERSATION RULES",

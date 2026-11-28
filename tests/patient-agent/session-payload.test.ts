@@ -41,7 +41,7 @@ describe("an adult self-interview", () => {
   });
 
   test("systemPrompt is the conversation prompt; caseId and difficulty are the case's", () => {
-    assert.equal(payload.systemPrompt, buildConversationPrompt(valid(doc)));
+    assert.equal(payload.systemPrompt, buildConversationPrompt(valid(doc), { voiceSession: true }));
     assert.equal(payload.caseId, doc.metadata.id);
     assert.equal(payload.difficultyLevel, doc.difficulty);
   });
@@ -56,6 +56,7 @@ describe("an adult self-interview", () => {
       setting: doc.studentBrief.setting,
       chiefComplaint: doc.studentBrief.referralReason,
       baselineEmotion: "defensive",
+      voiceName: "Charon",
     });
   });
 
@@ -68,6 +69,7 @@ describe("an adult self-interview", () => {
       baselineEmotion: "defensive",
       emotionalBaseline: "defensive",
       voiceProfile: doc.personalities[0].voice,
+      voiceName: "Charon",
     });
   });
 
@@ -83,7 +85,7 @@ describe("alternative personalities", () => {
     const a = convert(doc, "frank-downplaying");
     const b = convert(doc, "frank-anxious-talkative");
     assert.notEqual(a.payload.systemPrompt, b.payload.systemPrompt);
-    assert.equal(b.payload.systemPrompt, buildConversationPrompt(valid(doc), { personalityId: "frank-anxious-talkative" }));
+    assert.equal(b.payload.systemPrompt, buildConversationPrompt(valid(doc), { personalityId: "frank-anxious-talkative", voiceSession: true }));
     assert.equal(a.payload.patientMeta!.baselineEmotion, "defensive");
     assert.equal(b.payload.patientMeta!.baselineEmotion, "anxious");
     assert.deepEqual(b.payload.speakerMeta.voiceProfile, doc.personalities[1].voice);
@@ -118,6 +120,8 @@ describe("caregiver interviews: patient and speaker stay separate", () => {
       baselineEmotion: "anxious",
       emotionalBaseline: "anxious",
       voiceProfile: doc.interviewee.voice,
+      voiceName: "Aoede",
+      avatarUrl: "/avatars/brunette.glb",
     });
     assert.equal(payload.patientMeta!.baselineEmotion, "anxious", "the session's initial emotion is the speaker's");
     assert.ok(payload.systemPrompt.startsWith("You are role-playing the parent of a patient"));
@@ -215,13 +219,6 @@ describe("demographics are never silently coerced", () => {
     assert.equal(r.payload.patientMeta!.sex, "female");
     assert.equal(r.payload.speakerMeta.sex, undefined);
     assert.ok(r.compatibility.some((n) => n.field === "speakerMeta.sex" && n.value === "intersex"));
-  });
-
-  test("voice and avatar selection are left for B4.1, with notes", () => {
-    const r = convert(baseCase());
-    assert.equal(r.payload.patientMeta!.voiceName, undefined);
-    assert.equal(r.payload.speakerMeta.avatarUrl, undefined);
-    assert.ok(r.compatibility.some((n) => n.field === "voiceName"));
   });
 });
 

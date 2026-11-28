@@ -90,3 +90,47 @@ export interface ClinicalSpeakerMeta {
 export interface ClinicalPatientPayloadWithSpeaker extends ClinicalPatientPayload {
   speakerMeta: ClinicalSpeakerMeta;
 }
+
+/* ------------------------------------------------------------------------ *
+ * MIRROR of teammate presentation constants (B4.1). Read-only copies.
+ *
+ * Voice names: origin/night/clinical-session-adapter src/modules/voice/types.ts
+ * (GEMINI_VOICE_NAMES, OPENAI_VOICE_NAMES, GEMINI_TO_OPENAI_VOICE). They are
+ * module-private there, so they cannot be imported even after the merge until
+ * the voice module exports them. The adapters resolve ONE voiceName for both
+ * providers: a Gemini name is used directly by Gemini Live and translated with
+ * GEMINI_TO_OPENAI_VOICE for the OpenAI Realtime fallback.
+ *
+ * Avatar: the only asset on any branch is public/avatars/brunette.glb (Ready
+ * Player Me), always loaded with body "F" (avatar-lab, SessionAvatar,
+ * session/adapters.ts DEFAULT_AVATAR_URL). resolveAvatarBody() returns "F" for
+ * anything that is not "M"/"male".
+ *
+ * Avatar moods: session/adapters.ts mapVoiceEmotionToAvatar().
+ * ------------------------------------------------------------------------ */
+
+export const GEMINI_VOICE_NAMES = ["Kore", "Fenrir", "Orus", "Zephyr", "Charon", "Leda", "Aoede", "Puck"] as const;
+export type GeminiVoiceName = (typeof GEMINI_VOICE_NAMES)[number];
+export const OPENAI_VOICE_NAMES = ["alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse"] as const;
+export type OpenAIVoiceName = (typeof OPENAI_VOICE_NAMES)[number];
+export const GEMINI_TO_OPENAI_VOICE: Record<GeminiVoiceName, OpenAIVoiceName> = {
+  Kore: "alloy",
+  Fenrir: "ash",
+  Orus: "ballad",
+  Zephyr: "coral",
+  Charon: "echo",
+  Leda: "sage",
+  Aoede: "shimmer",
+  Puck: "verse",
+};
+
+export const DEFAULT_AVATAR_URL = "/avatars/brunette.glb";
+
+export type AvatarMood = "neutral" | "happy" | "sad" | "angry" | "fear" | "disgust" | "pain" | "anxious" | "tired";
+export const VOICE_EMOTION_TO_AVATAR_MOOD: Record<VoiceEmotion, AvatarMood> = {
+  calm: "neutral",
+  anxious: "anxious",
+  defensive: "angry",
+  in_pain: "pain",
+  relieved: "happy",
+};

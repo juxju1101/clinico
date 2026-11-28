@@ -183,16 +183,16 @@ describe("caregiver interviews", () => {
     assert.ok(text.includes('You are "Synthetic Relative", the parent of the patient (female, aged 65).'));
     assert.ok(text.includes("You are NOT the patient"));
     assert.ok(text.includes("Synthetic Person, 40, male"), "the patient keeps their own identity");
-    assert.ok(text.includes("Your voice: you sound older adult, with a high pitch, and speak quickly. Emotion colours your voice strongly."));
+    assert.ok(text.includes("Your voice: you sound like an older adult, with a high pitch, a British English accent, and speak quickly. Emotion colours your voice strongly."));
     assert.ok(text.includes("voice tremor"));
-    assert.ok(!text.includes("you sound adult"), "the patient's personality voice is not used for the caregiver");
+    assert.ok(!text.includes("you sound like an adult"), "the patient's personality voice is not used for the caregiver");
   });
 
   test("in a self-interview the active personality's voice is used", () => {
     const doc: any = baseCase();
-    assert.ok(prompt(doc).includes("Your voice: you sound adult, with a medium pitch, and speak at an ordinary pace. Emotion colours your voice only slightly."));
+    assert.ok(prompt(doc).includes("Your voice: you sound like an adult, with a medium pitch, a British English accent, and speak at an ordinary pace. Emotion colours your voice only slightly."));
     const guarded = prompt(doc, "persona-2");
-    assert.ok(guarded.includes("Your voice: you sound middle aged, with a low pitch, and speak at an ordinary pace. Emotion colours your voice noticeably."));
+    assert.ok(guarded.includes("Your voice: you sound middle-aged, with a low pitch, a British English accent, and speak at an ordinary pace. Emotion colours your voice noticeably."));
     assert.ok(guarded.includes("sighing"));
   });
 
@@ -245,7 +245,7 @@ describe("caregiver negatives and response length", () => {
 describe("no invented facts (b3-conversation-2)", () => {
   test("the prompt version was incremented", async () => {
     const { CONVERSATION_PROMPT_VERSION } = await import("../../src/modules/patient-agent");
-    assert.equal(CONVERSATION_PROMPT_VERSION, "b3-conversation-3");
+    assert.equal(CONVERSATION_PROMPT_VERSION, "b3-conversation-4");
   });
 
   test("unspecified daily activities are neither described nor assumed normal", () => {
