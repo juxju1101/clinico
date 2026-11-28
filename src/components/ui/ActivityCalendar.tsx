@@ -1,10 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import Link from "next/link";
+import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { StoredChatSession } from "@/lib/chat-sessions";
 import { resolveSessionMetrics } from "@/lib/profile-stats";
+import { SlideOverDrawer } from "./SlideOverDrawer";
+import { TimerBadge } from "./TimerBadge";
+import { ViewfinderFrame } from "./ViewfinderFrame";
 
 export interface ActivityCalendarProps {
   sessions: StoredChatSession[];
@@ -38,6 +42,12 @@ function formatIso(year: number, monthIndex: number, day: number): string {
   return new Date(Date.UTC(year, monthIndex, day)).toISOString().slice(0, 10);
 }
 
+function shiftIsoDate(iso: string, deltaDays: number): string {
+  const dt = new Date(`${iso}T00:00:00Z`);
+  dt.setUTCDate(dt.getUTCDate() + deltaDays);
+  return dt.toISOString().slice(0, 10);
+}
+
 export function ActivityCalendar({
   sessions,
   referenceIsoDate,
@@ -51,6 +61,7 @@ export function ActivityCalendar({
 
   const [monthOffset, setMonthOffset] = useState(0);
   const [selectedIsoDate, setSelectedIsoDate] = useState<string | null>(null);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   const activeIsoDate = selectedIsoDate ?? referenceIsoDate;
 
@@ -96,178 +107,256 @@ export function ActivityCalendar({
     [eventsByDate, activeIsoDate]
   );
 
+  const startedCount = useMemo(
+    () => selectedEvents.filter((e) => e.kind === "started").length,
+    [selectedEvents]
+  );
+  const completedCount = useMemo(
+    () => selectedEvents.filter((e) => e.kind === "completed").length,
+    [selectedEvents]
+  );
+
+  function handleSelectDay(iso: string) {
+    setSelectedIsoDate(iso);
+    setIsDrawerOpen(true);
+  }
+
   return (
-    <section
-      aria-label="Session calendar"
-      className={cn(
-        "space-y-5 border-t border-[var(--border-hairline)]",
-        compact ? "pt-6" : "pt-8",
-        className
-      )}
-    >
-      {/* Header + Month Navigation */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
-            Cadence Archive
-          </span>
-          <h2
-            className={cn(
-              "mt-0.5 font-normal text-[var(--text-primary)]",
-              compact ? "text-[13px]" : "text-sm"
-            )}
-          >
-            Session calendar
-          </h2>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setMonthOffset((o) => o - 1)}
-            aria-label="Previous month"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-input)] bg-transparent text-[var(--text-secondary)] transition-colors hover:border-[var(--border-bracket)] hover:text-[var(--text-primary)]"
-          >
-            <ChevronLeft className="h-3.5 w-3.5" />
-          </button>
-          <span className="min-w-[124px] text-center font-mono text-xs font-normal text-[var(--text-primary)]">
-            {MONTH_NAMES[viewMonth]} {viewYear}
-          </span>
-          <button
-            type="button"
-            onClick={() => setMonthOffset((o) => o + 1)}
-            aria-label="Next month"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-input)] bg-transparent text-[var(--text-secondary)] transition-colors hover:border-[var(--border-bracket)] hover:text-[var(--text-primary)]"
-          >
-            <ChevronRight className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      </div>
-
-      {/* Legend */}
-      <div className="flex items-center gap-4 font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-secondary)]" />
-          Started
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-primary)]" />
-          Completed
-        </span>
-      </div>
-
-      {/* Weekday Grid */}
-      <div className="grid grid-cols-7 gap-1">
-        {WEEKDAY_HEADERS.map((wd) => (
-          <div
-            key={wd}
-            className="pb-1 text-center font-mono text-xs uppercase tracking-wider text-[var(--text-muted)]"
-          >
-            {wd}
-          </div>
-        ))}
-
-        {Array.from({ length: leadingEmptyDays }).map((_, i) => (
-          <div key={`empty-${i}`} aria-hidden="true" />
-        ))}
-
-        {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((day) => {
-          const iso = formatIso(viewYear, viewMonth, day);
-          const dayEvents = eventsByDate.get(iso) ?? [];
-          const hasStarted = dayEvents.some((e) => e.kind === "started");
-          const hasCompleted = dayEvents.some((e) => e.kind === "completed");
-          const isSelected = activeIsoDate === iso;
-          const isToday = referenceIsoDate === iso;
-
-          return (
-            <button
-              key={iso}
-              type="button"
-              onClick={() => setSelectedIsoDate(iso)}
-              aria-label={`Select ${iso}`}
-              className={cn(
-                "flex flex-col items-center justify-center gap-1 rounded-none border text-xs transition-colors",
-                compact ? "h-9" : "h-10",
-                isSelected
-                  ? "border-[var(--accent-secondary)] bg-[var(--bg-surface-elevated)] font-medium text-[var(--text-primary)]"
-                  : isToday
-                    ? "border-[var(--border-bracket)] bg-transparent text-[var(--text-primary)]"
-                    : "border-[var(--border-hairline)] bg-transparent text-[var(--text-muted)] hover:border-[var(--border-input)] hover:text-[var(--text-secondary)]"
-              )}
-            >
-              <span className="font-mono tabular-nums">{day}</span>
-              <span className="flex h-1.5 items-center gap-1">
-                {hasStarted && (
-                  <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-secondary)]" />
-                )}
-                {hasCompleted && (
-                  <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-primary)]" />
-                )}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Selected Day Log (Frameless hairline rows) */}
-      <div className="space-y-2.5 pt-1">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-xs tabular-nums text-[var(--text-primary)]">
-            {activeIsoDate}
-          </span>
-          <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
-            {selectedEvents.length} {selectedEvents.length === 1 ? "entry" : "entries"}
-            {selectedEvents.length > 5 ? " · Scroll" : ""}
-          </span>
-        </div>
-
-        {selectedEvents.length === 0 ? (
-          <p className="border-t border-[var(--border-hairline)] py-3 text-[13px] leading-relaxed text-[var(--text-muted)]">
-            No consultations recorded on this date.
-          </p>
-        ) : (
-          <ul
-            aria-label={`Activity entries for ${activeIsoDate}`}
-            className="max-h-[206px] divide-y divide-[var(--border-hairline)] overflow-y-auto border-y border-[var(--border-hairline)] pr-1"
-          >
-            {selectedEvents.map((evt, idx) => {
-              const metrics =
-                evt.kind === "completed"
-                  ? resolveSessionMetrics(evt.session)
-                  : null;
-              return (
-                <li
-                  key={`${evt.session.id}-${evt.kind}-${idx}`}
-                  className="flex items-center justify-between gap-2 py-2.5 text-[13px]"
-                >
-                  <div className="min-w-0 truncate">
-                    <span className="font-normal text-[var(--text-primary)]">
-                      {evt.session.patientName}
-                    </span>
-                    <span className="text-[var(--text-muted)]">
-                      {" "}
-                      · {evt.session.roleName}
-                    </span>
-                  </div>
-
-                  <span
-                    className={cn(
-                      "shrink-0 font-mono text-xs tabular-nums",
-                      evt.kind === "completed"
-                        ? "text-[var(--accent-primary)]"
-                        : "text-[var(--accent-secondary)]"
-                    )}
-                  >
-                    {evt.kind === "completed" && metrics
-                      ? `Completed · ${metrics.overallPct}%`
-                      : "Started"}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
+    <>
+      <ViewfinderFrame
+        className={cn(
+          "border border-[var(--border-hairline)] bg-[var(--bg-canvas)]",
+          compact ? "space-y-3.5 p-4" : "flex flex-col gap-4 p-5",
+          className
         )}
-      </div>
-    </section>
+      >
+        {/* Header + Month Navigation */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-3">
+          <div className="flex items-center gap-2.5">
+            <CalendarDays className="h-4 w-4 text-[var(--accent-primary)]" />
+            <div>
+              <span className="block font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                Cadence Archive
+              </span>
+              <h2
+                className={cn(
+                  "font-semibold tracking-[-0.03em] text-[var(--text-primary)]",
+                  compact ? "text-sm" : "text-base"
+                )}
+              >
+                Learning Calendar
+              </h2>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setMonthOffset((o) => o - 1)}
+              aria-label="Previous month"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-input)] bg-transparent text-[var(--text-secondary)] transition-colors hover:border-[var(--border-bracket)] hover:text-[var(--text-primary)]"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+            <span className="min-w-[120px] text-center font-mono text-xs font-medium text-[var(--text-primary)]">
+              {MONTH_NAMES[viewMonth]} {viewYear}
+            </span>
+            <button
+              type="button"
+              onClick={() => setMonthOffset((o) => o + 1)}
+              aria-label="Next month"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-input)] bg-transparent text-[var(--text-secondary)] transition-colors hover:border-[var(--border-bracket)] hover:text-[var(--text-primary)]"
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Legend + Hint */}
+        <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+          <div className="flex items-center gap-4">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-secondary)]" />
+              Started
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-primary)]" />
+              Completed
+            </span>
+          </div>
+          <span className="hidden normal-case tracking-normal sm:inline">
+            Select a date to inspect logs
+          </span>
+        </div>
+
+        {/* Weekday Grid */}
+        <div className="grid grid-cols-7 gap-1">
+          {WEEKDAY_HEADERS.map((wd) => (
+            <div
+              key={wd}
+              className="pb-1 text-center font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]"
+            >
+              {wd}
+            </div>
+          ))}
+
+          {Array.from({ length: leadingEmptyDays }).map((_, i) => (
+            <div key={`empty-${i}`} aria-hidden="true" />
+          ))}
+
+          {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((day) => {
+            const iso = formatIso(viewYear, viewMonth, day);
+            const dayEvents = eventsByDate.get(iso) ?? [];
+            const hasStarted = dayEvents.some((e) => e.kind === "started");
+            const hasCompleted = dayEvents.some((e) => e.kind === "completed");
+            const isSelected = isDrawerOpen && activeIsoDate === iso;
+            const isToday = referenceIsoDate === iso;
+
+            return (
+              <button
+                key={iso}
+                type="button"
+                onClick={() => handleSelectDay(iso)}
+                aria-label={`Select ${iso}`}
+                className={cn(
+                  "flex flex-col items-center justify-center gap-1 rounded-none border text-xs transition-colors",
+                  compact ? "h-9" : "h-10",
+                  isSelected
+                    ? "border-[var(--accent-primary)] bg-[var(--bg-surface-elevated)] font-medium text-[var(--text-primary)]"
+                    : isToday
+                      ? "border-[var(--border-bracket)] bg-transparent text-[var(--text-primary)]"
+                      : "border-[var(--border-hairline)] bg-transparent text-[var(--text-muted)] hover:border-[var(--border-input)] hover:text-[var(--text-secondary)]"
+                )}
+              >
+                <span className="font-mono tabular-nums">{day}</span>
+                <span className="flex h-1.5 items-center gap-1">
+                  {hasStarted && (
+                    <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-secondary)]" />
+                  )}
+                  {hasCompleted && (
+                    <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-primary)]" />
+                  )}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </ViewfinderFrame>
+
+      {/* Slide-Over Drawer: Day Activity Log */}
+      <SlideOverDrawer
+        open={isDrawerOpen}
+        onClose={() => setIsDrawerOpen(false)}
+        eyebrow="Learning Calendar"
+        title={activeIsoDate}
+        icon={<CalendarDays className="h-5 w-5" />}
+        badge={
+          <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums text-[var(--accent-primary)]">
+            {selectedEvents.length}{" "}
+            {selectedEvents.length === 1 ? "entry" : "entries"}
+          </span>
+        }
+        width="md"
+      >
+        <div className="space-y-5">
+          {/* Day Navigation + Summary */}
+          <div className="flex items-center justify-between gap-2 rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-3.5 py-2.5">
+            <button
+              type="button"
+              onClick={() => setSelectedIsoDate(shiftIsoDate(activeIsoDate, -1))}
+              aria-label="Previous day"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-input)] bg-transparent text-[var(--text-secondary)] transition-colors hover:border-[var(--border-bracket)] hover:text-[var(--text-primary)]"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+
+            <div className="flex items-center gap-3 font-mono text-[11px] tabular-nums">
+              <span className="inline-flex items-center gap-1.5 text-[var(--accent-secondary)]">
+                <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-secondary)]" />
+                {startedCount} started
+              </span>
+              <span className="text-[var(--border-hairline)]">·</span>
+              <span className="inline-flex items-center gap-1.5 text-[var(--accent-primary)]">
+                <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-primary)]" />
+                {completedCount} completed
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setSelectedIsoDate(shiftIsoDate(activeIsoDate, 1))}
+              aria-label="Next day"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-input)] bg-transparent text-[var(--text-secondary)] transition-colors hover:border-[var(--border-bracket)] hover:text-[var(--text-primary)]"
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {selectedEvents.length === 0 ? (
+            <div className="rounded-none border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] p-6 text-center text-xs text-[var(--text-muted)]">
+              No consultations started or completed on {activeIsoDate}.
+            </div>
+          ) : (
+            <ul
+              aria-label={`Activity entries for ${activeIsoDate}`}
+              className="divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]"
+            >
+              {selectedEvents.map((evt, idx) => {
+                const metrics =
+                  evt.kind === "completed"
+                    ? resolveSessionMetrics(evt.session)
+                    : null;
+                return (
+                  <li
+                    key={`${evt.session.id}-${evt.kind}-${idx}`}
+                    className="flex flex-col gap-2 py-3.5"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="truncate text-sm font-medium text-[var(--text-primary)]">
+                          {evt.session.patientName}
+                        </div>
+                        <div className="truncate font-mono text-xs text-[var(--text-muted)]">
+                          {evt.session.roleName} · Lv.{evt.session.difficulty}
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2">
+                        {evt.session.elapsedSeconds > 0 && (
+                          <TimerBadge seconds={evt.session.elapsedSeconds} />
+                        )}
+                        <span
+                          className={cn(
+                            "rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums",
+                            evt.kind === "completed"
+                              ? "border-[var(--accent-primary)]/45 bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]"
+                              : "border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] text-[var(--accent-secondary)]"
+                          )}
+                        >
+                          {evt.kind === "completed" && metrics
+                            ? `Completed · ${metrics.overallPct}%`
+                            : "Started"}
+                        </span>
+                      </div>
+                    </div>
+
+                    {evt.kind === "completed" && (
+                      <div className="flex justify-end">
+                        <Link
+                          href={`/results?sessionId=${encodeURIComponent(evt.session.id)}`}
+                          className="font-mono text-xs text-[var(--text-secondary)] transition-colors hover:text-[var(--accent-primary)]"
+                        >
+                          Open full report →
+                        </Link>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </SlideOverDrawer>
+    </>
   );
 }

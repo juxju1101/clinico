@@ -2,21 +2,32 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Award, CheckCircle2, Clock, Target } from "lucide-react";
+import {
+  Award,
+  CheckCircle2,
+  Clock,
+  Flame,
+  Target,
+  TrendingUp,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getPerformanceTier } from "@/lib/profile-stats";
 import { useProfileStats } from "@/hooks/useProfileStats";
+import { ProfileCard } from "@/components/profile/ProfileCard";
 import {
   ActivityCalendar,
-  CollapsiblePanel,
+  Button,
   DesktopFrame,
   DesktopHeader,
   LidarDotMatrix,
   ProgressBar,
+  SlideOverDrawer,
   StatCard,
   TimerBadge,
   ViewfinderFrame,
 } from "@/components/ui";
+
+type ProfileDrawer = "score" | "consultations" | null;
 
 function formatDuration(seconds: number): string {
   const mins = Math.floor(seconds / 60);
@@ -29,8 +40,7 @@ export function DesktopProfileView() {
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(
     null
   );
-  const [isCompetenciesOpen, setIsCompetenciesOpen] = useState(false);
-  const [isConsultationLogOpen, setIsConsultationLogOpen] = useState(false);
+  const [activeDrawer, setActiveDrawer] = useState<ProfileDrawer>(null);
 
   const activeSession = useMemo(() => {
     if (stats.completedSessions.length === 0) return undefined;
@@ -40,11 +50,18 @@ export function DesktopProfileView() {
     );
   }, [stats.completedSessions, selectedSessionId]);
 
+  const topSkill = useMemo(() => {
+    if (stats.completedCount === 0 || stats.skillAverages.length === 0) {
+      return null;
+    }
+    return [...stats.skillAverages].sort((a, b) => b.percentage - a.percentage)[0];
+  }, [stats.completedCount, stats.skillAverages]);
+
   return (
     <DesktopFrame label="Practitioner profile and performance statistics">
       <DesktopHeader
         brand="Clinico"
-        subtitle="Clinical Archive"
+        subtitle="Learning Profile"
         backLabel="Overview"
         backHref="/"
         showProfileButton={false}
@@ -56,15 +73,15 @@ export function DesktopProfileView() {
         }
       />
 
-      <main className="flex w-full flex-1 flex-col gap-12 px-6 py-12 sm:px-8 lg:px-12 lg:py-14">
-        {/* Editorial Header */}
-        <header className="flex flex-col justify-between gap-4 border-b border-[var(--border-hairline)] pb-7 lg:flex-row lg:items-end">
+      <main className="flex w-full flex-1 flex-col gap-6 px-6 py-8 sm:px-8 lg:px-12 lg:py-9">
+        {/* Editorial Section Header */}
+        <header className="flex flex-col justify-between gap-3 border-b border-[var(--border-hairline)] pb-5 lg:flex-row lg:items-end">
           <div>
-            <div className="font-mono text-xs uppercase tracking-[0.14em] text-[var(--text-muted)]">
-              Clinical Telemetry // Archive
-            </div>
-            <h1 className="mt-2.5 text-3xl font-semibold leading-[1.05] tracking-[-0.03em] text-[var(--text-primary)] lg:text-4xl">
-              Every session kept, every finding named.
+            <span className="font-mono text-xs uppercase tracking-[0.14em] text-[var(--text-muted)]">
+              Practitioner Telemetry // Archive
+            </span>
+            <h1 className="mt-1.5 text-2xl font-semibold leading-[1.08] tracking-[-0.03em] text-[var(--text-primary)] lg:text-3xl">
+              Learning Profile
             </h1>
           </div>
 
@@ -79,350 +96,428 @@ export function DesktopProfileView() {
           </div>
         </header>
 
-        {/* Top Row: Cadence Instrument (Left) + 4 Expandable Telemetry StatCards (Right) */}
+        {/* Row 1: Profile Card (5/12) + Compact Clinical Consistency Hero (7/12) */}
         <section
-          aria-label="Overall progress and learning cadence"
-          className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12"
+          aria-label="Student profile and learning streak"
+          className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12"
         >
-          {/* Learning Cadence & 7-Day Streak Frame */}
-          <ViewfinderFrame className="relative overflow-hidden bg-[var(--bg-canvas)] p-6 lg:col-span-5">
+          <div className="lg:col-span-5">
+            <ProfileCard className="h-full" />
+          </div>
+
+          <ViewfinderFrame className="relative flex h-full flex-col justify-between gap-4 overflow-hidden border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-5 lg:col-span-7 lg:px-6 lg:py-5">
             <LidarDotMatrix variant="grid" />
 
-            <div className="relative z-10 flex flex-col gap-6">
-              <div className="flex items-start justify-between gap-4">
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] text-[var(--accent-primary)]">
+                  <Flame className="h-4 w-4" />
+                </div>
                 <div>
-                  <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                    Learning Cadence
+                  <span className="block font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                    Clinical Consistency
                   </span>
-                  <div className="mt-2 flex items-baseline gap-1.5">
-                    <span className="text-[48px] font-semibold leading-[1.05] tracking-[-0.03em] tabular-nums text-[var(--text-primary)]">
-                      {stats.currentStreakDays}
-                    </span>
+                  <h2 className="mt-0.5 text-xl font-semibold leading-tight tracking-[-0.03em] tabular-nums text-[var(--text-primary)]">
+                    {stats.currentStreakDays}{" "}
                     <span className="text-sm font-normal text-[var(--text-muted)]">
                       {stats.currentStreakDays === 1 ? "day" : "days"}
                     </span>
-                  </div>
-                </div>
-
-                <div className="rounded-none border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-3 py-2 text-right">
-                  <div className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                    Best Streak
-                  </div>
-                  <div className="mt-0.5 font-mono text-sm font-normal tabular-nums text-[var(--text-primary)]">
-                    {stats.longestStreakDays}d
-                  </div>
+                  </h2>
                 </div>
               </div>
 
-              {/* 7-day cadence grid */}
-              <div className="grid grid-cols-7 gap-1.5">
-                {stats.weeklyActivity.map((day) => (
-                  <div
-                    key={day.isoDate}
-                    className={cn(
-                      "flex flex-col items-center gap-2 rounded-none border py-2.5 text-center",
-                      day.active
-                        ? "border-[var(--accent-primary)]/45 bg-[var(--bg-surface-elevated)] text-[var(--text-primary)]"
-                        : "border-[var(--border-hairline)] bg-transparent text-[var(--text-muted)]"
-                    )}
-                  >
-                    <span className="font-mono text-xs uppercase">
-                      {day.shortLabel}
-                    </span>
-                    <span
-                      className={cn(
-                        "h-[5px] w-[5px] rounded-full",
-                        day.active
-                          ? "bg-[var(--accent-primary)]"
-                          : "bg-[var(--dot-subtle)]"
-                      )}
-                    />
-                  </div>
-                ))}
-              </div>
-
-              <div className="border-t border-[var(--border-hairline)] pt-4">
-                <ProgressBar
-                  label={`Cadence milestone (${stats.currentStreakDays}/${stats.nextMilestoneDays} days)`}
-                  percentage={stats.streakGoalPct}
-                  size="sm"
-                />
+              <div className="flex items-center gap-3">
+                <div className="hidden w-40 sm:block xl:w-48">
+                  <ProgressBar
+                    label={`Goal ${stats.currentStreakDays}/${stats.nextMilestoneDays}d`}
+                    percentage={stats.streakGoalPct}
+                    size="sm"
+                  />
+                </div>
+                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums text-[var(--accent-primary)]">
+                  Best {stats.longestStreakDays}d
+                </span>
               </div>
             </div>
-          </ViewfinderFrame>
 
-          {/* 2x2 Expandable Telemetry StatCards */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-7">
-            <StatCard
-              label="Overall Clinical Score"
-              value={stats.overallScorePct}
-              unit="%"
-              icon={<Award className="h-3.5 w-3.5 text-[var(--accent-primary)]" />}
-              expanded={isCompetenciesOpen}
-              onAction={() => setIsCompetenciesOpen((prev) => !prev)}
-              actionLabel={
-                isCompetenciesOpen
-                  ? "Hide clinical competency breakdown"
-                  : "Show clinical competency breakdown"
-              }
-              className={cn(isCompetenciesOpen && "sm:col-span-2")}
-            >
-              {isCompetenciesOpen && (
-                <div className="space-y-3.5">
-                  <div className="flex items-baseline justify-between font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                    <span>Clinical Competencies</span>
-                    <span className="tabular-nums text-[var(--accent-secondary)]">
-                      Avg {stats.overallScorePct}%
-                    </span>
-                  </div>
-                  <div className="divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
-                    {stats.skillAverages.map((skill) => (
-                      <div key={skill.key} className="py-3">
-                        <ProgressBar
-                          label={skill.label}
-                          percentage={skill.percentage}
-                          tone={skill.percentage >= 85 ? "primary" : "secondary"}
-                          size="sm"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </StatCard>
-
-            <StatCard
-              label="Case Completion Rate"
-              value={stats.completionRatePct}
-              unit="%"
-              icon={<Target className="h-3.5 w-3.5 text-[var(--accent-secondary)]" />}
-            />
-
-            <StatCard
-              label="Consultations Completed"
-              value={stats.completedCount}
-              unit={stats.completedCount === 1 ? "case" : "cases"}
-              icon={
-                <CheckCircle2 className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-              }
-              expanded={isConsultationLogOpen}
-              onAction={() => setIsConsultationLogOpen((prev) => !prev)}
-              actionLabel={
-                isConsultationLogOpen
-                  ? "Hide consultation log"
-                  : "Show consultation log"
-              }
-              className={cn(isConsultationLogOpen && "sm:col-span-2")}
-            >
-              {isConsultationLogOpen &&
-                (stats.completedSessions.length === 0 ? (
-                  <p className="py-3 text-[13px] leading-relaxed text-[var(--text-muted)]">
-                    Complete your first consultation to inspect individual
-                    session telemetry.
-                  </p>
-                ) : (
-                  <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-                    {/* Consultation Log List */}
-                    <ul className="divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] xl:col-span-5">
-                      {stats.completedSessions.map((session) => {
-                        const isSelected = activeSession?.id === session.id;
-                        return (
-                          <li key={session.id}>
-                            <button
-                              type="button"
-                              onClick={() => setSelectedSessionId(session.id)}
-                              className={cn(
-                                "flex w-full items-center justify-between gap-3 px-2.5 py-3 text-left transition-colors",
-                                isSelected
-                                  ? "bg-[var(--bg-surface-elevated)]"
-                                  : "hover:bg-[var(--bg-surface-hover)]"
-                              )}
-                            >
-                              <div className="flex min-w-0 items-center gap-2.5">
-                                <span
-                                  className={cn(
-                                    "h-[5px] w-[5px] shrink-0 rounded-full",
-                                    isSelected
-                                      ? "bg-[var(--accent-primary)]"
-                                      : "bg-[var(--dot-subtle)]"
-                                  )}
-                                />
-                                <div className="min-w-0">
-                                  <div className="truncate text-[13px] font-medium text-[var(--text-primary)]">
-                                    {session.patientName}
-                                  </div>
-                                  <div className="truncate font-mono text-xs tabular-nums text-[var(--text-muted)]">
-                                    {session.roleName} · Lv.{session.difficulty}{" "}
-                                    · {formatDuration(session.elapsedSeconds)}
-                                  </div>
-                                </div>
-                              </div>
-
-                              <span className="shrink-0 font-mono text-xs tabular-nums text-[var(--accent-primary)]">
-                                {session.resolvedMetrics.overallPct}%
-                              </span>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-
-                    {/* Selected Consultation Sharp Detail Readout */}
-                    {activeSession && (
-                      <div className="flex flex-col justify-between gap-4 rounded-none border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] p-5 xl:col-span-7">
-                        <div className="space-y-4">
-                          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border-hairline)] pb-3.5">
-                            <div>
-                              <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                                {activeSession.roleName} · Lv.
-                                {activeSession.difficulty}
-                              </div>
-                              <h3 className="mt-1 text-base font-medium text-[var(--text-primary)]">
-                                {activeSession.patientName}
-                              </h3>
-                              <p className="mt-0.5 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                                {activeSession.patientMeta}
-                              </p>
-                            </div>
-
-                            <div className="flex flex-col items-end gap-1.5">
-                              <span className="font-mono text-2xl font-semibold tracking-[-0.03em] tabular-nums text-[var(--text-primary)]">
-                                {activeSession.resolvedMetrics.overallPct}%
-                              </span>
-                              <div className="flex items-center gap-2.5">
-                                <span className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--accent-primary)]">
-                                  {
-                                    getPerformanceTier(
-                                      activeSession.resolvedMetrics.overallPct
-                                    ).label
-                                  }
-                                </span>
-                                <TimerBadge
-                                  seconds={activeSession.elapsedSeconds}
-                                />
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="space-y-3">
-                            <ProgressBar
-                              label="History Completeness"
-                              percentage={
-                                activeSession.resolvedMetrics
-                                  .historyCompletenessPct
-                              }
-                              size="sm"
-                            />
-                            <ProgressBar
-                              label="Rapport & Empathy"
-                              percentage={
-                                activeSession.resolvedMetrics.rapportEmpathyPct
-                              }
-                              size="sm"
-                            />
-                            <ProgressBar
-                              label="Question Structure"
-                              percentage={
-                                activeSession.resolvedMetrics
-                                  .questionStructurePct
-                              }
-                              tone="secondary"
-                              size="sm"
-                            />
-                            <ProgressBar
-                              label="Red Flag Recognition"
-                              percentage={
-                                activeSession.resolvedMetrics
-                                  .redFlagRecognitionPct
-                              }
-                              size="sm"
-                            />
-                            <ProgressBar
-                              label="Next-Step Management"
-                              percentage={
-                                activeSession.resolvedMetrics
-                                  .nextStepManagementPct
-                              }
-                              tone="secondary"
-                              size="sm"
-                            />
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--text-muted)]">
-                          <span className="font-mono tabular-nums">
-                            {activeSession.messages.length} turns ·{" "}
-                            {activeSession.completedAt ??
-                              activeSession.updatedAt}
-                          </span>
-                          <Link
-                            href={`/results?sessionId=${encodeURIComponent(activeSession.id)}`}
-                            className="font-mono text-xs text-[var(--text-primary)] transition-colors hover:text-[var(--accent-primary)]"
-                          >
-                            Open full report →
-                          </Link>
-                        </div>
-                      </div>
+            {/* 7-day horizontal visual streak tracker */}
+            <div className="relative z-10 grid grid-cols-7 gap-1.5">
+              {stats.weeklyActivity.map((day) => (
+                <div
+                  key={day.isoDate}
+                  className={cn(
+                    "flex items-center justify-center gap-1.5 rounded-none border py-2 text-center transition-colors",
+                    day.active
+                      ? "border-[var(--accent-primary)]/45 bg-[var(--bg-surface-elevated)] text-[var(--text-primary)]"
+                      : "border-[var(--border-hairline)] bg-transparent text-[var(--text-muted)]"
+                  )}
+                >
+                  <span className="font-mono text-[11px] uppercase">
+                    {day.shortLabel}
+                  </span>
+                  <span
+                    className={cn(
+                      "h-[5px] w-[5px] rounded-full",
+                      day.active
+                        ? "bg-[var(--accent-primary)]"
+                        : "bg-[var(--dot-subtle)]"
                     )}
-                  </div>
-                ))}
-            </StatCard>
-
-            <StatCard
-              label="Total Practice Time"
-              value={stats.totalMinutes}
-              unit="min"
-              icon={<Clock className="h-3.5 w-3.5 text-[var(--accent-secondary)]" />}
-            />
-          </div>
+                  />
+                </div>
+              ))}
+            </div>
+          </ViewfinderFrame>
         </section>
 
-        {/* Bottom Split: Collapsible Specialty Coverage (Left) + Activity Calendar (Right) */}
+        {/* Row 2: 4 Fixed StatCards in a single unified row (details open in right drawer) */}
         <section
-          aria-label="Specialty coverage and activity calendar"
-          className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12"
+          aria-label="Clinical performance metrics"
+          className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
         >
-          <div className="lg:col-span-5">
-            <CollapsiblePanel
-              eyebrow="01 / Disciplines"
-              title="Specialty Coverage"
-              badge={
-                <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
-                  {stats.specialtyStats.length} departments
+          <StatCard
+            label="Overall Clinical Score"
+            value={stats.overallScorePct}
+            unit="%"
+            icon={<Award className="h-4 w-4 text-[var(--accent-primary)]" />}
+            expanded={activeDrawer === "score"}
+            onAction={() =>
+              setActiveDrawer((prev) => (prev === "score" ? null : "score"))
+            }
+            actionLabel="Open overall clinical score breakdown"
+          />
+
+          <StatCard
+            label="Case Completion Rate"
+            value={stats.completionRatePct}
+            unit="%"
+            icon={<Target className="h-4 w-4 text-[var(--accent-secondary)]" />}
+          />
+
+          <StatCard
+            label="Consultations Completed"
+            value={stats.completedCount}
+            unit={stats.completedCount === 1 ? "case" : "cases"}
+            icon={
+              <CheckCircle2 className="h-4 w-4 text-[var(--accent-primary)]" />
+            }
+            expanded={activeDrawer === "consultations"}
+            onAction={() =>
+              setActiveDrawer((prev) =>
+                prev === "consultations" ? null : "consultations"
+              )
+            }
+            actionLabel="Open completed consultations breakdown"
+          />
+
+          <StatCard
+            label="Total Practice Time"
+            value={stats.totalMinutes}
+            unit="min"
+            icon={<Clock className="h-4 w-4 text-[var(--accent-secondary)]" />}
+          />
+        </section>
+
+        {/* Row 3: Specialty Breakdown (Left 5/12) + Activity Calendar (Right 7/12) */}
+        <section
+          aria-label="Specialty breakdown and activity calendar"
+          className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12"
+        >
+          <div className="flex flex-col lg:col-span-5">
+            <ViewfinderFrame className="flex h-full flex-col border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+              <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
+                <div className="flex items-center gap-2.5">
+                  <TrendingUp className="h-4 w-4 text-[var(--accent-secondary)]" />
+                  <h2 className="text-base font-semibold tracking-[-0.03em] text-[var(--text-primary)]">
+                    Specialty Breakdown
+                  </h2>
+                </div>
+                <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-2.5 py-0.5 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+                  {stats.specialtyStats.length} Departments
                 </span>
-              }
-            >
-              <div className="divide-y divide-[var(--border-hairline)]">
+              </div>
+
+              <div className="flex flex-1 flex-col justify-between gap-3 px-5 py-4">
                 {stats.specialtyStats.map(
-                  ({ role, completedCount, averagePct }) => (
-                    <div key={role.id} className="py-3 first:pt-0 last:pb-0">
-                      <ProgressBar
-                        label={role.name}
-                        sublabel={
-                          completedCount > 0
-                            ? `${completedCount} ${completedCount === 1 ? "case" : "cases"}`
-                            : "Not yet practiced"
-                        }
-                        percentage={averagePct}
-                        tone={completedCount > 0 ? "primary" : "secondary"}
-                        size="sm"
-                      />
-                    </div>
-                  )
+                  ({ role, completedCount, averagePct }) => {
+                    const Icon = role.icon;
+                    return (
+                      <div key={role.id} className="flex items-center gap-3">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] text-[var(--accent-primary)]">
+                          <Icon className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <ProgressBar
+                            label={role.name}
+                            sublabel={
+                              completedCount > 0
+                                ? `${completedCount} case${completedCount === 1 ? "" : "s"}`
+                                : "Not yet practiced"
+                            }
+                            percentage={averagePct}
+                            tone={completedCount > 0 ? "primary" : "secondary"}
+                            size="sm"
+                          />
+                        </div>
+                      </div>
+                    );
+                  }
                 )}
               </div>
-            </CollapsiblePanel>
+            </ViewfinderFrame>
           </div>
 
-          <div className="lg:col-span-7">
+          <div className="flex flex-col lg:col-span-7">
             <ActivityCalendar
               sessions={stats.sessions}
               referenceIsoDate={stats.referenceIsoDate}
-              className="border-t-0 pt-0"
+              className="h-full"
             />
           </div>
         </section>
       </main>
+
+      {/* Slide-Over Drawer: Overall Clinical Score */}
+      <SlideOverDrawer
+        open={activeDrawer === "score"}
+        onClose={() => setActiveDrawer(null)}
+        eyebrow="Clinical Performance"
+        title="Overall Clinical Score"
+        icon={<Award className="h-5 w-5" />}
+        badge={
+          <span className="rounded-full border border-[var(--accent-primary)]/45 bg-[var(--accent-primary-soft)] px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-[var(--accent-primary)]">
+            {stats.overallScorePct}% avg
+          </span>
+        }
+        width="md"
+      >
+        <div className="space-y-6">
+          {/* Corner-bracketed KPI strip */}
+          <ViewfinderFrame className="border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-4 py-3.5">
+            <dl className="grid grid-cols-3 divide-x divide-[var(--border-hairline)]">
+              <div className="pr-3">
+                <dt className="font-mono text-[11px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                  Evaluated
+                </dt>
+                <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-[var(--text-primary)]">
+                  {stats.completedCount} cases
+                </dd>
+              </div>
+              <div className="px-3">
+                <dt className="font-mono text-[11px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                  Completion
+                </dt>
+                <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-[var(--text-primary)]">
+                  {stats.completionRatePct}%
+                </dd>
+              </div>
+              <div className="pl-3">
+                <dt className="font-mono text-[11px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                  Top Skill
+                </dt>
+                <dd className="mt-1 truncate font-mono text-base font-semibold tabular-nums text-[var(--accent-secondary)]">
+                  {topSkill ? `${topSkill.percentage}%` : "—"}
+                </dd>
+              </div>
+            </dl>
+          </ViewfinderFrame>
+
+          <div className="divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
+            {stats.skillAverages.map((skill) => (
+              <div key={skill.key} className="py-3.5">
+                <ProgressBar
+                  label={skill.label}
+                  percentage={skill.percentage}
+                  tone={skill.percentage >= 85 ? "primary" : "secondary"}
+                  size="md"
+                />
+              </div>
+            ))}
+          </div>
+
+          <div className="flex justify-end">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setActiveDrawer("consultations")}
+            >
+              <CheckCircle2 className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+              View Consultations ({stats.completedCount})
+            </Button>
+          </div>
+        </div>
+      </SlideOverDrawer>
+
+      {/* Slide-Over Drawer: Consultations Completed */}
+      <SlideOverDrawer
+        open={activeDrawer === "consultations"}
+        onClose={() => setActiveDrawer(null)}
+        eyebrow="Consultation Archive"
+        title="Consultations Completed"
+        icon={<CheckCircle2 className="h-5 w-5" />}
+        badge={
+          <span className="rounded-full border border-[var(--accent-primary)]/45 bg-[var(--accent-primary-soft)] px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-[var(--accent-primary)]">
+            {stats.completedCount}
+          </span>
+        }
+        width="lg"
+      >
+        {stats.completedSessions.length === 0 ? (
+          <div className="rounded-none border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] p-8 text-center text-sm text-[var(--text-muted)]">
+            Complete your first consultation to see individual breakdown stats.
+          </div>
+        ) : (
+          <div className="space-y-5">
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+              {/* List of completed consultations */}
+              <ul className="max-h-[calc(100dvh-13rem)] divide-y divide-[var(--border-hairline)] overflow-y-auto border-y border-[var(--border-hairline)] pr-1 lg:col-span-5">
+                {stats.completedSessions.map((session) => {
+                  const isSelected = activeSession?.id === session.id;
+                  return (
+                    <li key={session.id}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSessionId(session.id)}
+                        className={cn(
+                          "flex w-full items-center justify-between gap-3 px-3 py-3 text-left transition-colors",
+                          isSelected
+                            ? "bg-[var(--bg-surface-elevated)]"
+                            : "hover:bg-[var(--bg-surface-hover)]"
+                        )}
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span
+                            className={cn(
+                              "h-[5px] w-[5px] shrink-0 rounded-full",
+                              isSelected
+                                ? "bg-[var(--accent-primary)]"
+                                : "bg-[var(--dot-subtle)]"
+                            )}
+                          />
+                          <div className="min-w-0">
+                            <div className="truncate text-[13px] font-medium text-[var(--text-primary)]">
+                              {session.patientName}
+                            </div>
+                            <div className="truncate font-mono text-xs tabular-nums text-[var(--text-muted)]">
+                              {session.roleName} · Lv.{session.difficulty} ·{" "}
+                              {formatDuration(session.elapsedSeconds)}
+                            </div>
+                          </div>
+                        </div>
+
+                        <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--accent-primary)]">
+                          {session.resolvedMetrics.overallPct}%
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              {/* Selected individual consultation detailed percentages */}
+              {activeSession && (
+                <ViewfinderFrame className="flex flex-col justify-between gap-5 border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] p-5 lg:col-span-7">
+                  <div className="space-y-5">
+                    <div className="flex flex-wrap items-start justify-between gap-2.5 border-b border-[var(--border-hairline)] pb-4">
+                      <div>
+                        <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                          {activeSession.roleName} · Lv.
+                          {activeSession.difficulty}
+                        </span>
+                        <h3 className="mt-1 text-lg font-semibold tracking-[-0.03em] text-[var(--text-primary)]">
+                          {activeSession.patientName}
+                        </h3>
+                        <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                          {activeSession.patientMeta}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-col items-end gap-1.5">
+                        <span className="font-mono text-2xl font-semibold tracking-[-0.03em] tabular-nums text-[var(--text-primary)]">
+                          {activeSession.resolvedMetrics.overallPct}%
+                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--accent-primary)]">
+                            {
+                              getPerformanceTier(
+                                activeSession.resolvedMetrics.overallPct
+                              ).label
+                            }
+                          </span>
+                          <TimerBadge seconds={activeSession.elapsedSeconds} />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-3.5">
+                      <ProgressBar
+                        label="History Completeness"
+                        percentage={
+                          activeSession.resolvedMetrics.historyCompletenessPct
+                        }
+                        size="sm"
+                      />
+                      <ProgressBar
+                        label="Rapport & Empathy"
+                        percentage={
+                          activeSession.resolvedMetrics.rapportEmpathyPct
+                        }
+                        size="sm"
+                      />
+                      <ProgressBar
+                        label="Question Structure"
+                        percentage={
+                          activeSession.resolvedMetrics.questionStructurePct
+                        }
+                        tone="secondary"
+                        size="sm"
+                      />
+                      <ProgressBar
+                        label="Red Flag Recognition"
+                        percentage={
+                          activeSession.resolvedMetrics.redFlagRecognitionPct
+                        }
+                        size="sm"
+                      />
+                      <ProgressBar
+                        label="Next-Step Management"
+                        percentage={
+                          activeSession.resolvedMetrics.nextStepManagementPct
+                        }
+                        tone="secondary"
+                        size="sm"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--text-muted)]">
+                    <span className="font-mono tabular-nums">
+                      {activeSession.messages.length} conversation turns ·{" "}
+                      {activeSession.completedAt ?? activeSession.updatedAt}
+                    </span>
+                    <Link
+                      href={`/results?sessionId=${encodeURIComponent(activeSession.id)}`}
+                      className="font-mono text-xs text-[var(--text-primary)] transition-colors hover:text-[var(--accent-primary)]"
+                    >
+                      Open full report →
+                    </Link>
+                  </div>
+                </ViewfinderFrame>
+              )}
+            </div>
+
+            <div className="flex justify-end">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setActiveDrawer("score")}
+              >
+                <Award className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                View Overall Clinical Score ({stats.overallScorePct}%)
+              </Button>
+            </div>
+          </div>
+        )}
+      </SlideOverDrawer>
     </DesktopFrame>
   );
 }

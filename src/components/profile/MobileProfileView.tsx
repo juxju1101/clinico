@@ -8,30 +8,35 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  Flame,
   Target,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getPerformanceTier } from "@/lib/profile-stats";
 import { useProfileStats } from "@/hooks/useProfileStats";
+import { ProfileCard } from "@/components/profile/ProfileCard";
 import {
   ActivityCalendar,
+  Button,
   CollapsiblePanel,
   LidarDotMatrix,
   MobileFrame,
   MobileFrameHeader,
   ProgressBar,
+  SlideOverDrawer,
   StatCard,
   TimerBadge,
   ViewfinderFrame,
 } from "@/components/ui";
+
+type MobileProfileDrawer = "score" | "consultations" | null;
 
 export function MobileProfileView() {
   const stats = useProfileStats();
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(
     () => stats.completedSessions[0]?.id ?? null
   );
-  const [isCompetenciesOpen, setIsCompetenciesOpen] = useState(false);
-  const [isConsultationLogOpen, setIsConsultationLogOpen] = useState(false);
+  const [activeDrawer, setActiveDrawer] = useState<MobileProfileDrawer>(null);
 
   return (
     <MobileFrame label="Practitioner profile and statistics">
@@ -39,8 +44,8 @@ export function MobileProfileView() {
         backLabel="Overview"
         backHref="/"
         center={
-          <span className="text-xs font-normal text-[var(--text-primary)]">
-            Clinical Archive
+          <span className="text-xs font-medium text-[var(--text-primary)]">
+            Learning Profile
           </span>
         }
         right={
@@ -52,32 +57,37 @@ export function MobileProfileView() {
         showProfileButton={false}
       />
 
-      <div className="flex-1 space-y-6 overflow-y-auto px-4 py-5">
-        {/* Compact Cadence Frame */}
-        <ViewfinderFrame className="relative overflow-hidden bg-[var(--bg-canvas)] px-4 py-4">
+      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+        <ProfileCard compact />
+
+        {/* Streak Card */}
+        <ViewfinderFrame className="relative overflow-hidden border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-4 py-4">
           <LidarDotMatrix variant="grid" />
 
-          <div className="relative z-10 space-y-4">
+          <div className="relative z-10 space-y-3.5">
             <div className="flex items-center justify-between gap-2">
-              <div>
-                <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                  Learning Cadence
-                </span>
-                <div className="mt-1 flex items-baseline gap-1">
-                  <span className="text-3xl font-medium leading-[1.05] tracking-[-0.035em] tabular-nums text-[var(--text-primary)]">
-                    {stats.currentStreakDays}
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] text-[var(--accent-primary)]">
+                  <Flame className="h-4 w-4" />
+                </div>
+                <div>
+                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                    Learning Streak
                   </span>
-                  <span className="text-xs text-[var(--text-muted)]">
-                    {stats.currentStreakDays === 1 ? "day" : "days"}
-                  </span>
+                  <div className="text-lg font-semibold tracking-[-0.03em] tabular-nums text-[var(--text-primary)]">
+                    {stats.currentStreakDays}{" "}
+                    <span className="text-xs font-normal text-[var(--text-muted)]">
+                      {stats.currentStreakDays === 1 ? "day" : "days"}
+                    </span>
+                  </div>
                 </div>
               </div>
 
-              <div className="rounded-none border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-2.5 py-1.5 text-right">
-                <div className="font-mono text-xs uppercase text-[var(--text-muted)]">
+              <div className="rounded-none border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-2.5 py-1 text-right">
+                <div className="font-mono text-[10px] uppercase text-[var(--text-muted)]">
                   Best
                 </div>
-                <div className="font-mono text-xs tabular-nums text-[var(--text-primary)]">
+                <div className="font-mono text-xs font-medium tabular-nums text-[var(--text-primary)]">
                   {stats.longestStreakDays}d
                 </div>
               </div>
@@ -88,13 +98,13 @@ export function MobileProfileView() {
                 <div
                   key={day.isoDate}
                   className={cn(
-                    "flex flex-col items-center gap-1.5 rounded-none border py-1.5 text-center",
+                    "flex flex-col items-center gap-1 rounded-none border py-1.5 text-center",
                     day.active
                       ? "border-[var(--accent-primary)]/45 bg-[var(--bg-surface-elevated)] text-[var(--text-primary)]"
                       : "border-[var(--border-hairline)] bg-transparent text-[var(--text-muted)]"
                   )}
                 >
-                  <span className="font-mono text-xs uppercase">
+                  <span className="font-mono text-[10px] uppercase">
                     {day.shortLabel}
                   </span>
                   <span
@@ -110,51 +120,34 @@ export function MobileProfileView() {
             </div>
 
             <ProgressBar
-              label={`Cadence (${stats.currentStreakDays}/${stats.nextMilestoneDays}d)`}
+              label={`Next Goal (${stats.currentStreakDays}/${stats.nextMilestoneDays}d)`}
               percentage={stats.streakGoalPct}
               size="sm"
             />
           </div>
         </ViewfinderFrame>
 
-        {/* 2x2 Expandable StatCards */}
-        <div className="grid grid-cols-2 gap-3">
+        {/* General Overview Stats (Fixed 2x2 Grid, details open in slide-over drawer) */}
+        <div className="grid grid-cols-2 gap-2.5">
           <StatCard
             label="Overall Score"
             value={stats.overallScorePct}
             unit="%"
             icon={<Award className="h-3.5 w-3.5 text-[var(--accent-primary)]" />}
-            expanded={isCompetenciesOpen}
-            onAction={() => setIsCompetenciesOpen((prev) => !prev)}
-            actionLabel={
-              isCompetenciesOpen
-                ? "Hide clinical competency breakdown"
-                : "Show clinical competency breakdown"
+            expanded={activeDrawer === "score"}
+            onAction={() =>
+              setActiveDrawer((prev) => (prev === "score" ? null : "score"))
             }
-            className={cn("p-4", isCompetenciesOpen && "col-span-2")}
-          >
-            {isCompetenciesOpen && (
-              <div className="divide-y divide-[var(--border-hairline)]">
-                {stats.skillAverages.map((skill) => (
-                  <div key={skill.key} className="py-2.5 first:pt-0 last:pb-0">
-                    <ProgressBar
-                      label={skill.label}
-                      percentage={skill.percentage}
-                      tone={skill.percentage >= 85 ? "primary" : "secondary"}
-                      size="sm"
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
-          </StatCard>
+            actionLabel="Open overall clinical score breakdown"
+          />
 
           <StatCard
             label="Completion"
             value={stats.completionRatePct}
             unit="%"
-            icon={<Target className="h-3.5 w-3.5 text-[var(--accent-secondary)]" />}
-            className="p-4"
+            icon={
+              <Target className="h-3.5 w-3.5 text-[var(--accent-secondary)]" />
+            }
           />
 
           <StatCard
@@ -163,150 +156,30 @@ export function MobileProfileView() {
             icon={
               <CheckCircle2 className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
             }
-            expanded={isConsultationLogOpen}
-            onAction={() => setIsConsultationLogOpen((prev) => !prev)}
-            actionLabel={
-              isConsultationLogOpen
-                ? "Hide consultation log"
-                : "Show consultation log"
+            expanded={activeDrawer === "consultations"}
+            onAction={() =>
+              setActiveDrawer((prev) =>
+                prev === "consultations" ? null : "consultations"
+              )
             }
-            className={cn("p-4", isConsultationLogOpen && "col-span-2")}
-          >
-            {isConsultationLogOpen &&
-              (stats.completedSessions.length === 0 ? (
-                <p className="py-2 text-xs leading-relaxed text-[var(--text-muted)]">
-                  Finish a consultation to inspect individual percentages here.
-                </p>
-              ) : (
-                <ul className="divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
-                  {stats.completedSessions.map((session) => {
-                    const isExpanded = expandedSessionId === session.id;
-                    return (
-                      <li key={session.id}>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedSessionId(isExpanded ? null : session.id)
-                          }
-                          className={cn(
-                            "flex w-full items-center justify-between gap-2 px-1.5 py-2.5 text-left transition-colors",
-                            isExpanded
-                              ? "bg-[var(--bg-surface-elevated)]"
-                              : "hover:bg-[var(--bg-surface-hover)]"
-                          )}
-                        >
-                          <div className="flex min-w-0 items-center gap-2">
-                            <span
-                              className={cn(
-                                "h-[5px] w-[5px] shrink-0 rounded-full",
-                                isExpanded
-                                  ? "bg-[var(--accent-primary)]"
-                                  : "bg-[var(--dot-subtle)]"
-                              )}
-                            />
-                            <div className="min-w-0">
-                              <div className="truncate text-[13px] font-normal text-[var(--text-primary)]">
-                                {session.patientName}
-                              </div>
-                              <div className="truncate font-mono text-xs tabular-nums text-[var(--text-muted)]">
-                                {session.roleName} · Lv.{session.difficulty}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            <span className="font-mono text-xs tabular-nums text-[var(--accent-primary)]">
-                              {session.resolvedMetrics.overallPct}%
-                            </span>
-                            {isExpanded ? (
-                              <ChevronUp className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-                            ) : (
-                              <ChevronDown className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-                            )}
-                          </div>
-                        </button>
-
-                        {isExpanded && (
-                          <div className="space-y-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-3 py-3">
-                            <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
-                              <span className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--accent-primary)]">
-                                {
-                                  getPerformanceTier(
-                                    session.resolvedMetrics.overallPct
-                                  ).label
-                                }
-                              </span>
-                              <TimerBadge seconds={session.elapsedSeconds} />
-                            </div>
-
-                            <ProgressBar
-                              label="History Completeness"
-                              percentage={
-                                session.resolvedMetrics.historyCompletenessPct
-                              }
-                              size="sm"
-                            />
-                            <ProgressBar
-                              label="Rapport & Empathy"
-                              percentage={
-                                session.resolvedMetrics.rapportEmpathyPct
-                              }
-                              size="sm"
-                            />
-                            <ProgressBar
-                              label="Question Structure"
-                              percentage={
-                                session.resolvedMetrics.questionStructurePct
-                              }
-                              tone="secondary"
-                              size="sm"
-                            />
-                            <ProgressBar
-                              label="Red Flag Recognition"
-                              percentage={
-                                session.resolvedMetrics.redFlagRecognitionPct
-                              }
-                              size="sm"
-                            />
-                            <ProgressBar
-                              label="Next-Step Management"
-                              percentage={
-                                session.resolvedMetrics.nextStepManagementPct
-                              }
-                              tone="secondary"
-                              size="sm"
-                            />
-
-                            <div className="border-t border-[var(--border-hairline)] pt-2 text-right">
-                              <Link
-                                href={`/results?sessionId=${encodeURIComponent(session.id)}`}
-                                className="font-mono text-xs text-[var(--text-primary)] hover:text-[var(--accent-primary)]"
-                              >
-                                Open full report →
-                              </Link>
-                            </div>
-                          </div>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              ))}
-          </StatCard>
+            actionLabel="Open completed consultations breakdown"
+          />
 
           <StatCard
             label="Practice"
             value={stats.totalMinutes}
             unit="m"
-            icon={<Clock className="h-3.5 w-3.5 text-[var(--accent-secondary)]" />}
-            className="p-4"
+            icon={
+              <Clock className="h-3.5 w-3.5 text-[var(--accent-secondary)]" />
+            }
           />
         </div>
 
-        {/* Collapsible Specialty Coverage */}
+        {/* Specialty Breakdown */}
         <CollapsiblePanel
+          defaultOpen
           eyebrow="01 / Disciplines"
-          title="Specialty Coverage"
+          title="Specialty Breakdown"
           badge={
             <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
               {stats.specialtyStats.length}
@@ -314,26 +187,216 @@ export function MobileProfileView() {
           }
         >
           <div className="divide-y divide-[var(--border-hairline)]">
-            {stats.specialtyStats.map(({ role, completedCount, averagePct }) => (
-              <div key={role.id} className="py-2.5 first:pt-0 last:pb-0">
-                <ProgressBar
-                  label={role.name}
-                  sublabel={completedCount > 0 ? `(${completedCount})` : undefined}
-                  percentage={averagePct}
-                  tone={completedCount > 0 ? "primary" : "secondary"}
-                  size="sm"
-                />
-              </div>
-            ))}
+            {stats.specialtyStats.map(({ role, completedCount, averagePct }) => {
+              const Icon = role.icon;
+              return (
+                <div
+                  key={role.id}
+                  className="flex items-center gap-2.5 py-2.5 first:pt-0 last:pb-0"
+                >
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--accent-primary)]">
+                    <Icon className="h-3.5 w-3.5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <ProgressBar
+                      label={role.name}
+                      sublabel={
+                        completedCount > 0 ? `(${completedCount})` : undefined
+                      }
+                      percentage={averagePct}
+                      tone={completedCount > 0 ? "primary" : "secondary"}
+                      size="sm"
+                    />
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </CollapsiblePanel>
 
+        {/* Calendar underneath Specialty Breakdown */}
         <ActivityCalendar
           compact
           sessions={stats.sessions}
           referenceIsoDate={stats.referenceIsoDate}
         />
       </div>
+
+      {/* Slide-Over Drawer: Overall Clinical Score */}
+      <SlideOverDrawer
+        open={activeDrawer === "score"}
+        onClose={() => setActiveDrawer(null)}
+        eyebrow="Clinical Performance"
+        title="Overall Clinical Score"
+        icon={<Award className="h-5 w-5" />}
+        badge={
+          <span className="rounded-full border border-[var(--accent-primary)]/45 bg-[var(--accent-primary-soft)] px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-[var(--accent-primary)]">
+            {stats.overallScorePct}% avg
+          </span>
+        }
+      >
+        <div className="space-y-5">
+          <div className="divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
+            {stats.skillAverages.map((skill) => (
+              <div key={skill.key} className="py-3">
+                <ProgressBar
+                  label={skill.label}
+                  percentage={skill.percentage}
+                  tone={skill.percentage >= 85 ? "primary" : "secondary"}
+                  size="sm"
+                />
+              </div>
+            ))}
+          </div>
+
+          <div className="flex justify-end">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setActiveDrawer("consultations")}
+            >
+              <CheckCircle2 className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+              View Consultations ({stats.completedCount})
+            </Button>
+          </div>
+        </div>
+      </SlideOverDrawer>
+
+      {/* Slide-Over Drawer: Consultations Completed */}
+      <SlideOverDrawer
+        open={activeDrawer === "consultations"}
+        onClose={() => setActiveDrawer(null)}
+        eyebrow="Consultation Archive"
+        title="Consultations Completed"
+        icon={<CheckCircle2 className="h-5 w-5" />}
+        badge={
+          <span className="rounded-full border border-[var(--accent-primary)]/45 bg-[var(--accent-primary-soft)] px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-[var(--accent-primary)]">
+            {stats.completedCount}
+          </span>
+        }
+      >
+        {stats.completedSessions.length === 0 ? (
+          <div className="rounded-none border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] p-6 text-center text-xs text-[var(--text-muted)]">
+            Finish a consultation to see individual percentages here.
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <ul className="divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
+              {stats.completedSessions.map((session) => {
+                const isExpanded = expandedSessionId === session.id;
+                return (
+                  <li key={session.id}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedSessionId(isExpanded ? null : session.id)
+                      }
+                      className={cn(
+                        "flex w-full items-center justify-between gap-2 px-2 py-3 text-left transition-colors",
+                        isExpanded
+                          ? "bg-[var(--bg-surface-elevated)]"
+                          : "hover:bg-[var(--bg-surface-hover)]"
+                      )}
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-medium text-[var(--text-primary)]">
+                          {session.patientName}
+                        </div>
+                        <div className="truncate font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+                          {session.roleName} · Lv.{session.difficulty} ·{" "}
+                          {session.updatedAt}
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="font-mono text-xs font-semibold tabular-nums text-[var(--accent-primary)]">
+                          {session.resolvedMetrics.overallPct}%
+                        </span>
+                        {isExpanded ? (
+                          <ChevronUp className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                        )}
+                      </div>
+                    </button>
+
+                    {isExpanded && (
+                      <div className="space-y-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-3 py-3">
+                        <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
+                          <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-[var(--accent-primary)]">
+                            {
+                              getPerformanceTier(
+                                session.resolvedMetrics.overallPct
+                              ).label
+                            }
+                          </span>
+                          <TimerBadge seconds={session.elapsedSeconds} />
+                        </div>
+
+                        <ProgressBar
+                          label="History Completeness"
+                          percentage={
+                            session.resolvedMetrics.historyCompletenessPct
+                          }
+                          size="sm"
+                        />
+                        <ProgressBar
+                          label="Rapport & Empathy"
+                          percentage={session.resolvedMetrics.rapportEmpathyPct}
+                          size="sm"
+                        />
+                        <ProgressBar
+                          label="Question Structure"
+                          percentage={
+                            session.resolvedMetrics.questionStructurePct
+                          }
+                          tone="secondary"
+                          size="sm"
+                        />
+                        <ProgressBar
+                          label="Red Flag Recognition"
+                          percentage={
+                            session.resolvedMetrics.redFlagRecognitionPct
+                          }
+                          size="sm"
+                        />
+                        <ProgressBar
+                          label="Next-Step Management"
+                          percentage={
+                            session.resolvedMetrics.nextStepManagementPct
+                          }
+                          tone="secondary"
+                          size="sm"
+                        />
+
+                        <div className="border-t border-[var(--border-hairline)] pt-2 text-right">
+                          <Link
+                            href={`/results?sessionId=${encodeURIComponent(session.id)}`}
+                            className="font-mono text-xs text-[var(--text-primary)] hover:text-[var(--accent-primary)]"
+                          >
+                            Open full report →
+                          </Link>
+                        </div>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+
+            <div className="flex justify-end">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setActiveDrawer("score")}
+              >
+                <Award className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                View Overall Score ({stats.overallScorePct}%)
+              </Button>
+            </div>
+          </div>
+        )}
+      </SlideOverDrawer>
     </MobileFrame>
   );
 }
