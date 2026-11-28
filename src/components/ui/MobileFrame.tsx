@@ -7,6 +7,7 @@ import { useProfileStats } from "@/hooks/useProfileStats";
 import { useUserProfile } from "@/hooks/useUserProfile";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { ClinicoLogo } from "./ClinicoLogo";
 import { ProfileAvatar } from "./ProfileAvatar";
 
 export interface MobileFrameProps {
@@ -40,6 +41,8 @@ export interface MobileFrameHeaderProps {
   backLabel?: string;
   backHref?: string;
   onBack?: () => void;
+  onBrandClick?: () => void;
+  showBrand?: boolean;
   center?: ReactNode;
   right?: ReactNode;
   showProfileButton?: boolean;
@@ -48,10 +51,12 @@ export interface MobileFrameHeaderProps {
 }
 
 export function MobileFrameHeader({
-  brand = "Avelios",
+  brand = "Clinico",
   backLabel = "Back",
   backHref,
   onBack,
+  onBrandClick,
+  showBrand = true,
   center,
   right,
   showProfileButton = true,
@@ -86,14 +91,25 @@ export function MobileFrameHeader({
             <ArrowLeft className="h-4 w-4" />
             {backLabel}
           </button>
-        ) : (
-          <div className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-primary" />
-            <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-foreground">
-              {brand}
-            </span>
-          </div>
-        )}
+        ) : showBrand ? (
+          brand === "Clinico" || brand === "Avelios" ? (
+            <Link
+              href="/"
+              onClick={onBrandClick}
+              aria-label="Clinico home"
+              className="inline-flex items-center"
+            >
+              <ClinicoLogo size="sm" />
+            </Link>
+          ) : (
+            <div className="flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-primary" />
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-foreground">
+                {brand}
+              </span>
+            </div>
+          )
+        ) : null}
       </div>
 
       {center && <div className="flex items-center">{center}</div>}

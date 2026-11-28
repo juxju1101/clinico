@@ -3,7 +3,7 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight, History, Stethoscope } from "lucide-react";
+import { ChevronRight, Stethoscope } from "lucide-react";
 import {
   getChatSessionsServerSnapshot,
   getChatSessionsSnapshot,
@@ -15,10 +15,13 @@ import {
   getDifficultySummary,
   type PractitionerRole,
 } from "@/lib/clinical-presets";
+import { useProfileStats } from "@/hooks/useProfileStats";
+import { ClinicalPointCloud } from "@/components/desktop/ClinicalPointCloud";
 import {
   Button,
   ChatSessionCard,
   ChatTranscript,
+  ClinicoLogo,
   DepartmentCard,
   DesktopFrame,
   DesktopHeader,
@@ -28,10 +31,11 @@ import {
   buttonVariants,
 } from "@/components/ui";
 
-type DesktopView = "home" | "past-chats";
+type DesktopView = "home" | "specialties" | "past-chats";
 
 export function DesktopDashboard() {
   const router = useRouter();
+  const stats = useProfileStats();
   const sessions = useSyncExternalStore(
     subscribeChatSessions,
     getChatSessionsSnapshot,
@@ -70,15 +74,30 @@ export function DesktopDashboard() {
     );
   }, [unfinishedSessions, selectedPastChatId]);
 
+  const bestSkill = useMemo(() => {
+    if (stats.completedCount === 0 || stats.skillAverages.length === 0) {
+      return null;
+    }
+    return [...stats.skillAverages].sort((a, b) => b.percentage - a.percentage)[0];
+  }, [stats.completedCount, stats.skillAverages]);
+
   const SelectedIcon = selectedRole?.icon;
 
   return (
     <DesktopFrame label="Practitioner desktop dashboard">
       <DesktopHeader
-        brand="Avelios"
-        subtitle={view === "past-chats" ? "Past chats" : "Clinical Simulation"}
-        backLabel={view === "past-chats" ? "Dashboard" : undefined}
-        onBack={view === "past-chats" ? () => setView("home") : undefined}
+        brand="Clinico"
+        showBrand={view !== "home"}
+        onBrandClick={() => setView("home")}
+        subtitle={
+          view === "specialties"
+            ? "Specialties"
+            : view === "past-chats"
+              ? "Past chats"
+              : undefined
+        }
+        backLabel={view !== "home" ? "Dashboard" : undefined}
+        onBack={view !== "home" ? () => setView("home") : undefined}
         right={
           view === "past-chats" ? (
             <span className="font-mono text-xs text-muted">
@@ -88,18 +107,147 @@ export function DesktopDashboard() {
         }
       />
 
-      {/* VIEW 1: Desktop Role Selection + Difficulty Configurator */}
+      {/* VIEW 1: Editorial Hero Landing Screen */}
       {view === "home" && (
-        <main className="grid w-full flex-1 grid-cols-1 gap-8 px-6 py-8 sm:px-8 lg:grid-cols-12 lg:gap-10 lg:px-12">
-          {/* Left Column: Practitioner Roles + "Continue where you started..." */}
-          <div className="flex flex-col justify-between gap-8 lg:col-span-7 xl:col-span-8">
-            <section aria-label="Role selection">
-              <div className="mb-5">
-                <h1 className="text-2xl font-semibold tracking-tight text-foreground lg:text-3xl">
-                  Select Role
+        <main className="flex w-full flex-1 flex-col px-6 pb-8 pt-6 sm:px-8 lg:px-12">
+          <div className="mb-3">
+            <ClinicoLogo size="lg" />
+          </div>
+
+          <section
+            aria-label="Clinical simulation overview"
+            className="my-auto grid w-full grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-8"
+          >
+            {/* Left: Bold Headline, Subcopy, Pill CTAs & Corner-Bracketed Telemetry Strip */}
+            <div className="flex flex-col items-start gap-7 lg:col-span-5">
+              <div className="space-y-4">
+                <h1 className="text-4xl font-semibold leading-[1.04] tracking-tight text-foreground sm:text-5xl xl:text-[3.4rem]">
+                  Every patient,
+                  <br />
+                  practiced
+                  <br />
+                  from anywhere.
                 </h1>
-                <p className="mt-1.5 text-sm text-muted">
-                  Choose a medical specialty to configure difficulty and begin a
+                <p className="max-w-md text-sm leading-relaxed text-muted sm:text-base">
+                  Turn every clinical specialty into an interactive patient
+                  consultation you can measure.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  variant="primary"
+                  size="lg"
+                  className="rounded-full px-6"
+                  onClick={() => setView("specialties")}
+                >
+                  Choose a Specialty
+                </Button>
+                <Button
+                  variant="outline"
+                  size="lg"
+                  className="rounded-full px-6"
+                  onClick={() => setView("past-chats")}
+                >
+                  Past chats ({unfinishedSessions.length})
+                </Button>
+              </div>
+
+              {/* Corner-bracketed 4-stat telemetry strip */}
+              <div className="relative mt-1 w-full max-w-md px-4 py-3">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-0 top-0 h-2.5 w-2.5 border-l border-t border-border-strong"
+                />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-0 top-0 h-2.5 w-2.5 border-r border-t border-border-strong"
+                />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute bottom-0 left-0 h-2.5 w-2.5 border-b border-l border-border-strong"
+                />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute bottom-0 right-0 h-2.5 w-2.5 border-b border-r border-border-strong"
+                />
+
+                <dl className="grid grid-cols-4 divide-x divide-border">
+                  <div className="pr-3">
+                    <dt className="text-[11px] text-muted">Cases</dt>
+                    <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-foreground">
+                      {stats.completedCount}
+                    </dd>
+                  </div>
+                  <div className="px-3">
+                    <dt className="text-[11px] text-muted">Score</dt>
+                    <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-foreground">
+                      {stats.overallScorePct}
+                      <span className="ml-0.5 text-xs font-normal text-muted">
+                        %
+                      </span>
+                    </dd>
+                  </div>
+                  <div className="px-3">
+                    <dt className="text-[11px] text-muted">Streak</dt>
+                    <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-foreground">
+                      {stats.currentStreakDays}
+                      <span className="ml-0.5 text-xs font-normal text-muted">
+                        d
+                      </span>
+                    </dd>
+                  </div>
+                  <div className="pl-3">
+                    <dt className="text-[11px] text-muted">Practice</dt>
+                    <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-foreground">
+                      {stats.totalMinutes}
+                      <span className="ml-0.5 text-xs font-normal text-muted">
+                        m
+                      </span>
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            </div>
+
+            {/* Right: Interactive 3D Clinical Telemetry Point-Cloud */}
+            <div className="lg:col-span-7 lg:-ml-6 xl:-ml-10">
+              <ClinicalPointCloud
+                topLabel="Specialties"
+                topValue="6 Departments"
+                topDetail="Cardio · Neuro · Emergency · +3"
+                midLabel="Consultations"
+                midValue={`${stats.completedCount} completed`}
+                midDetail={`${unfinishedSessions.length} active · ${stats.completionRatePct}% rate`}
+                bottomLabel="Overall Clinical Score"
+                bottomValue={`${stats.overallScorePct}%`}
+                bottomUnit="avg"
+                bottomDetail={
+                  bestSkill
+                    ? `Top: ${bestSkill.label} (${bestSkill.percentage}%)`
+                    : `${stats.currentStreakDays}d streak · ${stats.totalMinutes}m`
+                }
+              />
+            </div>
+          </section>
+        </main>
+      )}
+
+      {/* VIEW 2: Specialty Selection & Difficulty Configurator */}
+      {view === "specialties" && (
+        <main className="flex w-full flex-1 flex-col px-6 py-8 sm:px-8 lg:px-12 lg:py-10">
+          <div className="grid w-full flex-1 grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-10">
+            {/* Left Column: Practitioner Roles */}
+            <section
+              aria-label="Role selection"
+              className="lg:col-span-7 xl:col-span-8"
+            >
+              <div className="mb-5">
+                <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+                  Choose a Specialty
+                </h1>
+                <p className="mt-1 text-sm text-muted">
+                  Select a medical specialty to configure difficulty and begin a
                   consultation.
                 </p>
               </div>
@@ -126,95 +274,71 @@ export function DesktopDashboard() {
               </ul>
             </section>
 
-            {/* Under role selection: "Continue where you started..." -> Past chats only */}
-            <section
-              aria-label="Continue where you started"
-              className="border-t border-border pt-6"
+            {/* Right Column: Difficulty Selection & Launch Panel */}
+            <aside
+              aria-label="Consultation setup"
+              className="flex flex-col lg:col-span-5 xl:col-span-4"
             >
-              <h2 className="mb-3 text-sm font-semibold tracking-tight text-foreground">
-                Continue where you started...
-              </h2>
-
-              <DepartmentCard
-                name="Past chats"
-                description={
-                  unfinishedSessions.length > 0
-                    ? `${unfinishedSessions.length} unfinished consultations`
-                    : "No unfinished consultations"
-                }
-                icon={<History className="h-4 w-4" />}
-                trailing={
-                  <ChevronRight className="h-4 w-4 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
-                }
-                onSelect={() => setView("past-chats")}
-              />
-            </section>
-          </div>
-
-          {/* Right Column: Difficulty Selection & Launch Panel */}
-          <aside
-            aria-label="Consultation setup"
-            className="flex flex-col lg:col-span-5 xl:col-span-4"
-          >
-            <Panel className="flex flex-1 flex-col justify-between gap-6 p-6 lg:p-8">
-              {selectedRole ? (
-                <>
-                  <div className="space-y-6">
-                    <div className="flex items-center gap-3.5 border-b border-border pb-4">
-                      {SelectedIcon && (
-                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-primary/40 bg-primary/10 text-primary dark:bg-background/70">
-                          <SelectedIcon className="h-5 w-5" />
+              <Panel className="flex flex-1 flex-col justify-between gap-6 p-6 lg:p-8">
+                {selectedRole ? (
+                  <>
+                    <div className="space-y-6">
+                      <div className="flex items-center gap-3.5 border-b border-border pb-4">
+                        {SelectedIcon && (
+                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-primary/40 bg-primary/10 text-primary dark:bg-background/70">
+                            <SelectedIcon className="h-5 w-5" />
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <span className="font-mono text-[10px] uppercase tracking-wider text-secondary">
+                            Selected Role
+                          </span>
+                          <h2 className="truncate text-lg font-semibold text-foreground">
+                            {selectedRole.name}
+                          </h2>
+                          <p className="truncate text-xs text-muted">
+                            {selectedRole.subtitle}
+                          </p>
                         </div>
-                      )}
-                      <div className="min-w-0">
-                        <span className="font-mono text-[10px] uppercase tracking-wider text-secondary">
-                          Selected Role
-                        </span>
-                        <h2 className="truncate text-lg font-semibold text-foreground">
-                          {selectedRole.name}
-                        </h2>
-                        <p className="truncate text-xs text-muted">
-                          {selectedRole.subtitle}
-                        </p>
                       </div>
+
+                      <DifficultySlider
+                        label="Difficulty Level"
+                        value={difficulty}
+                        onChange={setDifficulty}
+                        showPresets
+                        helperText={getDifficultySummary(difficulty)}
+                      />
                     </div>
 
-                    <DifficultySlider
-                      label="Difficulty Level"
-                      value={difficulty}
-                      onChange={setDifficulty}
-                      showPresets
-                      helperText={getDifficultySummary(difficulty)}
-                    />
+                    <Button
+                      variant="primary"
+                      size="lg"
+                      className="w-full rounded-full"
+                      onClick={handleStartConsultation}
+                    >
+                      Start Consultation
+                    </Button>
+                  </>
+                ) : (
+                  <div className="flex flex-1 flex-col items-center justify-center gap-3 py-12 text-center">
+                    <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-primary/35 bg-primary/10 text-primary">
+                      <Stethoscope className="h-6 w-6" />
+                    </div>
+                    <div className="max-w-xs space-y-1.5">
+                      <h2 className="text-base font-semibold text-foreground">
+                        Choose a Practitioner Role
+                      </h2>
+                      <p className="text-xs leading-relaxed text-muted">
+                        Select any specialty on the left to adjust the patient
+                        difficulty level and start your consultation.
+                      </p>
+                    </div>
                   </div>
-
-                  <Button
-                    variant="primary"
-                    size="lg"
-                    className="w-full"
-                    onClick={handleStartConsultation}
-                  >
-                    Start Consultation
-                  </Button>
-                </>
-              ) : (
-                <div className="flex flex-1 flex-col items-center justify-center gap-3 py-12 text-center">
-                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-primary/35 bg-primary/10 text-primary">
-                    <Stethoscope className="h-6 w-6" />
-                  </div>
-                  <div className="max-w-xs space-y-1.5">
-                    <h2 className="text-base font-semibold text-foreground">
-                      Choose a Practitioner Role
-                    </h2>
-                    <p className="text-xs leading-relaxed text-muted">
-                      Select any specialty on the left to adjust the patient
-                      difficulty level and start your consultation.
-                    </p>
-                  </div>
-                </div>
-              )}
-            </Panel>
-          </aside>
+                )}
+              </Panel>
+            </aside>
+          </div>
         </main>
       )}
 

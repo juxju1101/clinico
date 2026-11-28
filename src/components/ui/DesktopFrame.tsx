@@ -7,6 +7,7 @@ import { useProfileStats } from "@/hooks/useProfileStats";
 import { useUserProfile } from "@/hooks/useUserProfile";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { ClinicoLogo } from "./ClinicoLogo";
 import { ProfileAvatar } from "./ProfileAvatar";
 
 export interface DesktopFrameProps {
@@ -39,6 +40,8 @@ export interface DesktopHeaderProps {
   backLabel?: string;
   backHref?: string;
   onBack?: () => void;
+  onBrandClick?: () => void;
+  showBrand?: boolean;
   center?: ReactNode;
   right?: ReactNode;
   showProfileButton?: boolean;
@@ -47,11 +50,13 @@ export interface DesktopHeaderProps {
 }
 
 export function DesktopHeader({
-  brand = "Avelios",
+  brand = "Clinico",
   subtitle,
   backLabel = "Back",
   backHref,
   onBack,
+  onBrandClick,
+  showBrand = true,
   center,
   right,
   showProfileButton = true,
@@ -89,17 +94,32 @@ export function DesktopHeader({
             </button>
           ) : null}
 
-          <div className="flex items-center gap-2.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-primary" />
-            <span className="font-mono text-xs font-semibold uppercase tracking-widest text-foreground">
-              {brand}
-            </span>
-            {subtitle && (
-              <span className="hidden text-xs text-muted sm:inline">
-                / {subtitle}
-              </span>
-            )}
-          </div>
+          {showBrand && (
+            <div className="flex items-center gap-2.5">
+              {brand === "Clinico" || brand === "Avelios" ? (
+                <Link
+                  href="/"
+                  onClick={onBrandClick}
+                  aria-label="Clinico home"
+                  className="inline-flex items-center"
+                >
+                  <ClinicoLogo size="md" />
+                </Link>
+              ) : (
+                <>
+                  <span className="h-2.5 w-2.5 rounded-full bg-primary" />
+                  <span className="font-mono text-xs font-semibold uppercase tracking-widest text-foreground">
+                    {brand}
+                  </span>
+                </>
+              )}
+              {subtitle && (
+                <span className="hidden text-xs text-muted sm:inline">
+                  / {subtitle}
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         {center && <div className="flex items-center">{center}</div>}

@@ -18,6 +18,7 @@ export {
   type ChatBubbleItem,
   type ChatTranscriptProps,
 } from "./ChatTranscript";
+export { ClinicoLogo, type ClinicoLogoProps } from "./ClinicoLogo";
 export {
   CollapsiblePanel,
   type CollapsiblePanelProps,

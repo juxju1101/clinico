@@ -3,7 +3,7 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight, History } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import {
   getChatSessionsServerSnapshot,
   getChatSessionsSnapshot,
@@ -15,10 +15,12 @@ import {
   getDifficultySummary,
   type PractitionerRole,
 } from "@/lib/clinical-presets";
+import { useProfileStats } from "@/hooks/useProfileStats";
 import {
   Button,
   ChatSessionCard,
   ChatTranscript,
+  ClinicoLogo,
   DepartmentCard,
   DifficultySlider,
   MobileFrame,
@@ -29,10 +31,16 @@ import {
   buttonVariants,
 } from "@/components/ui";
 
-type DashboardView = "home" | "difficulty" | "past-chats" | "past-chat-detail";
+type DashboardView =
+  | "home"
+  | "specialties"
+  | "difficulty"
+  | "past-chats"
+  | "past-chat-detail";
 
 export function DashboardWindow() {
   const router = useRouter();
+  const stats = useProfileStats();
   const sessions = useSyncExternalStore(
     subscribeChatSessions,
     getChatSessionsSnapshot,
@@ -85,7 +93,21 @@ export function DashboardWindow() {
       {/* Header switches cleanly per view */}
       {view === "home" && (
         <MobileFrameHeader
-          brand="Avelios"
+          brand="Clinico"
+          showBrand={false}
+          onBrandClick={() => setView("home")}
+        />
+      )}
+
+      {view === "specialties" && (
+        <MobileFrameHeader
+          backLabel="Dashboard"
+          onBack={() => setView("home")}
+          center={
+            <span className="text-xs font-semibold text-foreground">
+              Specialties
+            </span>
+          }
           right={
             <span className="font-mono text-[11px] text-muted">Step 1 / 2</span>
           }
@@ -97,7 +119,7 @@ export function DashboardWindow() {
           backLabel="Back"
           onBack={() => {
             setSelectedRole(null);
-            setView("home");
+            setView("specialties");
           }}
           right={
             <span className="font-mono text-[11px] text-muted">Step 2 / 2</span>
@@ -139,17 +161,100 @@ export function DashboardWindow() {
         />
       )}
 
-      {/* VIEW 1: Role Selection + "Continue where you started..." -> Past chats */}
+      {/* VIEW 1: Landing Hero */}
       {view === "home" && (
-        <div className="flex flex-1 flex-col justify-between overflow-y-auto px-5 py-4">
-          {/* Role Selection */}
+        <div className="flex flex-1 flex-col justify-between overflow-y-auto px-5 py-5">
+          <div>
+            <ClinicoLogo size="lg" />
+          </div>
+
+          <div className="my-auto space-y-6 pt-4">
+            <div className="space-y-3">
+              <h1 className="text-3xl font-semibold leading-[1.06] tracking-tight text-foreground">
+                Every patient,
+                <br />
+                practiced
+                <br />
+                from anywhere.
+              </h1>
+              <p className="text-sm leading-relaxed text-muted">
+                Turn every clinical specialty into an interactive patient
+                consultation you can measure.
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-2.5">
+              <Button
+                variant="primary"
+                size="lg"
+                className="w-full rounded-full"
+                onClick={() => setView("specialties")}
+              >
+                Choose a Specialty
+              </Button>
+              <Button
+                variant="outline"
+                size="lg"
+                className="w-full rounded-full"
+                onClick={() => setView("past-chats")}
+              >
+                Past chats ({unfinishedSessions.length})
+              </Button>
+            </div>
+          </div>
+
+          {/* Compact Corner-Bracketed Telemetry Strip */}
+          <div className="relative mt-6 px-3.5 py-2.5">
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute left-0 top-0 h-2 w-2 border-l border-t border-border-strong"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute right-0 top-0 h-2 w-2 border-r border-t border-border-strong"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-0 left-0 h-2 w-2 border-b border-l border-border-strong"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-0 right-0 h-2 w-2 border-b border-r border-border-strong"
+            />
+            <dl className="grid grid-cols-3 divide-x divide-border text-center">
+              <div className="pr-2">
+                <dt className="text-[10px] text-muted">Cases</dt>
+                <dd className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                  {stats.completedCount}
+                </dd>
+              </div>
+              <div className="px-2">
+                <dt className="text-[10px] text-muted">Score</dt>
+                <dd className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                  {stats.overallScorePct}%
+                </dd>
+              </div>
+              <div className="pl-2">
+                <dt className="text-[10px] text-muted">Practice</dt>
+                <dd className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                  {stats.totalMinutes}m
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      )}
+
+      {/* VIEW 2: Role Selection (after clicking Choose a Specialty) */}
+      {view === "specialties" && (
+        <div className="flex flex-1 flex-col overflow-y-auto px-5 py-4">
           <section aria-label="Role selection">
             <div className="mb-3">
-              <h1 className="text-lg font-semibold tracking-tight text-foreground">
-                Select Role
+              <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground">
+                Choose a Specialty
               </h1>
               <p className="mt-0.5 text-xs text-muted">
-                Choose a medical specialty to start a new session.
+                Select a medical specialty to start a new session.
               </p>
             </div>
 
@@ -172,34 +277,10 @@ export function DashboardWindow() {
               })}
             </ul>
           </section>
-
-          {/* Under role selection: "Continue where you started..." -> Past chats only */}
-          <section
-            aria-label="Continue where you started"
-            className="mt-5 border-t border-border pt-4"
-          >
-            <h2 className="mb-2.5 text-xs font-semibold tracking-tight text-foreground">
-              Continue where you started...
-            </h2>
-
-            <DepartmentCard
-              name="Past chats"
-              description={
-                unfinishedSessions.length > 0
-                  ? `${unfinishedSessions.length} unfinished consultations`
-                  : "No unfinished consultations"
-              }
-              icon={<History className="h-4 w-4" />}
-              trailing={
-                <ChevronRight className="h-4 w-4 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
-              }
-              onSelect={() => setView("past-chats")}
-            />
-          </section>
         </div>
       )}
 
-      {/* VIEW 2: Difficulty Selection */}
+      {/* VIEW 3: Difficulty Selection */}
       {view === "difficulty" && selectedRole && (
         <div className="flex flex-1 flex-col justify-between px-5 py-5">
           <div className="space-y-5">
@@ -235,7 +316,7 @@ export function DashboardWindow() {
             <Button
               variant="primary"
               size="lg"
-              className="w-full"
+              className="w-full rounded-full"
               onClick={handleStartConsultation}
             >
               Start Consultation
