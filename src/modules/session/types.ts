@@ -12,6 +12,7 @@ import type {
   VoiceHistoryTurn,
   VoiceProvider,
   VoiceStatus,
+  MicrophoneStatus,
   VoiceTranscriptEvent,
 } from "@/modules/voice";
 import type { VipEventBus } from "@/types/events";
@@ -137,6 +138,7 @@ export interface SwapPatientOptions {
 export interface UseClinicalSessionReturn {
   phase: ClinicalSessionPhase;
   voiceStatus: VoiceStatus;
+  microphoneStatus: MicrophoneStatus | null;
   provider: VoiceProvider;
   activeVoice: string | null;
   availableProviders: { gemini: boolean; openai: boolean };

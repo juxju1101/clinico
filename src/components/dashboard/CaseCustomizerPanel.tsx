@@ -250,7 +250,7 @@ export function CaseCustomizerPanel({
         <div className="space-y-4">
           {availableCases.length === 0 ? (
             <div className="border-y border-[var(--border-hairline)] py-4 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-              No pre-built cases available in this environment. Switch to{" "}
+              No pre-built cases available for this specialty. Switch to{" "}
               <button
                 type="button"
                 onClick={() =>

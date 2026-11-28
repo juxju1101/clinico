@@ -108,6 +108,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
   onTelemetryEvent?: VoiceAdapterCallbacks["onTelemetryEvent"];
   onStatusChange?: VoiceAdapterCallbacks["onStatusChange"];
   onError?: VoiceAdapterCallbacks["onError"];
+  onMicrophoneStatusChange?: VoiceAdapterCallbacks["onMicrophoneStatusChange"];
 
   private _status: VoiceStatus = "idle";
   private _isMuted = false;
@@ -163,6 +164,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       this.onTelemetryEvent = callbacks.onTelemetryEvent;
       this.onStatusChange = callbacks.onStatusChange;
       this.onError = callbacks.onError;
+      this.onMicrophoneStatusChange = callbacks.onMicrophoneStatusChange;
     }
   }
 
@@ -529,6 +531,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         void this.ensureMicrophoneStarted(seq).catch((micErr) => {
           if (seq !== this.connectSeq || this.manualDisconnect) return;
           this._isMuted = true;
+          this.onMicrophoneStatusChange?.("unavailable");
           const message =
             micErr instanceof Error
               ? micErr.message
@@ -782,6 +785,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       void this.ensureMicrophoneStarted(seq).catch((err) => {
         if (seq !== this.connectSeq) return;
         this._isMuted = true;
+        this.onMicrophoneStatusChange?.("unavailable");
         const error =
           err instanceof Error
             ? err
@@ -792,7 +796,6 @@ export class GeminiLiveAdapter implements VoiceAdapter {
           message: `Microphone unavailable: ${error.message}`,
           meta: { nonFatal: true, source: "microphone" },
         });
-        this.onError?.(error);
       });
     }
 
@@ -870,6 +873,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     });
 
     this.micCapture = mic;
+    this.onMicrophoneStatusChange?.("requesting");
     try {
       await mic.start();
     } catch (err) {
@@ -889,6 +893,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     }
 
     mic.setMuted(this._isMuted);
+    this.onMicrophoneStatusChange?.("ready");
   }
 
   interruptPlayback(source = "manual_barge_in"): void {
