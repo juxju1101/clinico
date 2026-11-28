@@ -211,12 +211,13 @@ export function ActivityCalendar({
 
       {/* Selected Day Log (Frameless hairline rows) */}
       <div className="space-y-2.5 pt-1">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <span className="font-mono text-[11px] tabular-nums text-[#F3F5F7]">
             {activeIsoDate}
           </span>
           <span className="font-mono text-[10px] tabular-nums text-[#646D78]">
             {selectedEvents.length} {selectedEvents.length === 1 ? "entry" : "entries"}
+            {selectedEvents.length > 5 ? " · Scroll" : ""}
           </span>
         </div>
 
@@ -225,7 +226,10 @@ export function ActivityCalendar({
             No consultations recorded on this date.
           </p>
         ) : (
-          <ul className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
+          <ul
+            aria-label={`Activity entries for ${activeIsoDate}`}
+            className="max-h-[206px] divide-y divide-white/[0.08] overflow-y-auto border-y border-white/[0.08] pr-1"
+          >
             {selectedEvents.map((evt, idx) => {
               const metrics =
                 evt.kind === "completed"
@@ -236,7 +240,7 @@ export function ActivityCalendar({
                   key={`${evt.session.id}-${evt.kind}-${idx}`}
                   className="flex items-center justify-between gap-2 py-2.5 text-xs"
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 truncate">
                     <span className="font-normal text-[#F3F5F7]">
                       {evt.session.patientName}
                     </span>

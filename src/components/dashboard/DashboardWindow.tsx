@@ -33,6 +33,7 @@ import {
   INITIAL_CUSTOMIZER_STATE,
   type CaseCustomizerState,
 } from "@/components/dashboard/CaseCustomizerPanel";
+import { useProfileStats } from "@/hooks/useProfileStats";
 import {
   ChatTranscript,
   LidarDotMatrix,
@@ -40,6 +41,7 @@ import {
   MobileFrameFooter,
   MobileFrameHeader,
   TimerBadge,
+  ViewfinderFrame,
   buttonVariants,
 } from "@/components/ui";
 
@@ -47,6 +49,7 @@ type DashboardView = "home" | "difficulty" | "session-detail";
 
 export function DashboardWindow() {
   const router = useRouter();
+  const stats = useProfileStats();
   const sessions = useSyncExternalStore(
     subscribeChatSessions,
     getChatSessionsSnapshot,
@@ -197,7 +200,7 @@ export function DashboardWindow() {
     <MobileFrame label="Practitioner selection dashboard">
       {view === "home" && (
         <MobileFrameHeader
-          brand="AVELIOS"
+          brand="Clinico"
           right={
             <span className="font-mono text-[10px] tabular-nums text-[#646D78]">
               01 / 02
@@ -256,6 +259,35 @@ export function DashboardWindow() {
               <p className="mt-2.5 text-xs leading-relaxed text-[#9BA3AE]">
                 Select a specialty to calibrate parameters and begin.
               </p>
+
+              <ViewfinderFrame className="mt-5 bg-[#0B0E11] px-3 py-2.5">
+                <dl className="grid grid-cols-3 divide-x divide-white/[0.08] text-center">
+                  <div className="pr-2">
+                    <dt className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#646D78]">
+                      Cases
+                    </dt>
+                    <dd className="mt-0.5 font-mono text-sm font-normal tabular-nums text-[#F3F5F7]">
+                      {stats.completedCount}
+                    </dd>
+                  </div>
+                  <div className="px-2">
+                    <dt className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#646D78]">
+                      Score
+                    </dt>
+                    <dd className="mt-0.5 font-mono text-sm font-normal tabular-nums text-[#F3F5F7]">
+                      {stats.overallScorePct}%
+                    </dd>
+                  </div>
+                  <div className="pl-2">
+                    <dt className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#646D78]">
+                      Practice
+                    </dt>
+                    <dd className="mt-0.5 font-mono text-sm font-normal tabular-nums text-[#F3F5F7]">
+                      {stats.totalMinutes}m
+                    </dd>
+                  </div>
+                </dl>
+              </ViewfinderFrame>
             </div>
           </section>
 

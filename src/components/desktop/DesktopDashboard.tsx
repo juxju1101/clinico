@@ -33,18 +33,22 @@ import {
   INITIAL_CUSTOMIZER_STATE,
   type CaseCustomizerState,
 } from "@/components/dashboard/CaseCustomizerPanel";
+import { ClinicalPointCloud } from "@/components/desktop/ClinicalPointCloud";
+import { useProfileStats } from "@/hooks/useProfileStats";
 import {
+  Button,
   ChatTranscript,
   DesktopFrame,
   DesktopHeader,
-  LidarDotMatrix,
   TimerBadge,
+  ViewfinderFrame,
   buttonVariants,
 } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
 export function DesktopDashboard() {
   const router = useRouter();
+  const stats = useProfileStats();
   const sessions = useSyncExternalStore(
     subscribeChatSessions,
     getChatSessionsSnapshot,
@@ -175,34 +179,138 @@ export function DesktopDashboard() {
     [sessions]
   );
 
+  const bestSkill = useMemo(() => {
+    if (stats.completedCount === 0 || stats.skillAverages.length === 0) {
+      return null;
+    }
+    return [...stats.skillAverages].sort(
+      (a, b) => b.percentage - a.percentage
+    )[0];
+  }, [stats.completedCount, stats.skillAverages]);
+
+  function scrollToWorkspace() {
+    document
+      .getElementById("clinical-workspace")
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   return (
     <DesktopFrame label="Practitioner desktop dashboard">
-      <DesktopHeader brand="AVELIOS" subtitle="Clinical Simulation" />
+      <DesktopHeader brand="Clinico" subtitle="Clinical Simulation" />
 
-      <main className="grid w-full flex-1 grid-cols-1 gap-12 px-6 py-12 sm:px-8 lg:grid-cols-12 lg:items-start lg:gap-14 lg:px-12 lg:py-16">
-        {/* Left Column: Editorial Hero + Specialty Spec-Row List + Frameless Session Log Table */}
-        <div className="flex flex-col lg:col-span-7">
-          <section
-            aria-label="Clinical simulation overview"
-            className="relative overflow-hidden border-b border-white/[0.08] pb-10"
-          >
-            <LidarDotMatrix variant="radial" className="-inset-x-6 -top-6" />
-            <div className="relative z-10">
+      <main className="flex w-full flex-1 flex-col px-6 pb-16 pt-8 sm:px-8 lg:px-12 lg:pt-10">
+        {/* Editorial Hero + Live 3D Clinical Point-Cloud */}
+        <section
+          aria-label="Clinical simulation overview"
+          className="grid w-full grid-cols-1 items-center gap-8 border-b border-white/[0.08] pb-12 lg:grid-cols-12 lg:gap-10"
+        >
+          <div className="flex flex-col items-start gap-7 lg:col-span-5">
+            <div>
               <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#646D78]">
                 Clinical Simulation // Instrument
               </div>
-              <h1 className="mt-3 text-4xl font-light leading-[1.08] tracking-[-0.03em] text-[#F3F5F7] xl:text-5xl">
-                Every patient, assessed in real time.
+              <h1 className="mt-3 text-4xl font-light leading-[1.06] tracking-[-0.03em] text-[#F3F5F7] xl:text-5xl">
+                Every patient,
+                <br />
+                assessed in real time.
               </h1>
-              <p className="mt-4 max-w-lg text-sm leading-relaxed text-[#9BA3AE]">
-                Select a specialty, calibrate patient parameters, and run a live
-                voice or text consultation.
+              <p className="mt-4 max-w-md text-sm leading-relaxed text-[#9BA3AE]">
+                Turn every clinical specialty into a live voice or text patient
+                consultation with measurable diagnostic telemetry.
               </p>
             </div>
-          </section>
 
-          {/* 01 / Specialties Spec-Row List (No cards, no icons) */}
-          <section aria-label="Specialty selection" className="mt-12">
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                variant="primary"
+                size="lg"
+                onClick={scrollToWorkspace}
+              >
+                Choose a Specialty
+              </Button>
+              <Button
+                variant="outline"
+                size="lg"
+                disabled={isLaunching}
+                onClick={() => void handleSurpriseMe()}
+              >
+                {isLaunching && launchKind === "surprise"
+                  ? "Generating case…"
+                  : "Surprise Me"}
+              </Button>
+            </div>
+
+            {/* Corner-bracketed 4-stat telemetry strip */}
+            <ViewfinderFrame className="w-full max-w-md bg-[#0B0E11] px-4 py-3.5">
+              <dl className="grid grid-cols-4 divide-x divide-white/[0.08]">
+                <div className="pr-3">
+                  <dt className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#646D78]">
+                    Cases
+                  </dt>
+                  <dd className="mt-1 font-mono text-lg font-normal tabular-nums text-[#F3F5F7]">
+                    {stats.completedCount}
+                  </dd>
+                </div>
+                <div className="px-3">
+                  <dt className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#646D78]">
+                    Score
+                  </dt>
+                  <dd className="mt-1 font-mono text-lg font-normal tabular-nums text-[#F3F5F7]">
+                    {stats.overallScorePct}
+                    <span className="ml-0.5 text-xs text-[#646D78]">%</span>
+                  </dd>
+                </div>
+                <div className="px-3">
+                  <dt className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#646D78]">
+                    Streak
+                  </dt>
+                  <dd className="mt-1 font-mono text-lg font-normal tabular-nums text-[#F3F5F7]">
+                    {stats.currentStreakDays}
+                    <span className="ml-0.5 text-xs text-[#646D78]">d</span>
+                  </dd>
+                </div>
+                <div className="pl-3">
+                  <dt className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#646D78]">
+                    Practice
+                  </dt>
+                  <dd className="mt-1 font-mono text-lg font-normal tabular-nums text-[#F3F5F7]">
+                    {stats.totalMinutes}
+                    <span className="ml-0.5 text-xs text-[#646D78]">m</span>
+                  </dd>
+                </div>
+              </dl>
+            </ViewfinderFrame>
+          </div>
+
+          <div className="lg:col-span-7">
+            <ClinicalPointCloud
+              topLabel="Specialties"
+              topValue={`${PRACTITIONER_ROLES.length} Departments`}
+              topDetail="Cardio · Neuro · Emergency · +3"
+              midLabel="Consultations"
+              midValue={`${stats.completedCount} completed`}
+              midDetail={`${unfinishedSessions.length} active · ${stats.completionRatePct}% rate`}
+              bottomLabel="Overall Clinical Score"
+              bottomValue={`${stats.overallScorePct}%`}
+              bottomUnit="avg"
+              bottomDetail={
+                bestSkill
+                  ? `Top: ${bestSkill.label} (${bestSkill.percentage}%)`
+                  : `${stats.currentStreakDays}d streak · ${stats.totalMinutes}m`
+              }
+            />
+          </div>
+        </section>
+
+        {/* Clinical Instrument Workspace: Specialty List + Session Log (Left) & Parameter Console (Right) */}
+        <div
+          id="clinical-workspace"
+          className="grid w-full grid-cols-1 gap-12 pt-12 lg:grid-cols-12 lg:items-start lg:gap-14"
+        >
+          {/* Left Column: Specialty Spec-Row List + Frameless Session Log Table */}
+          <div className="flex flex-col lg:col-span-7">
+            {/* 01 / Specialties Spec-Row List (No cards, no icons) */}
+            <section aria-label="Specialty selection">
             <div className="flex items-baseline justify-between border-b border-white/[0.08] pb-3">
               <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
                 01 / Specialties
@@ -432,6 +540,7 @@ export function DesktopDashboard() {
             />
           </div>
         </aside>
+        </div>
       </main>
     </DesktopFrame>
   );

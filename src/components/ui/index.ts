@@ -19,6 +19,10 @@ export {
   type ChatTranscriptProps,
 } from "./ChatTranscript";
 export { ClinicoLogo, type ClinicoLogoProps } from "./ClinicoLogo";
+export {
+  CollapsiblePanel,
+  type CollapsiblePanelProps,
+} from "./CollapsiblePanel";
 export { DepartmentCard, type DepartmentCardProps } from "./DepartmentCard";
 export {
   DesktopFrame,
