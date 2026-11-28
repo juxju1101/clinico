@@ -1,0 +1,118 @@
+"use client";
+
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { ArrowLeft, User } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
+
+export interface DesktopFrameProps {
+  children: ReactNode;
+  label?: string;
+  className?: string;
+}
+
+export function DesktopFrame({
+  children,
+  label = "Desktop workspace",
+  className,
+}: DesktopFrameProps) {
+  return (
+    <div
+      aria-label={label}
+      className={cn(
+        "flex min-h-dvh w-full flex-col bg-background text-foreground",
+        className
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+export interface DesktopHeaderProps {
+  brand?: string;
+  subtitle?: string;
+  backLabel?: string;
+  backHref?: string;
+  onBack?: () => void;
+  center?: ReactNode;
+  right?: ReactNode;
+  showProfileButton?: boolean;
+  showThemeToggle?: boolean;
+  className?: string;
+}
+
+export function DesktopHeader({
+  brand = "Avelios",
+  subtitle,
+  backLabel = "Back",
+  backHref,
+  onBack,
+  center,
+  right,
+  showProfileButton = true,
+  showThemeToggle = true,
+  className,
+}: DesktopHeaderProps) {
+  return (
+    <header
+      className={cn(
+        "border-b border-border bg-background/95 backdrop-blur-sm",
+        className
+      )}
+    >
+      <div className="flex h-16 w-full items-center justify-between gap-4 px-6 sm:px-8 lg:px-12">
+        <div className="flex items-center gap-4">
+          {backHref ? (
+            <Link
+              href={backHref}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:border-primary hover:text-foreground"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              {backLabel}
+            </Link>
+          ) : onBack ? (
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:border-primary hover:text-foreground"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              {backLabel}
+            </button>
+          ) : null}
+
+          <div className="flex items-center gap-2.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-primary" />
+            <span className="font-mono text-xs font-semibold uppercase tracking-widest text-foreground">
+              {brand}
+            </span>
+            {subtitle && (
+              <span className="hidden text-xs text-muted sm:inline">
+                / {subtitle}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {center && <div className="flex items-center">{center}</div>}
+
+        <div className="flex items-center gap-2.5">
+          {right}
+          {showProfileButton && (
+            <Link
+              href="/profile"
+              aria-label="Open your profile"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+            >
+              <User className="h-3.5 w-3.5 text-primary" />
+              <span>Profile</span>
+            </Link>
+          )}
+          {showThemeToggle && <ThemeToggle />}
+        </div>
+      </div>
+    </header>
+  );
+}
