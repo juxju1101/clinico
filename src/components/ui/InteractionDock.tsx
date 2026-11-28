@@ -69,6 +69,24 @@ export function InteractionDock({
     null
   );
   const statusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const wasBusyRef = useRef(isBusy);
+
+  useEffect(() => {
+    if (wasBusyRef.current && !isBusy && mode === "write") {
+      requestAnimationFrame(() => inputRef.current?.focus());
+    }
+    wasBusyRef.current = isBusy;
+  }, [isBusy, mode]);
+
+  const handleTextSubmit = useCallback(
+    (e: React.FormEvent) => {
+      e.preventDefault();
+      onSendText();
+      requestAnimationFrame(() => inputRef.current?.focus());
+    },
+    [onSendText]
+  );
 
   useEffect(() => {
     return () => {
@@ -279,13 +297,11 @@ export function InteractionDock({
       {mode === "write" && (
         <div className={cn("flex items-center", isLg ? "gap-3" : "gap-2")}>
           <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              onSendText();
-            }}
+            onSubmit={handleTextSubmit}
             className={cn("flex flex-1 items-center", isLg ? "gap-3" : "gap-2")}
           >
             <input
+              ref={inputRef}
               type="text"
               value={draftText}
               onChange={(e) => onDraftChange(e.target.value)}
