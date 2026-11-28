@@ -6,12 +6,18 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  ClipboardCheck,
   Cpu,
+  HeartHandshake,
   RefreshCw,
   RotateCcw,
   ShieldAlert,
 } from "lucide-react";
-import { useResultSession } from "@/hooks/useResultSession";
+import {
+  resolveDiscoveredFactIds,
+  useResultSession,
+} from "@/hooks/useResultSession";
+import { formatDispositionAction } from "@/lib/session-evaluation";
 import { cn } from "@/lib/utils";
 import {
   Button,
@@ -44,10 +50,17 @@ export function MobileResultsView() {
     [session?.patientCase?.facts]
   );
 
-  const discoveredFactsCount = useMemo(() => {
-    const revealedSet = new Set(session?.revealedFactIds ?? []);
-    return anamnesisFacts.filter((f) => revealedSet.has(f.id)).length;
-  }, [anamnesisFacts, session?.revealedFactIds]);
+  const effectiveRevealedFactIds = useMemo(
+    () =>
+      resolveDiscoveredFactIds(
+        anamnesisFacts,
+        evaluation?.factCoverage,
+        session?.revealedFactIds
+      ),
+    [anamnesisFacts, evaluation?.factCoverage, session?.revealedFactIds]
+  );
+
+  const discoveredFactsCount = effectiveRevealedFactIds.length;
 
   const [reviewTab, setReviewTab] = useState<"facts" | "transcript" | null>(
     null
@@ -103,6 +116,9 @@ export function MobileResultsView() {
   const formattedDuration = `${String(durationMinutes).padStart(2, "0")}:${String(durationSeconds).padStart(2, "0")}`;
   const overallScore = evaluation?.overallScore ?? metrics.overallPct;
   const factCoverage = evaluation?.factCoverage;
+  const wrapUpEval = evaluation?.wrapUpEvaluation;
+  const eqEval = evaluation?.emotionalIntelligence;
+  const doctorWrapUp = session.doctorWrapUp;
 
   return (
     <MobileFrame label="Consultation results">
@@ -324,6 +340,188 @@ export function MobileResultsView() {
           </div>
         </section>
 
+        {/* Clinical Wrap-Up & Disposition Assessment */}
+        {(doctorWrapUp || wrapUpEval) && (
+          <section
+            aria-label="Clinical wrap-up assessment"
+            className="space-y-3"
+          >
+            <ViewfinderFrame className="border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <ClipboardCheck className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                  <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+                    Clinical Wrap-Up &amp; Disposition
+                  </h2>
+                </div>
+                {wrapUpEval?.prematureClosure.wasPremature && (
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-[2px] border px-1.5 py-0.5 font-mono text-[9px] uppercase",
+                      wrapUpEval.prematureClosure.severity === "critical"
+                        ? "border-rose-500/60 bg-rose-500/10 text-rose-400"
+                        : "border-amber-500/60 bg-amber-500/10 text-amber-400"
+                    )}
+                  >
+                    <AlertTriangle className="h-2.5 w-2.5" />
+                    Premature ({wrapUpEval.prematureClosure.severity})
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-4 px-4 py-4">
+                {wrapUpEval?.prematureClosure.wasPremature && (
+                  <div
+                    role="alert"
+                    className={cn(
+                      "rounded-[2px] border-l-2 px-3 py-2 text-xs leading-relaxed",
+                      wrapUpEval.prematureClosure.severity === "critical"
+                        ? "border-l-rose-500 bg-rose-500/10 text-rose-200"
+                        : "border-l-amber-500 bg-amber-500/10 text-[var(--text-secondary)]"
+                    )}
+                  >
+                    {wrapUpEval.prematureClosure.explanation}
+                  </div>
+                )}
+
+                {doctorWrapUp && (
+                  <div className="space-y-2.5 border-b border-[var(--border-hairline)] pb-3">
+                    <div>
+                      <div className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                        Suspected Diagnosis
+                      </div>
+                      <div className="mt-0.5 text-xs font-medium text-[var(--text-primary)]">
+                        {doctorWrapUp.suspectedDiagnosis || "Not specified"}
+                      </div>
+                    </div>
+                    {doctorWrapUp.findingsKeywords.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {doctorWrapUp.findingsKeywords.map((kw, idx) => (
+                          <span
+                            key={`${kw}-${idx}`}
+                            className="rounded-[2px] border border-[var(--border-input)] bg-[var(--bg-surface-elevated)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]"
+                          >
+                            {kw}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <div>
+                      <div className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                        Disposition
+                      </div>
+                      <div className="mt-0.5 text-xs font-medium text-[var(--text-primary)]">
+                        {formatDispositionAction(
+                          doctorWrapUp.dispositionAction
+                        )}
+                      </div>
+                      {doctorWrapUp.dispositionNotes && (
+                        <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                          {doctorWrapUp.dispositionNotes}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {wrapUpEval && (
+                  <div className="space-y-3">
+                    <div className="space-y-1">
+                      <ProgressBar
+                        label="Diagnosis Accuracy"
+                        percentage={wrapUpEval.diagnosisScore}
+                        size="sm"
+                      />
+                      <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                        {wrapUpEval.diagnosisFeedback}
+                      </p>
+                    </div>
+                    <div className="space-y-1">
+                      <ProgressBar
+                        label="Disposition Appropriateness"
+                        percentage={wrapUpEval.dispositionScore}
+                        tone="secondary"
+                        size="sm"
+                      />
+                      <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                        {wrapUpEval.dispositionFeedback}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </ViewfinderFrame>
+          </section>
+        )}
+
+        {/* Emotional Intelligence (EQ) & Bedside Manner */}
+        {eqEval && (
+          <section aria-label="Emotional intelligence assessment">
+            <ViewfinderFrame className="border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+              <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <HeartHandshake className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                  <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+                    Emotional Intelligence (EQ)
+                  </h2>
+                </div>
+                <span className="font-mono text-xs font-semibold tabular-nums text-[var(--accent-primary)]">
+                  {eqEval.score}%
+                </span>
+              </div>
+
+              <div className="space-y-3.5 px-4 py-4">
+                <div className="space-y-2.5 border-b border-[var(--border-hairline)] pb-3">
+                  <ProgressBar
+                    label="Empathy & Validation"
+                    percentage={eqEval.empathyAndValidation}
+                    size="sm"
+                  />
+                  <ProgressBar
+                    label="Active Listening & Pacing"
+                    percentage={eqEval.activeListeningAndPacing}
+                    tone="secondary"
+                    size="sm"
+                  />
+                  <ProgressBar
+                    label="Patient-Centered Language"
+                    percentage={eqEval.patientCenteredLanguage}
+                    size="sm"
+                  />
+                </div>
+
+                {eqEval.highlights.length > 0 && (
+                  <ul className="space-y-1">
+                    {eqEval.highlights.map((item, idx) => (
+                      <li
+                        key={`m-eq-h-${idx}`}
+                        className="flex items-start gap-2 text-xs text-[var(--text-secondary)]"
+                      >
+                        <span className="mt-1.5 h-[4px] w-[4px] shrink-0 rounded-full bg-[var(--accent-primary)]" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                {eqEval.growthAreas.length > 0 && (
+                  <ul className="space-y-1">
+                    {eqEval.growthAreas.map((item, idx) => (
+                      <li
+                        key={`m-eq-g-${idx}`}
+                        className="flex items-start gap-2 text-xs text-[var(--text-secondary)]"
+                      >
+                        <span className="mt-1.5 h-[4px] w-[4px] shrink-0 rounded-full bg-[var(--accent-secondary)]" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </ViewfinderFrame>
+          </section>
+        )}
+
         {/* Demonstrated Skills & Skills to Work On Cards */}
         {evaluation && (
           <section aria-label="Skills feedback" className="space-y-4">
@@ -480,7 +678,7 @@ export function MobileResultsView() {
           {activeTab === "facts" && anamnesisFacts.length > 0 ? (
             <FactSheetPanel
               facts={anamnesisFacts}
-              revealedFactIds={session.revealedFactIds ?? []}
+              revealedFactIds={effectiveRevealedFactIds}
               revealAll
             />
           ) : (
