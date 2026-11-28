@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   getChatSessionById,
@@ -88,6 +95,8 @@ function mapEvaluateFeedbackToMetrics(
   };
 }
 
+const emptySubscribe = () => () => {};
+
 export function usePatientConsultation() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -97,21 +106,30 @@ export function usePatientConsultation() {
   const caseKeyParam = searchParams.get("caseKey");
   const personalityIdParam = searchParams.get("personalityId");
 
-  const initialStored = useMemo(() => {
-    if (!sessionIdParam) return undefined;
-    return getChatSessionById(sessionIdParam);
-  }, [sessionIdParam]);
-
-  const effectiveCaseKey = initialStored?.caseKey ?? caseKeyParam;
-  const effectivePersonalityId =
-    initialStored?.personalityId ?? personalityIdParam;
-
-  const [activeCase, setActiveCase] = useState<LoadedProductionCase | null>(
-    () =>
-      effectiveCaseKey
-        ? readActivePatientCase(effectiveCaseKey, effectivePersonalityId)
-        : null
+  const isHydrated = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
   );
+
+  const storedSession = useMemo(() => {
+    if (!isHydrated || !sessionIdParam) return undefined;
+    return getChatSessionById(sessionIdParam);
+  }, [isHydrated, sessionIdParam]);
+
+  const effectiveCaseKey = storedSession?.caseKey ?? caseKeyParam;
+  const effectivePersonalityId =
+    storedSession?.personalityId ?? personalityIdParam;
+
+  const cachedLocalCase = useMemo(() => {
+    if (!isHydrated || !effectiveCaseKey) return null;
+    return readActivePatientCase(effectiveCaseKey, effectivePersonalityId);
+  }, [effectiveCaseKey, effectivePersonalityId, isHydrated]);
+
+  const [fetchedCase, setFetchedCase] = useState<LoadedProductionCase | null>(
+    null
+  );
+  const activeCase = fetchedCase ?? cachedLocalCase;
   const [settledCaseRequestKey, setSettledCaseRequestKey] = useState<
     string | null
   >(null);
@@ -134,7 +152,12 @@ export function usePatientConsultation() {
     settledCaseRequestKey === expectedCaseRequestKey;
 
   useEffect(() => {
-    if (!effectiveCaseKey || !expectedCaseRequestKey || caseMatchesExpected) {
+    if (
+      !isHydrated ||
+      !effectiveCaseKey ||
+      !expectedCaseRequestKey ||
+      caseMatchesExpected
+    ) {
       return;
     }
     let cancelled = false;
@@ -144,7 +167,7 @@ export function usePatientConsultation() {
     )
       .then((loaded) => {
         if (!cancelled && loaded) {
-          setActiveCase(loaded);
+          setFetchedCase(loaded);
         }
       })
       .finally(() => {
@@ -158,13 +181,14 @@ export function usePatientConsultation() {
     effectiveCaseKey,
     effectivePersonalityId,
     expectedCaseRequestKey,
+    isHydrated,
   ]);
 
-  const effectiveRoleId = initialStored?.roleId ?? roleParam;
+  const effectiveRoleId = storedSession?.roleId ?? roleParam;
   const difficulty = activeCase
     ? activeCase.difficulty
-    : initialStored
-      ? initialStored.difficulty
+    : storedSession
+      ? storedSession.difficulty
       : Number.isFinite(difficultyParam)
         ? Math.max(1, Math.min(10, Math.round(difficultyParam)))
         : 5;
@@ -198,61 +222,84 @@ export function usePatientConsultation() {
     () => activeCase?.facts ?? [],
     [activeCase]
   );
-  const [revealedFactIds, setRevealedFactIds] = useState<string[]>(
-    () => initialStored?.revealedFactIds ?? []
+  const [extraRevealedFactIds, setExtraRevealedFactIds] = useState<
+    string[] | null
+  >(null);
+  const revealedFactIds = useMemo(
+    () => extraRevealedFactIds ?? storedSession?.revealedFactIds ?? [],
+    [extraRevealedFactIds, storedSession?.revealedFactIds]
   );
   const revealedFactIdsRef = useRef<string[]>(revealedFactIds);
   useEffect(() => {
     revealedFactIdsRef.current = revealedFactIds;
   }, [revealedFactIds]);
 
-  const [sessionId] = useState<string>(
-    () => initialStored?.id ?? `session-${crypto.randomUUID()}`
+  const [fallbackSessionId] = useState<string>(
+    () => sessionIdParam ?? `session-${crypto.randomUUID()}`
   );
-  const [status, setStatus] = useState<ChatSessionStatus>(
-    () => initialStored?.status ?? "in_progress"
+  const sessionId = storedSession?.id ?? fallbackSessionId;
+
+  const [localStatus, setLocalStatus] = useState<ChatSessionStatus | null>(
+    null
   );
+  const status: ChatSessionStatus =
+    localStatus ?? storedSession?.status ?? "in_progress";
+
   const [mode, setMode] = useState<InteractionMode>("talk");
-  const [seedMessages] = useState<ChatBubbleItem[]>(
-    () =>
-      initialStored?.messages ?? [
-        {
-          id: "opening-line",
-          speaker: "patient",
-          text: profile.openingLine,
-        },
-      ]
-  );
+  const seedMessages = useMemo<ChatBubbleItem[]>(() => {
+    if (storedSession?.messages) return storedSession.messages;
+    return [
+      {
+        id: "opening-line",
+        speaker: "patient",
+        text: profile.openingLine,
+      },
+    ];
+  }, [profile.openingLine, storedSession?.messages]);
   const [fallbackMessages, setFallbackMessages] = useState<ChatBubbleItem[]>(
     []
   );
   const [draftText, setDraftText] = useState("");
+  const [pendingLiveTurnCount, setPendingLiveTurnCount] = useState<
+    number | null
+  >(null);
   const [fallbackIsThinking, setFallbackIsThinking] = useState(false);
   const [fallbackIsSpeaking, setFallbackIsSpeaking] = useState(false);
-  const [fallbackEmotion, setFallbackEmotion] = useState<EmotionState>(
-    () => initialStored?.emotion ?? profile.initialEmotion
-  );
+  const [localFallbackEmotion, setLocalFallbackEmotion] =
+    useState<EmotionState | null>(null);
+  const fallbackEmotion: EmotionState =
+    localFallbackEmotion ?? storedSession?.emotion ?? profile.initialEmotion;
   const [audioEnabled, setAudioEnabled] = useState(true);
   const [isCompleting, setIsCompleting] = useState(false);
 
-  const [elapsedSeconds, setElapsedSeconds] = useState<number>(
-    () => initialStored?.elapsedSeconds ?? 0
+  const [tickSeconds, setTickSeconds] = useState<number>(0);
+  const elapsedSeconds = (storedSession?.elapsedSeconds ?? 0) + tickSeconds;
+  const [defaultStartedAt] = useState<string>(() =>
+    new Date().toISOString().slice(0, 10)
   );
-  const [startedAt] = useState<string>(
-    () => initialStored?.startedAt ?? new Date().toISOString().slice(0, 10)
-  );
+  const startedAt = storedSession?.startedAt ?? defaultStartedAt;
 
   const speakTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const elapsedSecondsRef = useRef<number>(elapsedSeconds);
   const statusRef = useRef<ChatSessionStatus>(status);
   const startedAtRef = useRef<string>(startedAt);
-  const completedAtRef = useRef<string | undefined>(initialStored?.completedAt);
+  const completedAtRef = useRef<string | undefined>(storedSession?.completedAt);
   const metricsRef = useRef<SessionPerformanceMetrics | undefined>(
-    initialStored?.metrics
+    storedSession?.metrics
   );
   const processedTurnIdsRef = useRef<Set<string>>(new Set());
+  const wasSpeakingRef = useRef(false);
   const startedPayloadKeyRef = useRef<string | null>(null);
   const isCompletingRef = useRef(false);
+
+  useEffect(() => {
+    if (storedSession?.completedAt && !completedAtRef.current) {
+      completedAtRef.current = storedSession.completedAt;
+    }
+    if (storedSession?.metrics && !metricsRef.current) {
+      metricsRef.current = storedSession.metrics;
+    }
+  }, [storedSession?.completedAt, storedSession?.metrics]);
 
   useEffect(() => {
     elapsedSecondsRef.current = elapsedSeconds;
@@ -303,9 +350,9 @@ export function usePatientConsultation() {
     };
   }, [activeCase, difficulty, profile]);
 
-  // Auto-connect the realtime voice session once the case payload is ready
+  // Auto-connect the realtime voice session once storage hydration and case payload are ready
   useEffect(() => {
-    if (!caseLoadSettled) return;
+    if (!isHydrated || !caseLoadSettled) return;
     const payloadKey = `${sessionId}:${activeCase?.key ?? "fallback"}:${activeCase?.personalityId ?? ""}`;
     if (startedPayloadKeyRef.current === payloadKey) return;
     startedPayloadKeyRef.current = payloadKey;
@@ -314,6 +361,7 @@ export function usePatientConsultation() {
     activeCase?.key,
     activeCase?.personalityId,
     caseLoadSettled,
+    isHydrated,
     resolvedPayload,
     sessionId,
     startClinicalSession,
@@ -322,7 +370,7 @@ export function usePatientConsultation() {
   // Elapsed timer
   useEffect(() => {
     const id = setInterval(() => {
-      setElapsedSeconds((s) => s + 1);
+      setTickSeconds((s) => s + 1);
     }, 1000);
     return () => clearInterval(id);
   }, []);
@@ -361,14 +409,40 @@ export function usePatientConsultation() {
       ? clinicalSession.avatarEmotion
       : fallbackEmotion;
 
+  const finalizedPatientTurnCount = useMemo(
+    () =>
+      clinicalSession.transcript.filter(
+        (t) => t.isFinal && t.speaker === "patient" && t.text.trim().length > 0
+      ).length,
+    [clinicalSession.transcript]
+  );
+
   const isListening = clinicalSession.isConnected && !clinicalSession.isMuted;
   const isSpeaking = clinicalSession.isConnected
     ? clinicalSession.isSpeaking
     : fallbackIsSpeaking;
-  const isThinking =
-    clinicalSession.isConnecting ||
-    clinicalSession.isReconnecting ||
-    fallbackIsThinking;
+  const isLiveThinking =
+    pendingLiveTurnCount !== null &&
+    clinicalSession.isConnected &&
+    !clinicalSession.error &&
+    finalizedPatientTurnCount <= pendingLiveTurnCount;
+  const isThinking = isLiveThinking || fallbackIsThinking;
+
+  // Safety resets so isThinking always clears when speaking finishes or times out.
+  useEffect(() => {
+    const finishedSpeaking =
+      wasSpeakingRef.current && !clinicalSession.isSpeaking;
+    wasSpeakingRef.current = clinicalSession.isSpeaking;
+    if (!finishedSpeaking || pendingLiveTurnCount === null) return;
+    const timer = setTimeout(() => setPendingLiveTurnCount(null), 0);
+    return () => clearTimeout(timer);
+  }, [clinicalSession.isSpeaking, pendingLiveTurnCount]);
+
+  useEffect(() => {
+    if (pendingLiveTurnCount === null) return;
+    const timer = setTimeout(() => setPendingLiveTurnCount(null), 15000);
+    return () => clearTimeout(timer);
+  }, [pendingLiveTurnCount]);
 
   const activeCaseKey = activeCase?.key;
 
@@ -391,7 +465,7 @@ export function usePatientConsultation() {
         .then((r) => (r.ok ? r.json() : null))
         .then((extracted: { allRevealedFactIds?: string[] } | null) => {
           if (extracted?.allRevealedFactIds) {
-            setRevealedFactIds(extracted.allRevealedFactIds);
+            setExtraRevealedFactIds(extracted.allRevealedFactIds);
           }
         })
         .catch(() => {
@@ -454,6 +528,7 @@ export function usePatientConsultation() {
 
   // Persist session updates on conversation/status changes and unmount
   useEffect(() => {
+    if (!isHydrated) return;
     const criticalFacts = facts.filter((f) => f.isCritical);
     const revealedSet = new Set(revealedFactIdsRef.current);
     const revealedCriticalCount = criticalFacts.filter((f) =>
@@ -477,7 +552,7 @@ export function usePatientConsultation() {
         messages,
         metrics: metricsRef.current,
         caseKey: activeCase?.key ?? effectiveCaseKey ?? undefined,
-        caseId: activeCase?.caseId ?? initialStored?.caseId,
+        caseId: activeCase?.caseId ?? storedSession?.caseId,
         personalityId:
           activeCase?.personalityId ?? effectivePersonalityId ?? undefined,
         revealedFactIds: revealedFactIdsRef.current,
@@ -501,7 +576,8 @@ export function usePatientConsultation() {
     activeCase,
     effectiveCaseKey,
     effectivePersonalityId,
-    initialStored?.caseId,
+    isHydrated,
+    storedSession?.caseId,
     revealedFactIds,
     facts,
     clinicalSession.latencyMs,
@@ -560,17 +636,19 @@ export function usePatientConsultation() {
   const sendMessage = useCallback(
     async (rawText: string, via: InteractionMode) => {
       const trimmed = rawText.trim();
-      if (!trimmed || fallbackIsThinking) return;
+      if (!trimmed || isThinking) return;
 
       if (via === "write") setDraftText("");
-      setStatus("in_progress");
+      setLocalStatus("in_progress");
 
       // Prefer the live realtime voice session when connected
       if (clinicalSession.isConnected) {
+        setPendingLiveTurnCount(finalizedPatientTurnCount);
         try {
           await sendClinicalMessage(trimmed);
           return;
         } catch {
+          setPendingLiveTurnCount(null);
           // Fall through to HTTP chat fallback if live send fails
         }
       }
@@ -612,7 +690,7 @@ export function usePatientConsultation() {
           data.reply ??
           "Could you ask that one more time? I want to make sure I understood you.";
         if (data.emotion) {
-          setFallbackEmotion(data.emotion);
+          setLocalFallbackEmotion(data.emotion);
         }
 
         const patientMsg: ChatBubbleItem = {
@@ -622,11 +700,9 @@ export function usePatientConsultation() {
         };
         const updatedMessages = [...nextHistory, patientMsg];
         setFallbackMessages((prev) => [...prev, patientMsg]);
-        setFallbackIsThinking(false);
         speakFallbackReply(replyText);
         runFactExtraction(updatedMessages);
       } catch {
-        setFallbackIsThinking(false);
         const fallbackText =
           "Sorry, I lost my train of thought for a second. Could you repeat that?";
         setFallbackMessages((prev) => [
@@ -634,13 +710,16 @@ export function usePatientConsultation() {
           { id: crypto.randomUUID(), speaker: "patient", text: fallbackText },
         ]);
         speakFallbackReply(fallbackText);
+      } finally {
+        setFallbackIsThinking(false);
       }
     },
     [
       activeCase,
       clinicalSession.isConnected,
       difficulty,
-      fallbackIsThinking,
+      finalizedPatientTurnCount,
+      isThinking,
       messages,
       profile,
       runFactExtraction,
@@ -719,7 +798,7 @@ export function usePatientConsultation() {
       emotion,
       messages,
       caseKey: activeCase?.key ?? effectiveCaseKey ?? undefined,
-      caseId: activeCase?.caseId ?? initialStored?.caseId,
+      caseId: activeCase?.caseId ?? storedSession?.caseId,
       personalityId:
         activeCase?.personalityId ?? effectivePersonalityId ?? undefined,
       revealedFactIds: revealedFactIdsRef.current,
@@ -737,7 +816,7 @@ export function usePatientConsultation() {
       "evaluationSummary" | "strengths" | "improvements" | "missedCriticalFacts"
     > = {};
 
-    const evalCaseId = activeCase?.caseId ?? initialStored?.caseId;
+    const evalCaseId = activeCase?.caseId ?? storedSession?.caseId;
     if (evalCaseId && messages.length > 0) {
       try {
         const res = await fetch("/api/sessions/evaluate", {
@@ -774,7 +853,7 @@ export function usePatientConsultation() {
     statusRef.current = "completed";
     completedAtRef.current = completedAt;
     metricsRef.current = metrics;
-    setStatus("completed");
+    setLocalStatus("completed");
 
     upsertChatSession({
       ...baseSession,
@@ -794,7 +873,7 @@ export function usePatientConsultation() {
     emotion,
     endClinicalSession,
     facts,
-    initialStored?.caseId,
+    storedSession?.caseId,
     messages,
     profile,
     router,
