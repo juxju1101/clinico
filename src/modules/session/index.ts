@@ -13,9 +13,11 @@ export {
   mapVoiceEmotionToAvatar,
   normalizeDifficultyLevel,
   resolveAvatarBody,
+  resolveSpeakerPresentation,
 } from "./adapters";
 export type {
   AvatarCameraView,
+  AvatarMode,
   ClinicalAvatarStageProps,
   ClinicalPatientMeta,
   ClinicalPatientPayload,

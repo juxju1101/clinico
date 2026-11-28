@@ -8,9 +8,9 @@ import {
   EMOTION_TO_VOICE,
   GENERIC_OPEN_TOPICS,
   toSessionPayload,
-  VOICE_EMOTIONS,
-  type ClinicalPatientPayload,
 } from "../../src/modules/patient-agent";
+import { VOICE_EMOTIONS } from "../../src/modules/voice/types";
+import type { ClinicalPatientPayload, ClinicalSpeakerMeta } from "../../src/modules/session/types";
 import { EMOTIONS } from "../../src/modules/patient-case/types";
 import { validatePatientCase } from "../../src/modules/patient-case/validate";
 import { baseCase } from "../helpers/case-factory";
@@ -32,12 +32,14 @@ describe("an adult self-interview", () => {
   const doc = loadFixture("chest-tightness-acs.json");
   const { payload } = convert(doc);
 
-  test("the payload is the contract plus only the proposed speakerMeta", () => {
+  test("the payload is the session contract, including its speakerMeta", () => {
     for (const key of Object.keys(payload)) assert.ok([...CONTRACT_KEYS, "speakerMeta"].includes(key), `unexpected payload key ${key}`);
     for (const key of Object.keys(payload.patientMeta!)) assert.ok(PATIENT_META_KEYS.includes(key), `unexpected patientMeta key ${key}`);
     for (const key of Object.keys(payload.speakerMeta)) assert.ok(SPEAKER_KEYS.includes(key), `unexpected speakerMeta key ${key}`);
-    const contractOnly: ClinicalPatientPayload = payload; // still assignable to the teammate's type
-    assert.ok(contractOnly.systemPrompt);
+    const contract: ClinicalPatientPayload = payload; // assignable to the session module's own type
+    const speaker: ClinicalSpeakerMeta | undefined = contract.speakerMeta;
+    assert.ok(contract.systemPrompt);
+    assert.equal(speaker?.voiceName, "Charon");
   });
 
   test("systemPrompt is the conversation prompt; caseId and difficulty are the case's", () => {
@@ -125,8 +127,8 @@ describe("caregiver interviews: patient and speaker stay separate", () => {
     });
     assert.equal(payload.patientMeta!.baselineEmotion, "anxious", "the session's initial emotion is the speaker's");
     assert.ok(payload.systemPrompt.startsWith("You are role-playing the parent of a patient"));
-    const note = compatibility.find((n) => n.field === "patientMeta.age / patientMeta.sex")!;
-    assert.equal(note.action, "needs_integration");
+    // The session hook reads speakerMeta (feat/voice-avatar-v2), so no integration note remains.
+    assert.ok(!compatibility.some((n) => n.action === "needs_integration"));
   });
 
   test("child: the caregiver's voice is used, never the patient's personality voice", () => {
@@ -198,7 +200,7 @@ describe("emotion compatibility", () => {
 });
 
 describe("demographics are never silently coerced", () => {
-  test("intersex and unspecified sex are left out (not mapped to non-binary), with a note about the avatar default", () => {
+  test("intersex and unspecified sex are left out (not mapped to non-binary), with a note", () => {
     for (const sex of ["intersex", "unspecified"]) {
       const doc: any = baseCase();
       doc.profile.sex = sex;
@@ -207,7 +209,7 @@ describe("demographics are never silently coerced", () => {
       assert.equal(r.payload.speakerMeta.sex, undefined);
       const note = r.compatibility.find((n) => n.field === "patientMeta.sex")!;
       assert.equal(note.value, sex);
-      assert.ok(note.reason.includes('defaults a missing sex to "F"'));
+      assert.ok(note.reason.includes("non-binary"));
     }
   });
 

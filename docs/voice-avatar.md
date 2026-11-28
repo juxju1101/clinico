@@ -4,22 +4,22 @@ Written for: the patient-engine and voice/avatar/session teammates.
 
 `toSessionPayload()` now resolves how the **actual speaker** is presented. That is the patient in a self-interview, and the caregiver otherwise. Code: `src/modules/patient-agent/presentation.ts`. It is deterministic and offline, makes no LLM call, and contains no patient-specific code.
 
-## What exists on the teammate branches (inspected read-only, 2026-11-28)
+## What the voice, avatar and session modules provide (merged from `feat/voice-avatar-v2`, B4.2)
 
 | Item | Source | Value |
 | --- | --- | --- |
-| Gemini Live voices | `src/modules/voice/types.ts` (`GEMINI_VOICE_NAMES`, module-private) | Kore, Fenrir, Orus, Zephyr, Charon, Leda, Aoede, Puck |
+| Gemini Live voices | `src/modules/voice/types.ts` (`GEMINI_VOICE_NAMES`, exported) | Kore, Fenrir, Orus, Zephyr, Charon, Leda, Aoede, Puck |
 | OpenAI Realtime voices | same (`OPENAI_VOICE_NAMES`) | alloy, ash, ballad, coral, echo, sage, shimmer, verse |
-| Cross-provider pairs | same (`GEMINI_TO_OPENAI_VOICE`) | Kore↔alloy, Fenrir↔ash, Orus↔ballad, Zephyr↔coral, Charon↔echo, Leda↔sage, Aoede↔shimmer, Puck↔verse |
+| Cross-provider pairs | same (`GEMINI_TO_OPENAI_VOICE`, lowercase keys; use `resolveOpenAIVoiceName`) | Kore↔alloy, Fenrir↔ash, Orus↔ballad, Zephyr↔coral, Charon↔echo, Leda↔sage, Aoede↔shimmer, Puck↔verse |
 | How a voice reaches a provider | `geminiAdapter` / `openaiAdapter` | one `voiceName`; each adapter resolves it (`resolveGeminiVoiceName`, `resolveOpenAIVoiceName`), translating through the pair table |
 | Avatar assets | `public/avatars/` | **only `brunette.glb`** (Ready Player Me), always loaded with body `"F"` |
-| Avatar fallback | `session/adapters.ts` `DEFAULT_AVATAR_URL`, `resolveAvatarBody` | missing URL → `brunette.glb`; missing or non-male sex → `"F"` |
+| Avatar fallback | `session/adapters.ts` `resolveSpeakerPresentation` | with `speakerMeta`: no URL → **audio-only**; without `speakerMeta` (legacy payloads): `brunette.glb` |
 | Voice emotions | `VOICE_EMOTIONS` | calm, anxious, defensive, in_pain, relieved |
 | Avatar moods | `mapVoiceEmotionToAvatar` | calm→neutral, anxious→anxious, defensive→angry, in_pain→pain, relieved→happy |
 | Emotion tool | `enrichSystemPromptWithEmotionTool` | appends the `set_emotion` instruction **only if the prompt does not already contain `set_emotion`** |
 | Speaking rate, accent | adapters | no native setting in either adapter |
 
-The voice names, pairs, default avatar and mood table are mirrored in `session-contract.ts` until the B4.2 merge.
+They are imported in `session-contract.ts`; the mood table is derived from `mapVoiceEmotionToAvatar`.
 
 ## Voice selection
 
@@ -49,7 +49,7 @@ Perceived sex and character come from the providers' descriptions and previews. 
 | 65+ | **unsupported** |
 | intersex / unspecified | **unsupported** |
 
-The 18–64 range is our reading of the model; the GLB has no age metadata. When unsupported, `avatarUrl` is **left out** and an `unsupported` compatibility note is added. We never set `brunette.glb` for someone it doesn't represent. The teammate's hook, however, falls back to `brunette.glb` on its own (see blockers).
+The 18–64 range is our reading of the model; the GLB has no age metadata. When unsupported, `avatarUrl` is **left out** and an `unsupported` compatibility note is added. `useClinicalSession` then reports `avatarMode: "audio_only"` and `ClinicalAvatarStage` shows a placeholder ("Audio-only session") instead of loading any avatar. Nobody is shown as someone else.
 
 ## Emotion
 
@@ -68,7 +68,7 @@ The 18–64 range is our reading of the model; the GLB has no age metadata. When
 ## Payload
 
 - `speakerMeta.voiceName` and `.avatarUrl` (when supported) come from the speaker.
-- `patientMeta.voiceName` and `.avatarUrl` carry the **same** values, so today's hook, which reads `patientMeta`, already uses the speaker's voice.
+- `patientMeta.voiceName` and `.avatarUrl` carry the **same** values, for consumers that only read `patientMeta`.
 - `patientMeta.name`, `.age` and `.sex` stay the patient's.
 - `SessionPayloadResult.presentation` holds `{ voice, avatar, emotion }` for tooling; it is not part of the payload.
 
@@ -79,14 +79,16 @@ The 18–64 range is our reading of the model; the GLB has no age metadata. When
 - **No sex-neutral voice pair:** Kore/alloy is used, marked `approximate`.
 - **Speaking rate and accent** are prompt-only.
 
-## Required teammate changes (their code was not modified)
+## Status of the teammate changes requested in B4.1
 
-1. **Read `speakerMeta`** in `useClinicalSession.ts` for `personaPresentation.sex`/`age`, `voiceName` and `avatarUrl`, falling back to `patientMeta`. These are the 4 lines in `docs/session-payload.md`. Without them, a caregiver interview's avatar body and age come from the patient.
-2. **Don't fall back to `brunette.glb`** when `avatarUrl` is absent, or offer a neutral placeholder or audio-only mode. Today a male patient is shown as the brunette woman.
-3. **Avatar assets:** at least an adult man, plus older adults and children if possible (Ready Player Me-compatible GLBs with ARKit and Oculus visemes). Adding an asset here is one row in `AVATAR_ASSETS`.
-4. **Export** `GEMINI_VOICE_NAMES`, `OPENAI_VOICE_NAMES` and `GEMINI_TO_OPENAI_VOICE` from `@/modules/voice`, so our mirror can be replaced with imports after B4.2.
-5. **Optional:** pass a native speaking rate where a provider supports it. Today it is prompt-only.
-6. **`resolveAvatarBody`** returns `"F"` for a missing sex. With change 2 this matters less, but a neutral default would be safer.
+| # | Change | Status (B4.2) |
+| --- | --- | --- |
+| 1 | `useClinicalSession` reads `speakerMeta` | done in `feat/voice-avatar-v2`; B4.2 additionally stops filling in the patient's sex/age when `speakerMeta` omits them |
+| 2 | no `brunette.glb` fallback for unsupported speakers | done in B4.2: explicit audio-only mode (`AvatarMode`, `resolveSpeakerPresentation`, placeholder in `ClinicalAvatarStage`) |
+| 3 | more avatar assets (adult man, older adults, children) | **open**: still only `brunette.glb`. Note `.gitignore` ignores `public/avatars/*.glb`, so new assets need `git add -f`. Adding one is a row in `AVATAR_ASSETS` |
+| 4 | export the voice tables | done in `feat/voice-avatar-v2`; imported since B4.2 |
+| 5 | native speaking rate | open (optional); prompt-only |
+| 6 | `resolveAvatarBody` defaults to `"F"` | open, harmless now: a speaker without sex has no avatar |
 
 ## Commands
 

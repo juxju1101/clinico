@@ -1,6 +1,6 @@
 import type { AvatarGesture, AvatarMood } from "@/modules/avatar/types";
 import type { VoiceEmotion } from "@/modules/voice";
-import type { ClinicalPatientMeta } from "./types";
+import type { AvatarMode, ClinicalPatientMeta, ClinicalPatientPayload } from "./types";
 
 export const DEFAULT_CLINICAL_CATEGORIES = [
   "Chief Complaint & Onset",
@@ -46,6 +46,29 @@ export function resolveAvatarBody(sex?: ClinicalPatientMeta["sex"]): "M" | "F" {
     return "M";
   }
   return "F";
+}
+
+/**
+ * Who the avatar presents. With `speakerMeta`, the speaker is described
+ * completely: sex, age and avatar are used as given and never filled in from
+ * the patient (in a caregiver interview that would present the patient). No
+ * `avatarUrl` then means no avatar asset fits the speaker, so the session runs
+ * audio-only instead of showing someone else. Payloads without `speakerMeta`
+ * keep the previous behaviour (patientMeta, then DEFAULT_AVATAR_URL).
+ */
+export function resolveSpeakerPresentation(payload: ClinicalPatientPayload | null | undefined): {
+  sex?: ClinicalPatientMeta["sex"];
+  age?: number;
+  avatarUrl?: string;
+  avatarMode: AvatarMode;
+} {
+  const speaker = payload?.speakerMeta;
+  const sex = speaker ? speaker.sex : payload?.patientMeta?.sex;
+  const age = speaker ? speaker.age : payload?.patientMeta?.age;
+  const avatarUrl = speaker
+    ? speaker.avatarUrl
+    : (payload?.patientMeta?.avatarUrl ?? DEFAULT_AVATAR_URL);
+  return { sex, age, avatarUrl, avatarMode: avatarUrl ? "avatar" : "audio_only" };
 }
 
 /**

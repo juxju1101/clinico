@@ -1,7 +1,7 @@
 import type { DeepReadonly, Sex, VoiceProfile } from "../patient-case/types";
 import {
   DEFAULT_AVATAR_URL,
-  GEMINI_TO_OPENAI_VOICE,
+  openAIVoiceFor,
   VOICE_EMOTION_TO_AVATAR_MOOD,
   type AvatarMood,
   type GeminiVoiceName,
@@ -86,7 +86,7 @@ export function selectVoice(speaker: SpeakerAttributes): VoiceSelection {
   const fit = notes.length > 0 ? "approximate" : "matched";
   notes.push("speaking rate, accent and emotional expression are not native settings in either adapter; they are carried by the prompt's voice line");
 
-  return { voiceName: gemini, gemini, openai: GEMINI_TO_OPENAI_VOICE[gemini], fit, notes };
+  return { voiceName: gemini, gemini, openai: openAIVoiceFor(gemini), fit, notes };
 }
 
 /**
@@ -109,7 +109,7 @@ export function selectAvatar(speaker: Pick<SpeakerAttributes, "age" | "sex">): A
   const who = speaker.sex === "female" || speaker.sex === "male" ? `${speaker.sex}, age ${speaker.age}` : `sex "${speaker.sex}", age ${speaker.age}`;
   return {
     supported: false,
-    reason: `no avatar asset for a ${who} speaker (available: ${available}). The session hook would fall back to ${DEFAULT_AVATAR_URL}, which presents an adult woman`,
+    reason: `no avatar asset for a ${who} speaker (available: ${available}); the session runs audio-only instead of showing someone else`,
   };
 }
 

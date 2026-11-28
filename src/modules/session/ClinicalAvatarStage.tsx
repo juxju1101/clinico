@@ -20,6 +20,7 @@ export function ClinicalAvatarStage({
   difficultyIntensity,
   personaPresentation,
   avatarUrl = DEFAULT_AVATAR_URL,
+  avatarMode = "avatar",
   cameraView = "upper",
   onControllerReady,
   className = "",
@@ -67,10 +68,40 @@ export function ClinicalAvatarStage({
     prevEmotionRef.current = emotion;
   }, [emotion, mapped.gesture]);
 
+  if (avatarMode === "audio_only") {
+    // No avatar asset fits the speaker: voice-only, never someone else's avatar.
+    return (
+      <div
+        data-speaking={isSpeaking ? "true" : "false"}
+        data-emotion={emotion}
+        data-avatar-mode="audio_only"
+        className={`relative flex h-full w-full items-center justify-center overflow-hidden ${className}`}
+        style={{ backgroundColor: "var(--av-surface-subtle)" }}
+      >
+        <div className="flex flex-col items-center gap-3 text-center">
+          <div
+            aria-hidden
+            className={`h-24 w-24 rounded-full border-2 transition-transform duration-150 ${isSpeaking ? "scale-110" : "scale-100"}`}
+            style={{
+              borderColor: isSpeaking ? "var(--av-mint)" : "var(--av-border)",
+              backgroundColor: "var(--av-surface)",
+            }}
+          />
+          <p className="text-sm font-semibold">Audio-only session</p>
+          <p className="max-w-xs text-xs" style={{ color: "var(--av-text-muted)" }}>
+            No avatar matches this speaker, so none is shown. Voice and emotion are unchanged.
+          </p>
+        </div>
+        {children}
+      </div>
+    );
+  }
+
   return (
     <div
       data-speaking={isSpeaking ? "true" : "false"}
       data-emotion={emotion}
+      data-avatar-mode="avatar"
       className={`relative h-full w-full overflow-hidden ${className}`}
     >
       <AvatarStage

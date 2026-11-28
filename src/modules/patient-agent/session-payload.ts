@@ -10,7 +10,7 @@ import {
   type SpeakerAttributes,
   type VoiceSelection,
 } from "./presentation";
-import type { ClinicalPatientMeta, ClinicalPatientPayloadWithSpeaker, ClinicalSpeakerMeta, SpeakerVoiceProfile } from "./session-contract";
+import type { ClinicalPatientMeta, ClinicalPatientPayloadWithSpeaker, PatientSpeakerMeta, SpeakerVoiceProfile } from "./session-contract";
 
 export { EMOTION_TO_VOICE };
 
@@ -88,12 +88,12 @@ export function toSessionPayload(doc: Case, options: SessionPayloadOptions = {})
 
   const mapSex = (field: string, sex: Sex) => {
     const mapped = SEX_TO_CONTRACT[sex];
-    if (!mapped) notes.push({ field, value: sex, action: "omitted", reason: 'the contract has no equivalent; note that the avatar defaults a missing sex to "F"' });
+    if (!mapped) notes.push({ field, value: sex, action: "omitted", reason: "the contract has no equivalent (mapping intersex to non-binary would conflate sex and gender identity)" });
     return mapped;
   };
 
   // Who is heard and seen.
-  let speaker: { relationship: ClinicalSpeakerMeta["relationship"]; name?: string; age: number; sex: Sex; emotion: Emotion; voice: SpeakerAttributes["voice"] };
+  let speaker: { relationship: PatientSpeakerMeta["relationship"]; name?: string; age: number; sex: Sex; emotion: Emotion; voice: SpeakerAttributes["voice"] };
   if (interviewee) {
     // The B1 schema requires these for a non-self interviewee; a validated case always has them.
     if (interviewee.age === undefined || interviewee.sex === undefined || interviewee.voice === undefined) {
@@ -139,32 +139,24 @@ export function toSessionPayload(doc: Case, options: SessionPayloadOptions = {})
   const patientSex = mapSex("patientMeta.sex", doc.profile.sex);
   if (patientSex) meta.sex = patientSex;
 
-  const speakerMeta: ClinicalSpeakerMeta = {
+  // Voice and avatar are both resolved from the same speaker, never from the patient in a caregiver interview.
+  const voice = selectVoice(speaker);
+  const avatar = selectAvatar(speaker);
+
+  // useClinicalSession reads voice, avatar, body, age and starting emotion from speakerMeta.
+  const speakerMeta: PatientSpeakerMeta = {
     relationship: speaker.relationship,
     ...(speaker.name ? { name: speaker.name } : {}),
     age: speaker.age,
     baselineEmotion: emotion.to,
     emotionalBaseline: speaker.emotion,
     voiceProfile: structuredClone(speaker.voice) as SpeakerVoiceProfile,
+    voiceName: voice.voiceName,
   };
   const speakerSex = interviewee ? mapSex("speakerMeta.sex", speaker.sex) : patientSex;
   if (speakerSex) speakerMeta.sex = speakerSex;
 
-  if (interviewee) {
-    notes.push({
-      field: "patientMeta.age / patientMeta.sex",
-      value: `${doc.profile.age} / ${doc.profile.sex}`,
-      action: "needs_integration",
-      reason: `caregiver interview: the current session hook also uses patientMeta for the avatar, so it would present the patient instead of the ${interviewee.relationship} until it reads speakerMeta`,
-    });
-  }
-
-  // Voice and avatar are both resolved from the same speaker, never from the patient in a caregiver interview.
-  const voice = selectVoice(speaker);
-  const avatar = selectAvatar(speaker);
-  // voiceName/avatarUrl are presentation fields; patientMeta carries the same values so
-  // today's session hook (which reads patientMeta) already uses the speaker's voice.
-  speakerMeta.voiceName = voice.voiceName;
+  // patientMeta carries the same voiceName/avatarUrl for consumers that only read patientMeta.
   meta.voiceName = voice.voiceName;
   if (voice.fit === "approximate") {
     notes.push({ field: "voiceName", value: `${voice.gemini}/${voice.openai}`, action: "approximate", reason: voice.notes.slice(0, -1).join("; ") });

@@ -30,6 +30,8 @@ import {
   type ClinicalSessionPhase,
 } from "@/modules/session";
 import type { AvatarGesture } from "@/modules/avatar/types";
+import type { SessionCase } from "@/modules/patient-agent/case-library";
+import { PatientEnginePanel } from "./PatientEnginePanel";
 
 interface MockPreset {
   id: string;
@@ -180,6 +182,8 @@ export default function SessionHarnessPage() {
   const [autoStartOnSwap, setAutoStartOnSwap] = useState<boolean>(false);
   const [textInput, setTextInput] = useState<string>("");
   const [customPromptOverride, setCustomPromptOverride] = useState<string>("");
+  // A loaded or generated PatientCaseV1 payload; takes precedence over the mock presets.
+  const [engineCase, setEngineCase] = useState<SessionCase | null>(null);
 
   const selectedPreset = useMemo(
     () =>
@@ -189,13 +193,14 @@ export default function SessionHarnessPage() {
   );
 
   const effectivePayload = useMemo<ClinicalPatientPayload>(() => {
+    const base = engineCase?.payload ?? selectedPreset.payload;
     const trimmed = customPromptOverride.trim();
-    if (!trimmed) return selectedPreset.payload;
+    if (!trimmed) return base;
     return {
-      ...selectedPreset.payload,
+      ...base,
       systemPrompt: trimmed,
     };
-  }, [selectedPreset, customPromptOverride]);
+  }, [engineCase, selectedPreset, customPromptOverride]);
 
   const session = useClinicalSession({
     enableSpacebarPtt: true,
@@ -221,7 +226,43 @@ export default function SessionHarnessPage() {
     effectivePayload.difficultyLevel ??
     7;
 
+  const handleEngineCase = async (next: SessionCase) => {
+    setEngineCase(next);
+    setCustomPromptOverride("");
+    coachHint.clearHint();
+    // swapPatient tears down the old voice session and clears transcript, emotions and timers.
+    await session.swapPatient(next.payload, {
+      autoStart: autoStartOnSwap && session.isConnected,
+    });
+  };
+
+  const handleDownloadTranscript = () => {
+    const finalTurns = session.transcript.filter((t) => t.isFinal);
+    const blob = new Blob(
+      [
+        JSON.stringify(
+          {
+            caseId: session.activePayload?.caseId,
+            sessionGeneration: session.sessionGeneration,
+            exportedAt: new Date().toISOString(),
+            turns: finalTurns.map(({ speaker, text, timestamp, source }) => ({ speaker, text, timestamp, source })),
+          },
+          null,
+          2
+        ),
+      ],
+      { type: "application/json" }
+    );
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `transcript-${session.activePayload?.caseId ?? "session"}-${session.sessionGeneration}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const handleSelectAndSwap = async (preset: MockPreset) => {
+    setEngineCase(null);
     setSelectedPresetId(preset.id);
     setCustomPromptOverride("");
     coachHint.clearHint();
@@ -375,6 +416,12 @@ export default function SessionHarnessPage() {
               borderColor: "var(--av-border)",
             }}
           >
+            <PatientEnginePanel
+              activeCase={engineCase}
+              disabled={s.isSwapping}
+              onCase={handleEngineCase}
+            />
+
             {/* Patient Engine Mock Payload Switcher */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
@@ -395,7 +442,7 @@ export default function SessionHarnessPage() {
 
               <div className="space-y-1.5">
                 {MOCK_PATIENT_PRESETS.map((preset) => {
-                  const isSelected = preset.id === selectedPresetId;
+                  const isSelected = !engineCase && preset.id === selectedPresetId;
                   return (
                     <button
                       key={preset.id}
@@ -685,8 +732,22 @@ export default function SessionHarnessPage() {
               style={{ borderColor: "var(--av-border)" }}
             >
               <SectionMicroLabel>
-                Live Transcript ({s.transcript.length})
+                Live Transcript ({s.transcript.length}, final{" "}
+                {s.transcript.filter((t) => t.isFinal).length})
               </SectionMicroLabel>
+              <button
+                type="button"
+                data-testid="download-transcript"
+                disabled={!s.transcript.some((t) => t.isFinal)}
+                onClick={handleDownloadTranscript}
+                className="rounded border px-2 py-0.5 text-[11px] font-medium disabled:opacity-45"
+                style={{
+                  backgroundColor: "var(--av-surface-subtle)",
+                  borderColor: "var(--av-border)",
+                }}
+              >
+                Export final
+              </button>
               <span
                 className="inline-flex items-center gap-1 text-[11px]"
                 style={{ color: "var(--av-text-muted)" }}

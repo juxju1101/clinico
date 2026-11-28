@@ -9,12 +9,12 @@ import {
   type VoiceTranscriptEvent,
 } from "@/modules/voice";
 import {
-  DEFAULT_AVATAR_URL,
   difficultyToIntensity,
   formatSessionDuration,
   mapVoiceEmotionToAvatar,
   normalizeDifficultyLevel,
   resolveAvatarBody,
+  resolveSpeakerPresentation,
 } from "./adapters";
 import type {
   AvatarCameraView,
@@ -322,14 +322,19 @@ export function useClinicalSession(
     [voiceSendText]
   );
 
-  const speakerSex =
-    activePayload?.speakerMeta?.sex ?? activePayload?.patientMeta?.sex;
-  const speakerAge =
-    activePayload?.speakerMeta?.age ?? activePayload?.patientMeta?.age;
-  const speakerAvatarUrl =
-    activePayload?.speakerMeta?.avatarUrl ??
-    activePayload?.patientMeta?.avatarUrl ??
-    DEFAULT_AVATAR_URL;
+  // Avatar body, age and asset come from speakerMeta (the caregiver in a
+  // caregiver interview); audio-only when no asset fits the speaker.
+  const {
+    sex: speakerSex,
+    age: speakerAge,
+    avatarUrl: speakerAvatarUrl,
+    avatarMode,
+  } = resolveSpeakerPresentation(activePayload);
+
+  // Audio-only unmounts the avatar: drop its controller so no call reaches a disposed rig.
+  useEffect(() => {
+    if (avatarMode === "audio_only") avatarControllerRef.current = null;
+  }, [avatarMode]);
 
   const avatarStageProps: ClinicalAvatarStageProps = useMemo(
     () => ({
@@ -344,6 +349,7 @@ export function useClinicalSession(
         age: speakerAge,
       },
       avatarUrl: speakerAvatarUrl,
+      avatarMode,
       cameraView,
       onControllerReady: bindAvatarController,
     }),
@@ -357,6 +363,7 @@ export function useClinicalSession(
       speakerSex,
       speakerAge,
       speakerAvatarUrl,
+      avatarMode,
       cameraView,
       bindAvatarController,
     ]
@@ -379,6 +386,7 @@ export function useClinicalSession(
     emotion: voice.emotion,
     avatarEmotion: voice.avatarEmotion,
     avatarMood: avatarMapping.mood,
+    avatarMode,
     difficultyLevel,
     difficultyIntensity,
     cameraView,

@@ -78,6 +78,14 @@ export type ClinicalSessionPhase =
 
 export type AvatarCameraView = NonNullable<AvatarConfig["cameraView"]>;
 
+/**
+ * "avatar": a 3D avatar presents the speaker.
+ * "audio_only": no avatar asset fits the speaker (e.g. a man, a child or an older
+ * adult while only an adult woman exists), so the session is voice-only with a
+ * placeholder instead of showing someone else.
+ */
+export type AvatarMode = "avatar" | "audio_only";
+
 export interface ClinicalAvatarStageProps {
   audioBandsRef?: React.RefObject<AudioVisemeBands>;
   latestPatientText?: string;
@@ -92,6 +100,8 @@ export interface ClinicalAvatarStageProps {
     age?: number;
   };
   avatarUrl?: string;
+  /** Defaults to "avatar". With "audio_only", no avatar is loaded and `avatarUrl` is ignored. */
+  avatarMode?: AvatarMode;
   cameraView?: AvatarCameraView;
   onControllerReady?: (controller: AvatarController) => void;
   className?: string;
@@ -132,6 +142,7 @@ export interface UseClinicalSessionReturn {
   emotion: VoiceEmotion;
   avatarEmotion: EmotionState;
   avatarMood: AvatarMood;
+  avatarMode: AvatarMode;
   difficultyLevel: number;
   difficultyIntensity: number;
   cameraView: AvatarCameraView;

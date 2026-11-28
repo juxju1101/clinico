@@ -5,16 +5,21 @@ import {
   AVATAR_ASSETS,
   buildConversationPrompt,
   EMOTION_TO_VOICE,
-  GEMINI_TO_OPENAI_VOICE,
-  GEMINI_VOICE_NAMES,
-  OPENAI_VOICE_NAMES,
   selectAvatar,
   selectVoice,
   toSessionPayload,
   VOICE_CATALOG,
   VOICE_EMOTION_TO_AVATAR_MOOD,
-  VOICE_EMOTIONS,
 } from "../../src/modules/patient-agent";
+// The voice module's own tables and resolver (B4.2: imported, no longer mirrored).
+import {
+  GEMINI_TO_OPENAI_VOICE,
+  GEMINI_VOICE_NAMES,
+  OPENAI_VOICE_NAMES,
+  resolveGeminiVoiceName,
+  resolveOpenAIVoiceName,
+  VOICE_EMOTIONS,
+} from "../../src/modules/voice/types";
 import { validatePatientCase } from "../../src/modules/patient-case/validate";
 import { EMOTIONS } from "../../src/modules/patient-case/types";
 import { baseCase } from "../helpers/case-factory";
@@ -37,7 +42,7 @@ const maleVoices = VOICE_CATALOG.filter((v) => v.perceivedSex === "male").map((v
 describe("only supported identifiers are used", () => {
   test("the catalog covers each supported Gemini voice once, and every pair is the voice module's own pair", () => {
     assert.deepEqual(VOICE_CATALOG.map((v) => v.gemini).sort(), [...GEMINI_VOICE_NAMES].sort());
-    for (const g of GEMINI_VOICE_NAMES) assert.ok((OPENAI_VOICE_NAMES as readonly string[]).includes(GEMINI_TO_OPENAI_VOICE[g]));
+    for (const g of GEMINI_VOICE_NAMES) assert.ok((OPENAI_VOICE_NAMES as readonly string[]).includes(GEMINI_TO_OPENAI_VOICE[g.toLowerCase()]));
   });
 
   test("every selection, over all ages, sexes and timbres, is a supported voice pair and an existing asset", () => {
@@ -46,7 +51,9 @@ describe("only supported identifiers are used", () => {
         for (const timbre of ["low", "medium", "high"] as const) {
           const v = selectVoice({ age, sex, voice: voice(timbre) });
           assert.ok((GEMINI_VOICE_NAMES as readonly string[]).includes(v.gemini));
-          assert.equal(v.openai, GEMINI_TO_OPENAI_VOICE[v.gemini]);
+          // Exactly what each adapter resolves from the one voiceName, so failover keeps the pair.
+          assert.equal(resolveGeminiVoiceName(v.voiceName), v.gemini);
+          assert.equal(resolveOpenAIVoiceName(v.voiceName), v.openai);
           assert.equal(v.voiceName, v.gemini, "one name, resolved by both adapters");
           const a = selectAvatar({ age, sex });
           if (a.supported) assert.ok(AVATAR_ASSETS.some((x) => x.url === a.avatarUrl));
@@ -109,7 +116,7 @@ describe("avatar selection", () => {
     for (const [age, sex] of [[40, "male"], [9, "female"], [70, "female"], [40, "intersex"]] as const) {
       const a = selectAvatar({ age, sex });
       assert.equal(a.supported, false, `${sex} ${age}`);
-      assert.ok(!a.supported && a.reason.includes("presents an adult woman"));
+      assert.ok(!a.supported && a.reason.includes("audio-only"));
     }
   });
 });
