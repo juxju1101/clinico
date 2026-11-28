@@ -177,8 +177,8 @@ export function InteractionDock({
 
       {/* Talk Controls */}
       {mode === "talk" && (
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between md:gap-4">
+          <div className="flex items-center justify-center gap-3 md:justify-start md:gap-2">
             <button
               type="button"
               onClick={onToggleListening}
@@ -193,28 +193,29 @@ export function InteractionDock({
               }
               className={cn(
                 "inline-flex shrink-0 items-center justify-center gap-2 rounded-full border font-medium transition-colors disabled:opacity-45",
-                isLg ? "h-10 px-4 text-xs" : "h-9 px-3.5 text-xs",
+                "h-11 w-11 md:w-auto",
+                isLg ? "md:h-10 md:px-4 md:text-xs" : "md:h-9 md:px-3.5 md:text-xs",
                 isConnecting
                   ? "border-[var(--border-input)] bg-[var(--bg-surface-elevated)] text-[var(--text-secondary)]"
                   : micMuted
-                    ? "border-rose-500/60 bg-rose-500/12 text-rose-400 hover:border-rose-500/80"
-                    : "border-[var(--accent-primary)]/60 bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] hover:border-[var(--accent-primary)]"
+                    ? "border-rose-500/60 bg-rose-500/15 text-rose-400 hover:border-rose-500/80"
+                    : "border-emerald-500/50 bg-emerald-500/12 text-emerald-400 hover:border-emerald-500/80"
               )}
             >
               {isConnecting ? (
                 <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  <span>Connecting…</span>
+                  <Loader2 className="h-4 w-4 animate-spin md:h-3.5 md:w-3.5" />
+                  <span className="hidden md:inline">Connecting…</span>
                 </>
               ) : micMuted ? (
                 <>
-                  <MicOff className="h-3.5 w-3.5" />
-                  <span>Unmute</span>
+                  <MicOff className="h-4 w-4 md:h-3.5 md:w-3.5" />
+                  <span className="hidden md:inline">Unmute</span>
                 </>
               ) : (
                 <>
-                  <Mic className="h-3.5 w-3.5" />
-                  <span>Mute</span>
+                  <Mic className="h-4 w-4 md:h-3.5 md:w-3.5" />
+                  <span className="hidden md:inline">Mute</span>
                 </>
               )}
             </button>
@@ -229,21 +230,22 @@ export function InteractionDock({
                 }
                 className={cn(
                   "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border font-medium transition-colors",
-                  isLg ? "h-10 px-3.5 text-xs" : "h-9 px-3 text-xs",
+                  "h-11 w-11 md:w-auto",
+                  isLg ? "md:h-10 md:px-3.5 md:text-xs" : "md:h-9 md:px-3 md:text-xs",
                   audioEnabled
                     ? "border-[var(--border-input)] bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] hover:border-[var(--border-bracket)]"
-                    : "border-rose-500/50 bg-rose-500/10 text-rose-400 hover:border-rose-500/75"
+                    : "border-rose-500/50 bg-rose-500/15 text-rose-400 hover:border-rose-500/75"
                 )}
               >
                 {audioEnabled ? (
                   <>
-                    <Volume2 className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-                    <span>Speaker</span>
+                    <Volume2 className="h-4 w-4 text-[var(--text-secondary)] md:h-3.5 md:w-3.5" />
+                    <span className="hidden md:inline">Speaker</span>
                   </>
                 ) : (
                   <>
-                    <VolumeX className="h-3.5 w-3.5" />
-                    <span>Speaker muted</span>
+                    <VolumeX className="h-4 w-4 md:h-3.5 md:w-3.5" />
+                    <span className="hidden md:inline">Speaker muted</span>
                   </>
                 )}
               </button>
@@ -260,8 +262,9 @@ export function InteractionDock({
               }
               title="Measure 2.5s room noise floor for adaptive mic gating"
               className={cn(
-                "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border font-medium transition-colors disabled:opacity-60",
-                isLg ? "h-10 px-3.5 text-xs" : "h-9 px-3 text-xs",
+                "relative inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border font-medium transition-colors disabled:opacity-60",
+                "h-11 w-11 md:w-auto",
+                isLg ? "md:h-10 md:px-3.5 md:text-xs" : "md:h-9 md:px-3 md:text-xs",
                 isCalibrating
                   ? "border-[var(--accent-primary)]/60 bg-[var(--accent-primary)]/10 text-[var(--accent-primary)]"
                   : "border-[var(--border-input)] bg-[var(--bg-surface-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-bracket)] hover:text-[var(--text-primary)]"
@@ -269,19 +272,20 @@ export function InteractionDock({
             >
               {isCalibrating ? (
                 <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  <span>Calibrating…</span>
+                  <Loader2 className="h-4 w-4 animate-spin md:h-3.5 md:w-3.5" />
+                  <span className="hidden md:inline">Calibrating…</span>
+                  <span className="absolute right-2 top-2 h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--accent-primary)] md:hidden" />
                 </>
               ) : (
                 <>
-                  <SlidersHorizontal className="h-3.5 w-3.5" />
-                  <span>Calibrate</span>
+                  <SlidersHorizontal className="h-4 w-4 md:h-3.5 md:w-3.5" />
+                  <span className="hidden md:inline">Calibrate</span>
                 </>
               )}
             </button>
           </div>
 
-          <div className="min-w-0 sm:text-right">
+          <div className="hidden min-w-0 md:block md:text-right">
             <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-secondary)] sm:justify-end">
               <span
                 className={cn(

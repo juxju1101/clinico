@@ -111,14 +111,14 @@ export function PatientSessionView() {
         backLabel="Configure"
         backHref="/configure"
         center={
-          <div className="flex items-center gap-1.5 font-mono text-xs tabular-nums text-[var(--text-secondary)]">
-            <span className="max-w-[96px] truncate">{profile.roleName}</span>
-            <span className="text-[var(--text-muted)]">/</span>
-            <span className="text-[var(--text-primary)]">Lv.{difficulty}</span>
+          <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5 truncate font-mono text-xs tabular-nums text-[var(--text-secondary)]">
+            <span className="truncate">{profile.roleName}</span>
+            <span className="shrink-0 text-[var(--text-muted)]">/</span>
+            <span className="shrink-0 text-[var(--text-primary)]">Lv.{difficulty}</span>
           </div>
         }
         right={
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             <TimerBadge seconds={elapsedSeconds} showLiveDot />
             {confirmAction === "restart" ? (
               <div className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--accent-primary)]/60 bg-[var(--bg-surface-elevated)] px-2">

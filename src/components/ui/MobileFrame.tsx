@@ -58,11 +58,11 @@ export function MobileFrameHeader({
   return (
     <header
       className={cn(
-        "flex h-16 shrink-0 items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-backdrop)] px-4 backdrop-blur-md",
+        "flex min-h-16 shrink-0 items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-backdrop)] px-4 pb-2 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-md",
         className
       )}
     >
-      <div className="flex items-center">
+      <div className="flex shrink-0 items-center">
         {backHref ? (
           <Link
             href={backHref}
@@ -87,9 +87,13 @@ export function MobileFrameHeader({
         )}
       </div>
 
-      {center && <div className="flex items-center">{center}</div>}
+      {center && (
+        <div className="flex min-w-0 flex-1 items-center justify-center">
+          {center}
+        </div>
+      )}
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1.5">
         {right}
         {showThemeToggle && <ThemeToggle />}
         {showProfileButton && (
