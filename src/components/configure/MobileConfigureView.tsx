@@ -164,7 +164,10 @@ export function MobileConfigureView() {
   }
 
   return (
-    <MobileFrame label="Configure clinical consultation">
+    <MobileFrame
+      label="Configure clinical consultation"
+      className="h-dvh max-h-dvh overflow-x-hidden"
+    >
       {step === "specialties" ? (
         <MobileFrameHeader
           backLabel="Overview"
@@ -192,7 +195,7 @@ export function MobileConfigureView() {
       )}
 
       {step === "specialties" ? (
-        <div className="flex-1 overflow-y-auto px-5 py-6">
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-5 py-6">
           <div className="flex items-baseline justify-between border-b border-[var(--border-hairline)] pb-2.5">
             <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
               01 / Specialties
@@ -237,7 +240,7 @@ export function MobileConfigureView() {
           </ul>
         </div>
       ) : (
-        <div className="flex-1 overflow-y-auto bg-[var(--bg-surface-elevated)] px-5 py-6">
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-[var(--bg-surface-elevated)] px-5 py-6">
           <div className="mb-5 border-b border-[var(--border-hairline)] pb-5">
             <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-secondary)]">
               <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-primary)]" />

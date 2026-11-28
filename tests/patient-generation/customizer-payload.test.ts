@@ -1,9 +1,16 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { normalizeGeneratePayload } from "../../src/lib/patient-engine-server";
 import { buildSurpriseMeOptions, PERSONALITY_OPTIONS } from "../../src/lib/patient-engine-client";
 import { validateGenerationRequest } from "../../src/modules/patient-generation/request";
 import { buildGenerationPrompt } from "../../src/modules/patient-generation/prompt";
+import {
+  CaseCustomizerPanel,
+  INITIAL_CUSTOMIZER_STATE,
+  SHOW_SEX_PICKER,
+} from "../../src/components/dashboard/CaseCustomizerPanel";
 
 describe("normalizeGeneratePayload", () => {
   test("omits blank, null, and 'Any' optional fields so generator chooses freely", () => {
@@ -89,5 +96,28 @@ describe("buildSurpriseMeOptions", () => {
       const peds = buildSurpriseMeOptions("pediatrician");
       assert.ok(typeof peds.age === "number" && peds.age >= 2 && peds.age <= 17);
     }
+  });
+});
+
+describe("CaseCustomizerPanel sex picker feature flag", () => {
+  test("hides sex picker behind SHOW_SEX_PICKER and defaults sex to female", () => {
+    assert.equal(SHOW_SEX_PICKER, false);
+    assert.equal(INITIAL_CUSTOMIZER_STATE.sex, "female");
+
+    const html = renderToStaticMarkup(
+      createElement(CaseCustomizerPanel, {
+        idPrefix: "test-customizer",
+        state: INITIAL_CUSTOMIZER_STATE,
+        onChange: () => {},
+        availableCases: [],
+        isLaunching: false,
+        launchKind: null,
+        onStartConsultation: () => {},
+        onSurpriseMe: () => {},
+      })
+    );
+
+    assert.equal(html.includes('aria-label="Patient sex"'), false);
+    assert.equal(html.includes('role="radiogroup"'), false);
   });
 });

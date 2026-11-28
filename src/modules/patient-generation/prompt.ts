@@ -25,6 +25,7 @@ Medicine
 - Cover all 8 areas (≥1 fact each): chief complaint, onset/timing/severity, associated symptoms, past medical/surgical history, medication, allergies (allergy), family history, social history.
 - Emit 9–10 crisp facts (all 8 areas + 1–2 differentiators). Add the condition-specific history a clinician would take: facts that separate differentials, gauge severity, show risk factors and decide the next step. Findings may be positive or negative (finding "absent"); ≥1 absent; not every fact points to the diagnosis; no filler. Use "unknown_to_patient" only when the speaker cannot know.
 - Keep description & answer ≤12 words, 1 topic tag, 2 differentials, 2 brief objectives; omit optional fields.
+- studentBrief.priorHistory: 1–2 on-file diagnoses (e.g. "Hypertension"), [] if healthy/pediatric trauma.
 - For children, include caregiver observations of appetite and fluid intake, and of sleep and activity where relevant.
 - History alone often cannot confirm the diagnosis. correctNextStep must follow from the facts; if exams or tests are needed, learning objectives include identifying them, not a definitive diagnosis.
 - essentialFactIds and redFlags rest on these facts.

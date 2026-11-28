@@ -214,4 +214,62 @@ describe("medical ground truth is never modified", () => {
   test("a non-object input is returned unchanged", () => {
     assert.deepEqual(repairModelOutput("text"), { value: "text", repairs: [] });
   });
+
+  test("unknown properties on strict schema objects are stripped and reported", () => {
+    const doc: any = baseCase();
+    doc.medical.clinicalAssessment.notes = "extra model field";
+    doc.medical.facts[0].extraField = true;
+    const { value, repairs } = repairModelOutput(doc) as any;
+    assert.equal("notes" in value.medical.clinicalAssessment, false);
+    assert.equal("extraField" in value.medical.facts[0], false);
+    assert.equal(validatePatientCase(value).ok, true);
+    assert.ok(repairs.some((r: any) => r.path === "/medical/clinicalAssessment/notes"));
+    assert.ok(repairs.some((r: any) => r.path === "/medical/facts/0/extraField"));
+  });
+
+  test("duplicate essentialFactIds and already-valid duplicate topics are deduplicated", () => {
+    const doc: any = baseCase();
+    doc.medical.clinicalAssessment.essentialFactIds = ["fact-a", "fact-a"];
+    doc.medical.facts[0].topics = ["chief_complaint", "chief_complaint"];
+    const { value, repairs } = repairModelOutput(doc) as any;
+    assert.deepEqual(value.medical.clinicalAssessment.essentialFactIds, ["fact-a"]);
+    assert.deepEqual(value.medical.facts[0].topics, ["chief_complaint"]);
+    assert.equal(validatePatientCase(value).ok, true);
+    assert.ok(repairs.some((r: any) => r.path === "/medical/clinicalAssessment/essentialFactIds"));
+  });
+
+  test("preserves studentBrief.priorHistory cleanly and filters negative/empty entries", () => {
+    const doc: any = baseCase();
+    doc.studentBrief.priorHistory = [
+      " Essential hypertension ",
+      "No prior surgeries",
+      "Essential hypertension",
+      "Iron deficiency anemia",
+    ];
+    const { value, repairs } = repairModelOutput(doc) as any;
+    assert.deepEqual(value.studentBrief.priorHistory, [
+      "Essential hypertension",
+      "Iron deficiency anemia",
+    ]);
+    assert.equal(validatePatientCase(value).ok, true);
+    assert.ok(repairs.some((r: any) => r.path === "/studentBrief/priorHistory"));
+  });
+
+  test("derives studentBrief.priorHistory from positive past_medical_history facts when empty", () => {
+    const doc: any = baseCase();
+    doc.studentBrief.priorHistory = [];
+    doc.medical.facts.push({
+      id: "fact-pmh-neg",
+      category: "past_medical_history",
+      topics: ["pmh_neg"],
+      groundTruth: { finding: "absent", description: "No diabetes" },
+      awareness: "knows",
+      layPhrasing: { answer: "No diabetes." },
+      disclosure: { strategy: "when_asked", topics: ["pmh_neg"] },
+      reviewStatus: "illustrative",
+    });
+    const { value } = repairModelOutput(doc) as any;
+    assert.deepEqual(value.studentBrief.priorHistory, ["Synthetic history C."]);
+    assert.equal(validatePatientCase(value).ok, true);
+  });
 });

@@ -13,6 +13,9 @@ import { Button, DifficultySlider } from "@/components/ui";
 import { GenerationProgressStrip } from "@/components/ui/GenerationProgressStrip";
 import { cn } from "@/lib/utils";
 
+/** Temporary flag: hide sex picker until male 3D avatar assets are available (Issue #14). */
+export const SHOW_SEX_PICKER = false;
+
 export type CaseSourceMode = "generate" | "prebuilt";
 
 export interface CaseCustomizerState {
@@ -28,7 +31,7 @@ export const INITIAL_CUSTOMIZER_STATE: CaseCustomizerState = {
   mode: "generate",
   difficulty: null,
   age: null,
-  sex: "any",
+  sex: SHOW_SEX_PICKER ? "any" : "female",
   selectedCaseKey: "",
   selectedPersonalityId: "",
 };
@@ -544,37 +547,39 @@ export function CaseCustomizerPanel({
           </div>
 
           {/* Sex Segmented Selector */}
-          <div className="space-y-1.5 border-t border-[var(--border-hairline)] pt-4">
-            <span className="block font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
-              Sex
-            </span>
-            <div
-              role="radiogroup"
-              aria-label="Patient sex"
-              className="grid grid-cols-3 rounded-[2px] border border-[var(--border-input)] bg-[var(--bg-canvas)]"
-            >
-              {SEX_OPTIONS.map((opt, idx) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={state.sex === opt.value}
-                  onClick={() =>
-                    onChange((prev) => ({ ...prev, sex: opt.value }))
-                  }
-                  className={cn(
-                    "px-2 py-2 text-xs font-normal transition-colors",
-                    idx > 0 && "border-l border-[var(--border-hairline)]",
-                    state.sex === opt.value
-                      ? "bg-[var(--bg-surface-elevated)] text-[var(--accent-primary)]"
-                      : "text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
-                  )}
-                >
-                  {opt.label}
-                </button>
-              ))}
+          {SHOW_SEX_PICKER && (
+            <div className="space-y-1.5 border-t border-[var(--border-hairline)] pt-4">
+              <span className="block font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                Sex
+              </span>
+              <div
+                role="radiogroup"
+                aria-label="Patient sex"
+                className="grid grid-cols-3 rounded-[2px] border border-[var(--border-input)] bg-[var(--bg-canvas)]"
+              >
+                {SEX_OPTIONS.map((opt, idx) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={state.sex === opt.value}
+                    onClick={() =>
+                      onChange((prev) => ({ ...prev, sex: opt.value }))
+                    }
+                    className={cn(
+                      "px-2 py-2 text-xs font-normal transition-colors",
+                      idx > 0 && "border-l border-[var(--border-hairline)]",
+                      state.sex === opt.value
+                        ? "bg-[var(--bg-surface-elevated)] text-[var(--accent-primary)]"
+                        : "text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       )}
 
