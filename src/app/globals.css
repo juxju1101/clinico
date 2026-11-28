@@ -8,8 +8,60 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-inter), var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-plus-jakarta), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+/* Avelios Health / KIS Design System Tokens */
+.avelios-theme[data-theme="dark"] {
+  --av-bg: #03152E;
+  --av-surface: #071E3E;
+  --av-surface-subtle: #0C2952;
+  --av-border: rgba(59, 130, 246, 0.16);
+  --av-text: #F8FAFC;
+  --av-text-muted: #8BA3C7;
+  --av-label: #5E7BA6;
+  --av-mint: #00D69F;
+  --av-mint-soft: rgba(0, 214, 159, 0.12);
+  --av-mint-border: rgba(0, 214, 159, 0.28);
+  --av-blue: #0B66FF;
+  --av-blue-hover: #0052D9;
+  --av-blue-soft: rgba(11, 102, 255, 0.14);
+  --av-blue-border: rgba(11, 102, 255, 0.34);
+  --av-danger: #F43F5E;
+  --av-danger-soft: rgba(244, 63, 94, 0.12);
+  --av-danger-border: rgba(244, 63, 94, 0.32);
+  --av-warning: #F59E0B;
+  --av-warning-soft: rgba(245, 158, 11, 0.12);
+  --av-warning-border: rgba(245, 158, 11, 0.32);
+  --av-grid-line: rgba(59, 130, 246, 0.09);
+  color-scheme: dark;
+}
+
+.avelios-theme[data-theme="light"] {
+  --av-bg: #F6F8FB;
+  --av-surface: #FFFFFF;
+  --av-surface-subtle: #F1F5F9;
+  --av-border: #E2E8F0;
+  --av-text: #062044;
+  --av-text-muted: #64748B;
+  --av-label: #94A3B8;
+  --av-mint: #00B386;
+  --av-mint-soft: #E6FBF5;
+  --av-mint-border: rgba(0, 179, 134, 0.28);
+  --av-blue: #0B66FF;
+  --av-blue-hover: #0052D9;
+  --av-blue-soft: rgba(11, 102, 255, 0.08);
+  --av-blue-border: rgba(11, 102, 255, 0.28);
+  --av-danger: #E11D48;
+  --av-danger-soft: #FFF1F2;
+  --av-danger-border: rgba(225, 29, 72, 0.28);
+  --av-warning: #D97706;
+  --av-warning-soft: #FFFBEB;
+  --av-warning-border: rgba(217, 119, 6, 0.28);
+  --av-grid-line: rgba(148, 163, 184, 0.18);
+  color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -23,4 +75,16 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
+}
+
+@theme {
+  --color-vip-navy: #03112e;
+  --color-vip-glow: #0a2a6b;
+  --color-vip-surface: #0b2560;
+  --color-vip-surface-dark: #0a1d4d;
+  --color-vip-primary: #1565e0;
+  --color-vip-accent: #2ee6b8;
+  --color-vip-muted: #afc0dd;
+  --color-vip-border: rgb(255 255 255 / 15%);
+  --radius-vip: 2px;
 }
