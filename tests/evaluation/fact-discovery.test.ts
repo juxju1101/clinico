@@ -568,6 +568,46 @@ describe("In-session fact discovery tightening", () => {
     );
   });
 
+  test("indirect family/contact inquiry unlocks family_history when patient names a relative", () => {
+    const asthmaFact: DiscoveryFactCandidate = {
+      id: "fh-mother-asthma",
+      category: "family_history",
+      label: "Mother has asthma",
+      layDescription: "My mum has asthma too",
+      isCritical: false,
+      finding: "present",
+      topics: ["family_history", "asthma"],
+    };
+
+    const transcript = [
+      { speaker: "student", text: "do you know someone with asthmas" },
+      {
+        speaker: "patient",
+        text: "My mum has asthma too. She has an inhaler as well.",
+      },
+    ];
+
+    const discovered = extractDiscoveredFactsFromTranscript(transcript, [
+      asthmaFact,
+    ]);
+    assert.deepEqual(
+      discovered.map((d) => d.factId),
+      ["fh-mother-asthma"]
+    );
+    assert.equal(
+      verifyFactDiscoveryInExchange(
+        asthmaFact,
+        {
+          exchangeIndex: 0,
+          inquiryText: "do you know someone with asthmas",
+          patientText: "My mum has asthma too. She has an inhaler as well.",
+        },
+        "My mum has asthma too."
+      ),
+      true
+    );
+  });
+
   test("valid ASR prompts, contractions, stems, ellipses, and sticky 1-turn clarification window do not yield 0/10", () => {
     // 1. Open prompts + 2-word ASR questions without '?'
     assert.equal(isSubstantiveClinicianInquiry("Tell me everything."), true);

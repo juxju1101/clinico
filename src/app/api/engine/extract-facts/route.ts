@@ -565,7 +565,7 @@ export async function POST(request: Request) {
     "   - confidence must be a number 0.0-1.0 (only emit matches you are >= 0.7 confident about).",
     "   - NEVER mark a fact as revealed from generic filler responses like 'I'm fine' / 'nothing like that' when the clinician did not ask about that specific topic.",
     "   - For facts with finding = 'absent' (pertinent negatives), ONLY mark them revealed if the clinician asked about that specific topic AND the patient explicitly negated or denied it.",
-    "   - For family_history facts, ONLY mark them revealed if the clinician specifically asked about family history.",
+    "   - For family_history facts, ONLY mark them revealed if the clinician asked about family history or an indirect contact/household history (e.g. 'anyone else', 'know someone with ...'), OR asked a relevant symptom/condition question and the patient explicitly named a family member with that condition.",
     "   - Do NOT mark a fact as revealed if the patient only hinted vaguely or has not clearly stated it.",
     "2) Determine if the student is stuck (isStuck = true) — e.g. repeating similar questions or missing critical history areas after >= 4 student turns.",
     "3) If isStuck is true, provide a concise coaching hint pointing toward an unrevealed critical area WITHOUT giving away the diagnosis or exact answer. Otherwise set hint to null.",

@@ -79,7 +79,13 @@ const EXPLICIT_NEGATION_RE =
   /\b(no|not|never|none|neither|nor|denies|deny|denied|negative|nothing|haven't had|haven't|hasn't|hadn't|don't|doesn't|didn't|won't|wouldn't|can't|cannot|without|free of|nope|nah)\b/i;
 
 const FAMILY_HISTORY_INQUIRY_RE =
-  /\b(family|father|dad|mother|mom|parent|parents|sibling|siblings|brother|sister|runs in|hereditary|relatives?|genetic)\b/i;
+  /\b(family|father|dad|mother|mom|mum|parent|parents|sibling|siblings|brother|sister|grandparent|grandparents|runs in|hereditary|relatives?|genetic|know (?:anyone|someone)|anyone else|in your (?:house|home))\b/i;
+
+const FAMILY_MEMBER_MENTION_RE =
+  /\b(mother|mom|mum|father|dad|parent|parents|sibling|siblings|brother|sister|grandparent|grandparents|family)\b/i;
+
+const PERSONAL_ONLY_HISTORY_INQUIRY_RE =
+  /\b(?:have|did) you (?:ever )?(?:had|have|experienced?|suffered?)\b/i;
 
 const SHORT_CLINICAL_TOKENS = new Set([
   "jaw",
@@ -143,6 +149,11 @@ const CLINICAL_STEM_MAP: Record<string, string> = {
   smokes: "smoke",
   smoking: "smoke",
   smoked: "smoke",
+  mom: "mother",
+  mum: "mother",
+  dad: "father",
+  asthmas: "asthma",
+  inhalers: "inhaler",
 };
 
 const STOPWORDS = new Set([
@@ -651,16 +662,26 @@ const CATEGORY_TOPIC_KEYWORDS: Record<string, string[]> = {
   family_history: [
     "family",
     "mother",
+    "mom",
+    "mum",
     "father",
+    "dad",
     "parent",
     "parents",
     "sibling",
     "siblings",
     "brother",
     "sister",
+    "grandparent",
+    "grandparents",
     "hereditary",
     "runs in",
     "relatives",
+    "know anyone",
+    "know someone",
+    "anyone else",
+    "in your house",
+    "in your home",
   ],
   social_history: [
     "smoke",
@@ -1014,20 +1035,63 @@ function getCategoryCues(
   return Array.from(cues);
 }
 
+const FAMILY_RELATION_TOKENS = new Set([
+  "family",
+  "mother",
+  "father",
+  "parent",
+  "parents",
+  "sibling",
+  "siblings",
+  "brother",
+  "sister",
+  "grandparent",
+  "grandparents",
+]);
+
 function isInquiryRelevantToFact(
   fact: DiscoveryFactCandidate,
-  inquiryText: string
+  inquiryText: string,
+  patientText?: string
 ): boolean {
-  const { effectiveCategory, absent, inquiryTokens, primaryTopicTokens } =
-    getFactTokenBundle(fact);
+  const {
+    effectiveCategory,
+    absent,
+    patientTokens,
+    inquiryTokens,
+    primaryTopicTokens,
+  } = getFactTokenBundle(fact);
   const rawCatLower = fact.category.toLowerCase();
 
-  // Family history ALWAYS requires an explicit family-history inquiry cue
+  // Family history requires a family/indirect-contact inquiry cue, OR a relevant
+  // symptom/condition inquiry (not a strictly personal "have you ever had..." question)
+  // when the patient explicitly names a family member together with the condition.
   if (
     effectiveCategory === "family_history" ||
     rawCatLower === "family_history"
   ) {
-    return FAMILY_HISTORY_INQUIRY_RE.test(inquiryText);
+    if (FAMILY_HISTORY_INQUIRY_RE.test(inquiryText)) {
+      return true;
+    }
+    if (
+      patientText &&
+      !PERSONAL_ONLY_HISTORY_INQUIRY_RE.test(inquiryText) &&
+      FAMILY_MEMBER_MENTION_RE.test(patientText)
+    ) {
+      const conditionTokens = primaryTopicTokens.filter(
+        (tok) => !FAMILY_RELATION_TOKENS.has(tok)
+      );
+      const inquiryMatchedCondition =
+        conditionTokens.some((tok) => hasWordMatch(inquiryText, tok)) ||
+        inquiryTokens.some(
+          (tok) => !FAMILY_RELATION_TOKENS.has(tok) && hasWordMatch(inquiryText, tok)
+        );
+      const patientMatchedCondition = patientTokens.some(
+        (tok) => !FAMILY_RELATION_TOKENS.has(tok) && hasWordMatch(patientText, tok)
+      );
+      return inquiryMatchedCondition && patientMatchedCondition;
+    }
+    return false;
   }
 
   // Unknown-to-patient facts require the clinician to specifically ask about that test/value/number
@@ -1098,7 +1162,7 @@ export function verifyFactDiscoveryInExchange(
   if (!isQuoteVerifiedInExchange(evidenceQuote, exchange.patientText)) {
     return false;
   }
-  if (!isInquiryRelevantToFact(fact, exchange.inquiryText)) {
+  if (!isInquiryRelevantToFact(fact, exchange.inquiryText, exchange.patientText)) {
     return false;
   }
 
@@ -1170,7 +1234,7 @@ export function extractDiscoveredFactsFromTranscript(
         continue;
       }
 
-      if (!isInquiryRelevantToFact(fact, exchange.inquiryText)) {
+      if (!isInquiryRelevantToFact(fact, exchange.inquiryText, exchange.patientText)) {
         continue;
       }
 
