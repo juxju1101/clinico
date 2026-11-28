@@ -1,5 +1,6 @@
 import type { EmotionState } from "@/types/patient";
 import type { AudioVisemeBands } from "./audioIO";
+import type { VoiceTelemetryEvent } from "./telemetry";
 
 export type VoiceProvider = "gemini" | "openai";
 export type VoiceProviderPreference = VoiceProvider | "auto";
@@ -64,6 +65,13 @@ export interface VoiceAdapterCallbacks {
   onAudioBands?: (bands: AudioVisemeBands) => void;
   /** Round-trip response latency in milliseconds */
   onLatency?: (latencyMs: number) => void;
+  /** Structured telemetry events for diagnostics and benchmarking */
+  onTelemetryEvent?: (
+    event: Omit<VoiceTelemetryEvent, "id" | "timestamp"> & {
+      id?: string;
+      timestamp?: number;
+    }
+  ) => void;
   onStatusChange?: (status: VoiceStatus) => void;
   onError?: (error: Error) => void;
 }

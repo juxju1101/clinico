@@ -1,10 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { VipEventBus } from "@/types/events";
 import type { EmotionState } from "@/types/patient";
 import { createVoiceAdapter } from "./factory";
 import { ZERO_AUDIO_BANDS, type AudioVisemeBands } from "./audioIO";
+import {
+  VoiceTelemetryCollector,
+  type VoiceTelemetryEvent,
+  type VoiceTelemetrySnapshot,
+} from "./telemetry";
 import {
   voiceEmotionToAvatarEmotion,
   type VoiceAdapter,
@@ -247,6 +252,10 @@ export class FailoverVoiceController {
         if (seq !== this.connectSeq || adapterToken !== this.adapterSeq) return;
         this.callbacks.onLatency?.(ms);
       },
+      onTelemetryEvent: (evt) => {
+        if (seq !== this.connectSeq || adapterToken !== this.adapterSeq) return;
+        this.callbacks.onTelemetryEvent?.(evt);
+      },
       onStatusChange: (nextStatus) => {
         if (seq !== this.connectSeq || adapterToken !== this.adapterSeq) return;
         this.handleAdapterStatusChange(seq, nextStatus);
@@ -423,10 +432,12 @@ export interface UseVoiceSessionOptions {
   silenceNudgePrompt?: string;
   eventBus?: VipEventBus;
   sessionId?: string;
+  telemetry?: VoiceTelemetryCollector;
   onTranscript?: (event: VoiceTranscriptEvent) => void;
   onEmotion?: (event: VoiceEmotionEvent) => void;
   onLatency?: (latencyMs: number) => void;
   onFailover?: (nextProvider: VoiceProvider, reason: string) => void;
+  onTelemetryEvent?: (event: VoiceTelemetryEvent) => void;
   onError?: (error: Error) => void;
 }
 
@@ -450,6 +461,9 @@ export interface UseVoiceSessionReturn {
   lastFailoverReason: string | null;
   transcript: VoiceTranscriptEvent[];
   error: string | null;
+  telemetry: VoiceTelemetrySnapshot;
+  telemetryCollector: VoiceTelemetryCollector;
+  resetTelemetry: () => void;
   connect: (config: VoiceConnectConfig) => Promise<void>;
   disconnect: () => Promise<void>;
   sendText: (text: string) => Promise<void>;
@@ -472,16 +486,41 @@ export function useVoiceSession(
     silenceNudgePrompt = DEFAULT_SILENCE_NUDGE_PROMPT,
     eventBus,
     sessionId = "voice-session",
+    telemetry: externalTelemetry,
     onTranscript,
     onEmotion,
     onLatency,
     onFailover,
+    onTelemetryEvent,
     onError,
   } = options;
 
   const preference: VoiceProviderPreference =
     providerOverride ?? requestedProvider ?? "auto";
   const isExplicitProvider = preference !== "auto";
+
+  const [ownedTelemetry] = useState<VoiceTelemetryCollector>(
+    () => new VoiceTelemetryCollector({ sessionId })
+  );
+  const telemetryCollector = externalTelemetry ?? ownedTelemetry;
+
+  const subscribeTelemetry = useCallback(
+    (listener: () => void) => telemetryCollector.subscribe(listener),
+    [telemetryCollector]
+  );
+  const getTelemetrySnapshot = useCallback(
+    () => telemetryCollector.getSnapshot(),
+    [telemetryCollector]
+  );
+  const telemetry = useSyncExternalStore(
+    subscribeTelemetry,
+    getTelemetrySnapshot,
+    getTelemetrySnapshot
+  );
+
+  useEffect(() => {
+    telemetryCollector.setSessionId(sessionId);
+  }, [telemetryCollector, sessionId]);
 
   const [provider, setProvider] = useState<VoiceProvider>(
     isExplicitProvider ? preference : "gemini"
@@ -524,10 +563,12 @@ export function useVoiceSession(
   const callbacksRef = useRef({
     eventBus,
     sessionId,
+    telemetryCollector,
     onTranscript,
     onEmotion,
     onLatency,
     onFailover,
+    onTelemetryEvent,
     onError,
   });
 
@@ -535,19 +576,23 @@ export function useVoiceSession(
     callbacksRef.current = {
       eventBus,
       sessionId,
+      telemetryCollector,
       onTranscript,
       onEmotion,
       onLatency,
       onFailover,
+      onTelemetryEvent,
       onError,
     };
   }, [
     eventBus,
     sessionId,
+    telemetryCollector,
     onTranscript,
     onEmotion,
     onLatency,
     onFailover,
+    onTelemetryEvent,
     onError,
   ]);
 
@@ -728,6 +773,10 @@ export function useVoiceSession(
           setLatencyMs(ms);
           callbacksRef.current.onLatency?.(ms);
         },
+        onTelemetryEvent: (evt) => {
+          const recorded = callbacksRef.current.telemetryCollector.record(evt);
+          callbacksRef.current.onTelemetryEvent?.(recorded);
+        },
         onStatusChange: (nextStatus) => {
           setStatus(nextStatus);
           if (nextStatus === "disconnected" || nextStatus === "error") {
@@ -856,6 +905,10 @@ export function useVoiceSession(
     controllerRef.current?.clearTranscriptHistory();
   }, []);
 
+  const resetTelemetry = useCallback((): void => {
+    telemetryCollector.reset();
+  }, [telemetryCollector]);
+
   // Spacebar Push-to-Talk helper (unmutes on keydown, re-mutes on keyup/blur)
   useEffect(() => {
     if (!enableSpacebarPtt || status !== "connected") {
@@ -980,6 +1033,9 @@ export function useVoiceSession(
     lastFailoverReason,
     transcript,
     error,
+    telemetry,
+    telemetryCollector,
+    resetTelemetry,
     connect,
     disconnect,
     sendText,

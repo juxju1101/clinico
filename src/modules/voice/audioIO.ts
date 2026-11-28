@@ -591,6 +591,7 @@ export class PcmAudioPlayer {
   private lastEmittedAmplitude = -1;
   private lastEmittedSilent = false;
   private disposed = false;
+  private interruptEpoch = 0;
 
   constructor(
     onAmplitude?: (amplitude: number) => void,
@@ -635,6 +636,7 @@ export class PcmAudioPlayer {
   }
 
   enqueueBase64Pcm16(base64: string): void {
+    if (this.disposed || !base64) return;
     const pcm16 = base64ToInt16(base64);
     if (pcm16.length === 0) return;
     this.enqueuePcm16(pcm16);
@@ -644,8 +646,9 @@ export class PcmAudioPlayer {
     if (this.disposed || pcm16.length === 0) return;
 
     if (!this.audioContext || !this.masterGain) {
+      const epoch = this.interruptEpoch;
       void this.ensureReady().then(() => {
-        if (!this.disposed) {
+        if (!this.disposed && epoch === this.interruptEpoch) {
           this.schedulePcm16(pcm16);
         }
       });
@@ -685,6 +688,7 @@ export class PcmAudioPlayer {
     source.onended = () => {
       this.activeSources.delete(source);
       source.disconnect();
+      source.buffer = null;
     };
 
     source.start(startAt);
@@ -694,6 +698,7 @@ export class PcmAudioPlayer {
    * Immediately halts all queued and currently playing audio for instant barge-in.
    */
   interrupt(): void {
+    this.interruptEpoch++;
     for (const source of Array.from(this.activeSources)) {
       source.onended = null;
       try {
@@ -702,6 +707,7 @@ export class PcmAudioPlayer {
         // Ignore sources that already stopped
       }
       source.disconnect();
+      source.buffer = null;
     }
     this.activeSources.clear();
     this.nextStartTime = 0;

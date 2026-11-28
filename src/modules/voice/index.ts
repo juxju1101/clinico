@@ -48,3 +48,16 @@ export {
   type UseVoiceSessionOptions,
   type UseVoiceSessionReturn,
 } from "./useVoiceSession";
+export {
+  VoiceTelemetryCollector,
+  buildHistogramBuckets,
+  computeLatencyStats,
+  exportTelemetryJson,
+  exportTelemetryMarkdown,
+  type HistogramBucket,
+  type LatencyStats,
+  type VoiceTelemetryCollectorOptions,
+  type VoiceTelemetryEvent,
+  type VoiceTelemetryEventType,
+  type VoiceTelemetrySnapshot,
+} from "./telemetry";
