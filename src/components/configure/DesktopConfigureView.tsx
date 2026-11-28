@@ -26,7 +26,10 @@ import {
   INITIAL_CUSTOMIZER_STATE,
   type CaseCustomizerState,
 } from "@/components/dashboard/CaseCustomizerPanel";
+import { SharePatientModal } from "@/components/share/SharePatientModal";
 import { DesktopFrame, DesktopHeader } from "@/components/ui";
+import { useSharePatient } from "@/hooks/useSharePatient";
+import { buildStartSharedConsultationHref } from "@/lib/shared-patients";
 import { cn } from "@/lib/utils";
 
 export function DesktopConfigureView() {
@@ -42,13 +45,20 @@ export function DesktopConfigureView() {
   );
   const availableCases = filterPrebuiltCasesForRole(catalog, selectedRole.id);
   const [isLaunching, setIsLaunching] = useState(false);
-  const [launchKind, setLaunchKind] = useState<"start" | "surprise" | null>(
-    null
-  );
+  const [launchKind, setLaunchKind] = useState<
+    "start" | "surprise" | "share" | null
+  >(null);
   const [generationProgress, setGenerationProgress] =
     useState<GenerationStreamProgress | null>(null);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const launchRequestRef = useRef<AbortController | null>(null);
+  const {
+    isModalOpen: isShareModalOpen,
+    shareResult,
+    shareError,
+    sharePatient,
+    closeModal: closeShareModal,
+  } = useSharePatient();
 
   useEffect(() => () => launchRequestRef.current?.abort(), []);
 
@@ -164,6 +174,83 @@ export function DesktopConfigureView() {
       router.push(`/patient?${params.toString()}`);
     } catch {
       setLaunchError("Unable to launch Surprise Me consultation. Please try again.");
+    } finally {
+      launchRequestRef.current = null;
+      if (!launchRequest.signal.aborted) {
+        setIsLaunching(false);
+        setLaunchKind(null);
+        setGenerationProgress(null);
+      }
+    }
+  }
+
+  async function handleSharePatient() {
+    if (launchRequestRef.current) return;
+    const launchRequest = new AbortController();
+    launchRequestRef.current = launchRequest;
+    setLaunchError(null);
+    setIsLaunching(true);
+    setLaunchKind("share");
+    setGenerationProgress(
+      customizer.mode === "prebuilt"
+        ? null
+        : {
+            step: 1,
+            totalSteps: 4,
+            label: "Validating clinical parameters",
+            elapsedMs: 0,
+          }
+    );
+    try {
+      const validAge =
+        typeof customizer.age === "number" &&
+        Number.isInteger(customizer.age) &&
+        customizer.age >= BRUNETTE_CHILD_MIN_AGE &&
+        customizer.age <= 90
+          ? customizer.age
+          : null;
+
+      const selectedCase = availableCases.find(
+        (entry) => entry.key === customizer.selectedCaseKey
+      );
+      const resolvedCaseKey = selectedCase?.key ?? availableCases[0]?.key;
+      const loaded =
+        customizer.mode === "prebuilt"
+          ? resolvedCaseKey
+            ? await loadProductionCaseClient(
+                resolvedCaseKey,
+                selectedCase
+                  ? customizer.selectedPersonalityId || undefined
+                  : undefined
+              )
+            : null
+          : await generateProductionCaseStream(selectedRole.id, {
+              difficulty: customizer.difficulty,
+              age: validAge,
+              sex: customizer.sex,
+              signal: launchRequest.signal,
+              onProgress: setGenerationProgress,
+            });
+
+      if (launchRequest.signal.aborted) return;
+      if (!loaded) {
+        setLaunchError(
+          availableCases.length > 0
+            ? "Could not prepare the requested patient. Retry, lower the difficulty, or choose a prebuilt case."
+            : "Could not prepare the requested patient. Retry or lower the difficulty."
+        );
+        return;
+      }
+
+      await sharePatient({
+        loadedCase: loaded,
+        roleId: selectedRole.id,
+        caseKey: loaded.key,
+        caseId: loaded.caseId,
+        personalityId: loaded.personalityId,
+      });
+    } catch {
+      setLaunchError("Unable to create shareable patient. Please try again.");
     } finally {
       launchRequestRef.current = null;
       if (!launchRequest.signal.aborted) {
@@ -299,11 +386,24 @@ export function DesktopConfigureView() {
                 error={launchError}
                 onStartConsultation={() => void handleStartConsultation()}
                 onSurpriseMe={() => void handleSurpriseMe()}
+                onSharePatient={() => void handleSharePatient()}
               />
             </div>
           </aside>
         </div>
       </main>
+
+      <SharePatientModal
+        open={isShareModalOpen}
+        onClose={closeShareModal}
+        shareResult={shareResult}
+        error={shareError}
+        startHref={
+          shareResult
+            ? buildStartSharedConsultationHref(shareResult.preview)
+            : null
+        }
+      />
     </DesktopFrame>
   );
 }

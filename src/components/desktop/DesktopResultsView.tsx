@@ -12,15 +12,19 @@ import {
   LogIn,
   RefreshCw,
   RotateCcw,
+  Share2,
   ShieldAlert,
   UserPlus,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { SharePatientModal } from "@/components/share/SharePatientModal";
 import {
   resolveDiscoveredFactIds,
   useResultSession,
 } from "@/hooks/useResultSession";
+import { useSharePatient } from "@/hooks/useSharePatient";
 import { formatDispositionAction } from "@/lib/session-evaluation";
+import { buildLoadedCaseBlueprintFromSession } from "@/lib/shared-patients";
 import { cn } from "@/lib/utils";
 import {
   Button,
@@ -72,6 +76,14 @@ export function DesktopResultsContent({
   reEvaluate,
 }: DesktopResultsContentProps) {
   const { user, isLoading: isAuthLoading, openAuthModal } = useAuth();
+  const {
+    isSharing,
+    isModalOpen: isShareModalOpen,
+    shareResult,
+    shareError,
+    sharePatient,
+    closeModal: closeShareModal,
+  } = useSharePatient();
 
   const anamnesisFacts = useMemo(
     () => (session?.patientCase?.facts ?? []).filter((f) => !f.onFile),
@@ -148,6 +160,20 @@ export function DesktopResultsContent({
   const wrapUpEval = evaluation?.wrapUpEvaluation;
   const eqEval = evaluation?.emotionalIntelligence;
   const doctorWrapUp = session.doctorWrapUp;
+  const currentSession = session;
+
+  function handleShareSessionPatient() {
+    const blueprint = currentSession.caseKey
+      ? currentSession.patientCase
+      : buildLoadedCaseBlueprintFromSession(currentSession);
+    void sharePatient({
+      ...(blueprint ? { loadedCase: blueprint } : {}),
+      roleId: currentSession.roleId,
+      caseKey: currentSession.caseKey,
+      caseId: currentSession.caseId,
+      personalityId: currentSession.personalityId,
+    });
+  }
 
   return (
     <DesktopFrame label="Consultation results summary">
@@ -237,6 +263,16 @@ export function DesktopResultsContent({
                 )}
               />
               {isEvaluating ? "Evaluating…" : "Re-evaluate"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              disabled={isSharing}
+              onClick={handleShareSessionPatient}
+            >
+              <Share2 className="h-4 w-4 text-[var(--accent-primary)]" />
+              {isSharing ? "Sharing…" : "Share patient"}
             </Button>
             <Link
               href={redoHref}
@@ -938,6 +974,14 @@ export function DesktopResultsContent({
           </div>
         </section>
       </main>
+
+      <SharePatientModal
+        open={isShareModalOpen}
+        onClose={closeShareModal}
+        shareResult={shareResult}
+        isLoading={isSharing}
+        error={shareError}
+      />
     </DesktopFrame>
   );
 }

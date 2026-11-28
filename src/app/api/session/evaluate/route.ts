@@ -3,12 +3,16 @@ import { z } from "zod";
 import {
   loadProductionCase,
   loadProductionCaseV1,
+  type LoadedProductionCase,
 } from "@/lib/patient-engine-server";
 import {
   DoctorWrapUpSchema,
   evaluateConsultationSession,
   type SessionEvaluationInput,
 } from "@/lib/session-evaluation";
+import { parseSharedToken, toSharedCaseKey } from "@/lib/shared-patients";
+import { getSharedPatientByToken } from "@/lib/shared-patients-server";
+import type { DeepReadonly, PatientCaseV1 } from "@/modules/patient-case/types";
 import type { FactItem } from "@/types/patient";
 
 const TranscriptTurnSchema = z.object({
@@ -57,15 +61,28 @@ export async function POST(req: Request) {
   }
 
   const data = parsed.data;
-  const loadedCase = data.caseKey
-    ? (() => {
-        const res = loadProductionCase(data.caseKey, data.personalityId);
-        return "error" in res ? undefined : res;
-      })()
-    : undefined;
-  const patientCaseV1 = data.caseKey
-    ? loadProductionCaseV1(data.caseKey)
-    : undefined;
+  let loadedCase: LoadedProductionCase | undefined;
+  let patientCaseV1: DeepReadonly<PatientCaseV1> | undefined;
+
+  const sharedToken = parseSharedToken(data.caseKey);
+  if (sharedToken) {
+    try {
+      const shared = await getSharedPatientByToken(sharedToken);
+      if (shared) {
+        loadedCase = {
+          ...shared.loadedCase,
+          key: toSharedCaseKey(shared.token),
+        };
+        patientCaseV1 = shared.patientCaseV1 ?? undefined;
+      }
+    } catch (err) {
+      console.error("Failed to load shared patient for evaluation:", err);
+    }
+  } else if (data.caseKey) {
+    const res = loadProductionCase(data.caseKey, data.personalityId);
+    loadedCase = "error" in res ? undefined : res;
+    patientCaseV1 = loadProductionCaseV1(data.caseKey);
+  }
 
   const evalInput: SessionEvaluationInput = {
     transcript: data.transcript,
