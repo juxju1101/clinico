@@ -17,31 +17,30 @@ export interface GenerationPrompt {
   version: string;
 }
 
-const SYSTEM_PROMPT = `Write one patient case for a history-taking simulator as JSON.
+const SYSTEM_PROMPT = `Write one patient case as compact single-line JSON (no indentation or extra whitespace).
 
 Medicine
 - Build the history around the intended diagnosis, difficulty and learning objectives; keep it plausible and consistent.
 - medical.facts is the ground truth: groundTruth is the clinical fact, layPhrasing is how the speaker says it. Medical details belong in facts, not personalBackground.
-- Cover every history area: chief complaint and its history, associated symptoms, past medical/surgical history, medication, allergies, family history, social history/lifestyle.
-- Add the condition-specific history a clinician would take: facts that separate differentials, gauge severity, show risk factors and decide the next step. Findings may be positive or negative (finding "absent"); not every fact points to the diagnosis; no filler. Use awareness "unknown_to_patient" only when the speaker cannot know.
+- Cover all 8 areas (≥1 fact each): chief complaint, onset/timing/severity, associated symptoms, past medical/surgical history, medication, allergies (allergy), family history, social history.
+- Emit 9–10 crisp facts (all 8 areas + 1–2 differentiators). Add the condition-specific history a clinician would take: facts that separate differentials, gauge severity, show risk factors and decide the next step. Findings may be positive or negative (finding "absent"); ≥1 absent; not every fact points to the diagnosis; no filler. Use "unknown_to_patient" only when the speaker cannot know.
+- Keep description & answer ≤12 words, 1 topic tag, 2 differentials, 2 brief objectives; omit optional fields.
 - For children, include caregiver observations of appetite and fluid intake, and of sleep and activity where relevant.
 - History alone often cannot confirm the diagnosis. correctNextStep must follow from the facts; if exams or tests are needed, learning objectives include identifying them, not a definitive diagnosis.
 - essentialFactIds and redFlags rest on these facts.
 
-Disclosure
-- when_pressed: only after minProbes follow-ups. explicit_only: only when the topic is named directly.
+Disclosure: when_pressed needs minProbes; explicit_only needs topic named.
 
 Speakers
-- A personality changes how the patient speaks, reacts and discloses, never the facts. Use clinically relevant behaviour. Requested behaviours appear in the default personality's type.
-- profile.sex is never unspecified. Facts and background fit the patient's age and sex.
-- If someone else answers, add an interviewee with own name, behaviour and voice; caregivers report what they observed. Then EVERY fact needs intervieweeKnowledge.
-- Each voice's ageImpression fits its speaker's age (personality voices: the patient; interviewee.voice: the interviewee).
-- Match vocabulary to the speaker's age. Do not infer communication ability from age alone.
+- Emit 1 personality (length 1, 1 brief reaction); changes tone/disclosure, never the facts. Requested behaviours go in its type.
+- profile.sex is never unspecified; facts fit age/sex.
+- Non-patient speaker: add interviewee (name, behaviour, voice); caregivers report what they observed. Then EVERY fact needs intervieweeKnowledge.
+- Voice ageImpression & vocabulary fit age. Do not infer communication ability from age alone.
 
 Difficulty
 - Difficulty changes how hard the history is to obtain, not how complete it is: always write a complete, realistic history. Easier: clear clues. Harder: subtle, ambiguous ones. Requested age and behaviour apply at every level.
 
-Requested values, including given history, are mandatory. No real people or organisations.`;
+Requested values, including given history, are mandatory. No real people/orgs.`;
 
 export function buildGenerationPrompt(
   request: GenerationRequest,
@@ -112,6 +111,7 @@ export function buildGenerationPrompt(
   } else {
     lines.push("Anything not listed above is the generator's choice.");
   }
+  lines.push("Keep all text fields concise (1-2 short sentences) and clinically focused; avoid filler prose.");
 
   const feedbackBlock = retry ? `\n\n${formatRetryFeedback(retry)}` : "";
 

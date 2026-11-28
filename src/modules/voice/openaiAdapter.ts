@@ -101,6 +101,8 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
 
   private _status: VoiceStatus = "idle";
   private _isMuted = false;
+  private _isOutputMuted = false;
+  private _activeVoice = "alloy";
   private _lastTurnLatencyMs: number | null = null;
 
   private session: RealtimeSession | null = null;
@@ -151,6 +153,10 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
 
   get lastTurnLatencyMs(): number | null {
     return this._lastTurnLatencyMs;
+  }
+
+  get activeVoice(): string {
+    return this._activeVoice;
   }
 
   private setStatus(status: VoiceStatus): void {
@@ -220,6 +226,7 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
         );
       }
       const resolvedVoice = resolveOpenAIVoiceName(config.voiceName);
+      this._activeVoice = resolvedVoice;
 
       const tokenRes = await fetch("/api/voice/openai-token", {
         method: "POST",
@@ -264,6 +271,7 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
       if (!this.remoteAudioEl && typeof document !== "undefined") {
         const audioEl = document.createElement("audio");
         audioEl.autoplay = true;
+        audioEl.muted = this._isOutputMuted;
         audioEl.setAttribute("playsinline", "true");
         this.remoteAudioEl = audioEl;
       }
@@ -778,6 +786,19 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
       this.pendingLatencyStartMs = nowMs;
       this.pendingTurnStartMs = nowMs;
       this.ttfaRecordedForTurn = false;
+    }
+  }
+
+  setOutputMuted(muted: boolean): void {
+    this._isOutputMuted = muted;
+    if (this.remoteAudioEl) {
+      this.remoteAudioEl.muted = muted;
+    }
+  }
+
+  resumeOutputAudio(): void {
+    if (this.remoteAudioEl && this.remoteAudioEl.paused && !this._isOutputMuted) {
+      void this.remoteAudioEl.play().catch(() => {});
     }
   }
 

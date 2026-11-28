@@ -23,15 +23,45 @@ import {
   VOICE_EMOTIONS,
   enrichSystemPromptWithEmotionTool,
   enrichSystemPromptWithHistory,
+  isCuratedGeminiVoiceName,
   isPlaceholderTranscriptText,
   isVoiceEmotion,
+  resolveCuratedVoiceForPersona,
   resolveGeminiVoiceName,
+  type CuratedGeminiVoiceName,
   type VoiceAdapter,
   type VoiceAdapterCallbacks,
   type VoiceConnectConfig,
   type VoiceHistoryTurn,
   type VoiceStatus,
 } from "./types";
+
+/**
+ * Deterministically resolves a Gemini Live voice strictly within the 10-voice
+ * curated roster, matching by explicit voiceName (if curated) or speaker persona
+ * (sex, age bracket, caregiver/proxy status, and Calm/Anxious affect).
+ */
+export function resolveGeminiVoiceForConfig(
+  config?: Pick<VoiceConnectConfig, "voiceName" | "persona">,
+  devOverride?: string
+): CuratedGeminiVoiceName {
+  if (devOverride?.trim()) {
+    return resolveGeminiVoiceName(undefined, devOverride);
+  }
+
+  const rawVoice = config?.voiceName?.trim();
+  if (rawVoice && rawVoice.toLowerCase() !== "auto") {
+    if (isCuratedGeminiVoiceName(rawVoice) || !config?.persona) {
+      return resolveGeminiVoiceName(rawVoice);
+    }
+  }
+
+  if (config?.persona) {
+    return resolveCuratedVoiceForPersona(config.persona).name;
+  }
+
+  return resolveGeminiVoiceName(rawVoice);
+}
 
 interface GeminiTokenResponse {
   token: string;
@@ -71,7 +101,10 @@ export class GeminiLiveAdapter implements VoiceAdapter {
 
   private _status: VoiceStatus = "idle";
   private _isMuted = false;
+  private _isOutputMuted = false;
   private _lastTurnLatencyMs: number | null = null;
+  private _activeModel: string = DEFAULT_GEMINI_LIVE_MODEL;
+  private _activeVoice: string = resolveGeminiVoiceName();
 
   private session: Session | null = null;
   private micCapture: MicrophoneCapture | null = null;
@@ -133,6 +166,14 @@ export class GeminiLiveAdapter implements VoiceAdapter {
 
   get lastTurnLatencyMs(): number | null {
     return this._lastTurnLatencyMs;
+  }
+
+  get activeModel(): string {
+    return this._activeModel;
+  }
+
+  get activeVoice(): string {
+    return this._activeVoice;
   }
 
   private setStatus(status: VoiceStatus): void {
@@ -238,6 +279,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
             this.onAudioBands?.(bands);
           }
         );
+        player.setMuted(this._isOutputMuted);
         this.audioPlayer = player;
         await player.ensureReady();
       }
@@ -266,6 +308,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       }
 
       const model = tokenJson.model?.trim() || DEFAULT_GEMINI_LIVE_MODEL;
+      this._activeModel = model;
 
       if (seq !== this.connectSeq) return;
       if (this.manualDisconnect) {
@@ -278,7 +321,8 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         httpOptions: { apiVersion: "v1alpha" },
       });
 
-      const voiceName = resolveGeminiVoiceName(config.voiceName);
+      const voiceName = resolveGeminiVoiceForConfig(config);
+      this._activeVoice = voiceName;
       let systemPrompt = enrichSystemPromptWithEmotionTool(config.systemPrompt);
       if (
         (options.includeHistoryFallback || !options.isReconnect) &&
@@ -432,17 +476,6 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       this.session = session;
       this.reconnectAttempts = 0;
 
-      if (!this._isMuted) {
-        await this.ensureMicrophoneStarted(seq);
-
-        if (seq !== this.connectSeq || this.manualDisconnect) {
-          if (seq === this.connectSeq) {
-            await this.cleanupResources();
-          }
-          return;
-        }
-      }
-
       this.setStatus("connected");
       const nowMs = performance.now();
       if (options.isReconnect && this.reconnectStartedAtMs !== null) {
@@ -463,6 +496,23 @@ export class GeminiLiveAdapter implements VoiceAdapter {
           provider: this.provider,
           durationMs: connectMs,
           message: "Gemini Live connected",
+        });
+      }
+
+      if (!this._isMuted) {
+        void this.ensureMicrophoneStarted(seq).catch((micErr) => {
+          if (seq !== this.connectSeq || this.manualDisconnect) return;
+          this._isMuted = true;
+          const message =
+            micErr instanceof Error
+              ? micErr.message
+              : "Microphone permission unavailable.";
+          this.onTelemetryEvent?.({
+            type: "session_error",
+            provider: this.provider,
+            message: `Microphone unavailable (keeping Gemini Live connected for audio playback and text): ${message}`,
+            meta: { nonFatal: true, source: "microphone" },
+          });
         });
       }
     } catch (err) {
@@ -591,6 +641,8 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     const trimmed = text.trim();
     if (!trimmed) return;
 
+    this.audioPlayer?.resumePlayback();
+
     if (
       (this._status === "connecting" || this._status === "reconnecting") &&
       this.pendingConnectPromise
@@ -703,10 +755,17 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       const seq = this.connectSeq;
       void this.ensureMicrophoneStarted(seq).catch((err) => {
         if (seq !== this.connectSeq) return;
+        this._isMuted = true;
         const error =
           err instanceof Error
             ? err
             : new Error("Failed to start microphone capture.");
+        this.onTelemetryEvent?.({
+          type: "session_error",
+          provider: this.provider,
+          message: `Microphone unavailable: ${error.message}`,
+          meta: { nonFatal: true, source: "microphone" },
+        });
         this.onError?.(error);
       });
     }
@@ -722,6 +781,18 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         // Ignore if socket is already closing
       }
     }
+  }
+
+  setOutputMuted(muted: boolean): void {
+    this._isOutputMuted = muted;
+    this.audioPlayer?.setMuted(muted);
+    if (!muted) {
+      this.audioPlayer?.resumePlayback();
+    }
+  }
+
+  resumeOutputAudio(): void {
+    this.audioPlayer?.resumePlayback();
   }
 
   private async ensureMicrophoneStarted(seq: number): Promise<void> {

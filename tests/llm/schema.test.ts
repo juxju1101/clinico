@@ -43,7 +43,7 @@ describe("Gemini schema conversion", () => {
 
   test("references are inlined, so the converted schema is self-contained", () => {
     const converted = toGeminiSchema(patientCaseResponseSchema());
-    assert.ok(JSON.stringify(converted).includes('"generation"'), "the generation block is present after inlining");
+    assert.ok(JSON.stringify(converted).includes('"clinicalAssessment"'), "the clinicalAssessment block is present after inlining");
     assert.ok(!JSON.stringify(converted).includes('"$ref"'), "no reference is left unresolved");
   });
 

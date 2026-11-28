@@ -49,6 +49,15 @@
     outline: none;
   }
 
+  input[type="range"]:focus {
+    outline: none;
+  }
+
+  input[type="range"]:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 1px var(--accent-primary);
+  }
+
   h1,
   h2 {
     font-weight: 600;

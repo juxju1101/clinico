@@ -40,8 +40,8 @@ export async function POST(request: Request) {
   }
 
   const model =
-    body?.model ??
-    process.env.GEMINI_LIVE_MODEL?.trim() ??
+    body?.model?.trim() ||
+    process.env.GEMINI_LIVE_MODEL?.trim() ||
     DEFAULT_GEMINI_LIVE_MODEL;
 
   const expireMinutes = body?.expireMinutes ?? 30;

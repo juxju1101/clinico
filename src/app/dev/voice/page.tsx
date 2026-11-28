@@ -1,6 +1,5 @@
-import { SEED_CASES } from "@/db/seed";
-import { VoiceSandboxClient } from "./VoiceSandboxClient";
+import { VoiceAuditionSandbox } from "./VoiceAuditionSandbox";
 
 export default function DevVoiceSandboxPage() {
-  return <VoiceSandboxClient cases={SEED_CASES} />;
+  return <VoiceAuditionSandbox />;
 }

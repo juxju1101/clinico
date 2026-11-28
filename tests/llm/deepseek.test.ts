@@ -28,21 +28,21 @@ async function capture(cfg: DeepSeekConfig = config) {
 }
 
 describe("DeepSeek request shape", () => {
-  test("posts chat completions with a bearer key, JSON mode and the full output limit", async () => {
+  test("posts chat completions with a bearer key, JSON mode and the bounded output limit", async () => {
     const { url, headers, body } = await capture();
     assert.equal(url, "https://api.deepseek.com/chat/completions");
     assert.equal(headers.Authorization, `Bearer ${KEY}`);
     assert.ok(!url.includes(KEY));
     assert.equal(body.model, "deepseek-flash");
     assert.deepEqual(body.response_format, { type: "json_object" }, "json_schema is unavailable on DeepSeek");
-    assert.equal(body.max_tokens, 65_536);
+    assert.equal(body.max_tokens, 4_096);
     assert.equal(body.stream, false);
   });
 
   test("the compact schema is appended to the system message, and the user part is unchanged", async () => {
     const { body } = await capture();
     assert.equal(body.messages[0].role, "system");
-    assert.ok(body.messages[0].content.startsWith("SYS\n\nReturn one JSON object that follows this JSON Schema:\n"));
+    assert.ok(body.messages[0].content.startsWith("SYS\n\nReturn one compact, minified single-line JSON object (no indentation, newlines, or extra whitespace) that follows this JSON Schema:\n"));
     assert.ok(body.messages[0].content.includes('"medical"'));
     assert.ok(!body.messages[0].content.includes('"description":"'), "descriptions are stripped from the schema text");
     assert.deepEqual(body.messages[1], { role: "user", content: "USR" });

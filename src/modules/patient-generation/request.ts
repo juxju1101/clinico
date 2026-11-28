@@ -9,6 +9,7 @@ import {
   type IntervieweeRelationship,
 } from "../patient-case/types";
 import type { ValidationIssue } from "../patient-case/validate";
+import { personalityForDifficulty } from "./difficulty";
 
 /**
  * What a student or teacher asks for. Every preference is optional, in both
@@ -30,6 +31,8 @@ export interface GenerationRequest {
   age?: number;
   /** Patient sex, in either mode. Unspecified: the generator chooses a medically appropriate one. */
   sex?: RequestableSex;
+  /** Optional explicit personality identifier; when omitted, mapped from difficulty. */
+  personalityId?: string;
   behaviours?: string[];
   /** Optional clinical focus / chief complaint hint (in either mode). */
   promptHint?: string;
@@ -136,6 +139,7 @@ export function validateGenerationRequest(input: unknown): RequestResult {
   const history = stringList(raw.history, "history", MAX_LIST, 1, 120, issues);
   const objectives = stringList(raw.learningObjectives, "learningObjectives", MAX_OBJECTIVES, 1, 240, issues);
   const specialty = optionalText(raw.specialty, "specialty", 80, issues);
+  const personalityId = optionalText(raw.personalityId, "personalityId", 60, issues);
   const promptHint = optionalText(raw.promptHint ?? raw.chiefComplaint, "promptHint", 200, issues);
   const condition = optionalText(raw.condition, "condition", 120, issues);
   const instructions = optionalText(raw.additionalInstructions, "additionalInstructions", 1000, issues);
@@ -148,6 +152,7 @@ export function validateGenerationRequest(input: unknown): RequestResult {
   if (raw.difficulty !== undefined) request.difficulty = raw.difficulty as number;
   if (raw.age !== undefined) request.age = raw.age as number;
   if (raw.sex !== undefined) request.sex = raw.sex as RequestableSex;
+  if (personalityId) request.personalityId = personalityId;
   if (behaviours.length > 0) request.behaviours = behaviours;
   if (promptHint) request.promptHint = promptHint;
   if (condition) request.condition = condition;
@@ -159,6 +164,16 @@ export function validateGenerationRequest(input: unknown): RequestResult {
   }
   if (instructions) request.additionalInstructions = instructions;
   return { ok: true, request };
+}
+
+/**
+ * Resolves the effective personalityId for a generation request, falling back
+ * to a difficulty-appropriate personality when personalityId is omitted.
+ */
+export function resolveRequestPersonalityId(
+  request: Pick<GenerationRequest, "difficulty" | "personalityId">
+): string {
+  return request.personalityId ?? personalityForDifficulty(request.difficulty);
 }
 
 /** The provenance record written into metadata.generation.requested. */

@@ -2,6 +2,10 @@ import type {
   LoadedProductionCase,
   ProductionCaseEntry,
 } from "./patient-engine-server";
+import {
+  behaviourForDifficulty,
+  personalityForDifficulty,
+} from "@/modules/patient-generation/difficulty";
 
 export type { LoadedProductionCase, ProductionCaseEntry };
 
@@ -117,17 +121,36 @@ export interface GeneratePatientCaseOptions {
   age?: number | null;
   sex?: CustomizerSex | null;
   personality?: string | null;
+  personalityId?: string | null;
   chiefComplaint?: string | null;
   promptHint?: string | null;
 }
 
+const AVATAR_SUPPORTED_MIN_AGE = 18;
+const AVATAR_SUPPORTED_MAX_AGE = 64;
+
+/**
+ * Returns true when a loaded case has a supported 3D avatar presentation.
+ */
+export function isAvatarSupportedCase(
+  loaded: LoadedProductionCase | null | undefined
+): loaded is LoadedProductionCase {
+  return Boolean(loaded?.presentation?.avatar?.supported);
+}
+
+/**
+ * Builds randomized Surprise Me generation options constrained to personas
+ * supported by the available 3D avatar assets (female, ages 18-64 for adults).
+ */
 export function buildSurpriseMeOptions(roleId: string): GeneratePatientCaseOptions {
   const difficulty = Math.floor(Math.random() * 10) + 1;
   const age =
     roleId === "pediatrician"
       ? Math.floor(Math.random() * 16) + 2 // 2..17
-      : Math.floor(Math.random() * 68) + 18; // 18..85
-  const sex: CustomizerSex = Math.random() < 0.5 ? "female" : "male";
+      : Math.floor(
+          Math.random() * (AVATAR_SUPPORTED_MAX_AGE - AVATAR_SUPPORTED_MIN_AGE + 1)
+        ) + AVATAR_SUPPORTED_MIN_AGE; // 18..64 (avatar-supported adult range)
+  const sex: CustomizerSex = "female";
   const personalities = PERSONALITY_OPTIONS.filter((p) => p !== "Any");
   const personality =
     personalities[Math.floor(Math.random() * personalities.length)] ?? "Cooperative";
@@ -137,6 +160,61 @@ export function buildSurpriseMeOptions(roleId: string): GeneratePatientCaseOptio
     sex,
     personality,
   };
+}
+
+/**
+ * Picks and loads an avatar-capable prebuilt case as a fallback when live
+ * generation fails or produces an audio-only presentation.
+ */
+export async function loadAvatarCapableFallbackCase(
+  roleId: string
+): Promise<LoadedProductionCase | null> {
+  const cases = await fetchProductionCases();
+  const avatarCandidates = cases.filter(
+    (entry) =>
+      entry.sex === "female" &&
+      entry.age >= AVATAR_SUPPORTED_MIN_AGE &&
+      entry.age <= AVATAR_SUPPORTED_MAX_AGE &&
+      entry.intervieweeRelationship === "self"
+  );
+  if (avatarCandidates.length === 0) return null;
+
+  const { department, specialty } = mapRoleToDepartment(roleId);
+  const roleMatched = avatarCandidates.filter(
+    (entry) =>
+      entry.department === department &&
+      (!specialty || entry.specialty === specialty)
+  );
+  const pool = roleMatched.length > 0 ? roleMatched : avatarCandidates;
+  const picked = pool[Math.floor(Math.random() * pool.length)];
+  if (!picked) return null;
+
+  const loaded = await loadProductionCaseClient(
+    picked.key,
+    picked.defaultPersonalityId
+  );
+  return isAvatarSupportedCase(loaded) ? loaded : null;
+}
+
+/**
+ * Builds the `/patient` consultation URL with caseKey and personalityId when
+ * an avatar-capable case is available.
+ */
+export function buildPatientConsultationUrl(options: {
+  roleId: string;
+  difficulty?: number | null;
+  loaded?: LoadedProductionCase | null;
+}): string {
+  const { roleId, difficulty, loaded } = options;
+  const params = new URLSearchParams({
+    role: roleId,
+    difficulty: String(loaded?.difficulty ?? difficulty ?? 5),
+  });
+  if (loaded) {
+    params.set("caseKey", loaded.key);
+    params.set("personalityId", loaded.personalityId);
+  }
+  return `/patient?${params.toString()}`;
 }
 
 export async function generateProductionCaseClient(
@@ -165,6 +243,15 @@ export async function generateProductionCaseClient(
     }
     if (opts.personality && opts.personality.toLowerCase() !== "any") {
       body.personality = opts.personality;
+    } else if (opts.personalityId && opts.personalityId.trim()) {
+      body.personalityId = opts.personalityId.trim();
+    } else if (typeof opts.difficulty === "number" && Number.isFinite(opts.difficulty)) {
+      const roundedDifficulty = Math.round(opts.difficulty);
+      body.personalityId = personalityForDifficulty(roundedDifficulty);
+      const mappedBehaviour = behaviourForDifficulty(roundedDifficulty);
+      if (mappedBehaviour) {
+        body.behaviours = [mappedBehaviour];
+      }
     }
     const hint = opts.promptHint?.trim() || opts.chiefComplaint?.trim();
     if (hint) {

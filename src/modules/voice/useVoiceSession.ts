@@ -56,6 +56,7 @@ export type VoiceAdapterFactory = (
 
 export interface FailoverControllerCallbacks extends VoiceAdapterCallbacks {
   onProviderChange?: (provider: VoiceProvider) => void;
+  onActiveVoiceChange?: (voice: string) => void;
   onFailover?: (nextProvider: VoiceProvider, reason: string) => void;
 }
 
@@ -83,6 +84,7 @@ export class FailoverVoiceController {
   private _provider: VoiceProvider = "gemini";
   private _status: VoiceStatus = "idle";
   private _isMuted = false;
+  private _isOutputMuted = false;
   private _failoverCount = 0;
   private _lastFailoverReason: string | null = null;
 
@@ -114,6 +116,14 @@ export class FailoverVoiceController {
 
   get isMuted(): boolean {
     return this._isMuted;
+  }
+
+  get isOutputMuted(): boolean {
+    return this._isOutputMuted;
+  }
+
+  get activeVoice(): string | undefined {
+    return this.adapter?.activeVoice;
   }
 
   get failoverCount(): number {
@@ -285,6 +295,9 @@ export class FailoverVoiceController {
       },
       onStatusChange: (nextStatus) => {
         if (seq !== this.connectSeq || adapterToken !== this.adapterSeq) return;
+        if (nextStatus === "connected" && adapter.activeVoice) {
+          this.callbacks.onActiveVoiceChange?.(adapter.activeVoice);
+        }
         this.handleAdapterStatusChange(seq, nextStatus);
       },
       onError: (err) => {
@@ -294,11 +307,19 @@ export class FailoverVoiceController {
     });
 
     this.adapter = adapter;
+    adapter.setOutputMuted?.(this._isOutputMuted);
 
     await adapter.connect({
       ...config,
       initialMuted: this._isMuted,
     });
+    if (
+      seq === this.connectSeq &&
+      adapterToken === this.adapterSeq &&
+      adapter.activeVoice
+    ) {
+      this.callbacks.onActiveVoiceChange?.(adapter.activeVoice);
+    }
   }
 
   private handleAdapterStatusChange(
@@ -450,6 +471,15 @@ export class FailoverVoiceController {
     this.adapter?.setMuted(muted);
   }
 
+  setOutputMuted(muted: boolean): void {
+    this._isOutputMuted = muted;
+    this.adapter?.setOutputMuted?.(muted);
+  }
+
+  resumeOutputAudio(): void {
+    this.adapter?.resumeOutputAudio?.();
+  }
+
   interruptPlayback(source?: string): void {
     this.adapter?.interruptPlayback?.(source);
   }
@@ -481,12 +511,14 @@ export interface UseVoiceSessionOptions {
 
 export interface UseVoiceSessionReturn {
   provider: VoiceProvider;
+  activeVoice: string | null;
   availableProviders: { gemini: boolean; openai: boolean };
   status: VoiceStatus;
   isConnected: boolean;
   isConnecting: boolean;
   isReconnecting: boolean;
   isMuted: boolean;
+  isOutputMuted: boolean;
   micMode: MicInputMode;
   isPttActive: boolean;
   isSpeaking: boolean;
@@ -513,6 +545,8 @@ export interface UseVoiceSessionReturn {
   disconnect: () => Promise<void>;
   sendText: (text: string) => Promise<void>;
   setMuted: (muted: boolean) => void;
+  setOutputMuted: (muted: boolean) => void;
+  resumeOutputAudio: () => void;
   setMicMode: (mode: MicInputMode) => void;
   toggleMuted: () => void;
   calibrateRoomNoise: (durationMs?: number) => Promise<NoiseCalibrationProfile>;
@@ -599,12 +633,14 @@ export function useVoiceSession(
   const [provider, setProvider] = useState<VoiceProvider>(
     isExplicitProvider ? preference : "gemini"
   );
+  const [activeVoice, setActiveVoice] = useState<string | null>(null);
   const [availableProviders, setAvailableProviders] = useState({
     gemini: false,
     openai: false,
   });
   const [status, setStatus] = useState<VoiceStatus>("idle");
   const [isMuted, setIsMuted] = useState<boolean>(resolvedInitialMuted);
+  const [isOutputMuted, setIsOutputMuted] = useState<boolean>(false);
   const [micMode, setMicModeState] = useState<MicInputMode>(
     resolvedInitialMicMode
   );
@@ -644,6 +680,7 @@ export function useVoiceSession(
   const isSpeakingRef = useRef<boolean>(false);
   const emotionRef = useRef<VoiceEmotion>(initialEmotion);
   const isMutedRef = useRef<boolean>(resolvedInitialMuted);
+  const isOutputMutedRef = useRef<boolean>(false);
   const micModeRef = useRef<MicInputMode>(resolvedInitialMicMode);
   const echoGuardRef = useRef<AcousticEchoGuard>(
     new AcousticEchoGuard(noiseProfile ?? DEFAULT_CALIBRATION_PROFILE)
@@ -829,6 +866,9 @@ export function useVoiceSession(
         onProviderChange: (nextProvider) => {
           setProvider(nextProvider);
         },
+        onActiveVoiceChange: (nextVoice) => {
+          setActiveVoice(nextVoice);
+        },
         onFailover: (nextProvider, reason) => {
           setFailoverCount((c) => c + 1);
           setLastFailoverReason(reason);
@@ -923,6 +963,7 @@ export function useVoiceSession(
       customCreateAdapter ?? createVoiceAdapter
     );
 
+    controller.setOutputMuted(isOutputMutedRef.current);
     controllerRef.current = controller;
     return controller;
   }, [clearSilenceNudgeTimer, clearSpeakingTimer, customCreateAdapter, handleAmplitude]);
@@ -1031,6 +1072,16 @@ export function useVoiceSession(
     isMutedRef.current = muted;
     setIsMuted(muted);
     controllerRef.current?.setMuted(muted);
+  }, []);
+
+  const setOutputMuted = useCallback((muted: boolean): void => {
+    isOutputMutedRef.current = muted;
+    setIsOutputMuted(muted);
+    controllerRef.current?.setOutputMuted(muted);
+  }, []);
+
+  const resumeOutputAudio = useCallback((): void => {
+    controllerRef.current?.resumeOutputAudio();
   }, []);
 
   const setMicMode = useCallback(
@@ -1261,12 +1312,14 @@ export function useVoiceSession(
 
   return {
     provider: effectiveProvider,
+    activeVoice,
     availableProviders,
     status,
     isConnected: status === "connected",
     isConnecting: status === "connecting",
     isReconnecting: status === "reconnecting",
     isMuted,
+    isOutputMuted,
     micMode,
     isPttActive: status === "connected" && isPttActive,
     isSpeaking,
@@ -1293,6 +1346,8 @@ export function useVoiceSession(
     disconnect,
     sendText,
     setMuted,
+    setOutputMuted,
+    resumeOutputAudio,
     setMicMode,
     toggleMuted,
     calibrateRoomNoise,

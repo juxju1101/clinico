@@ -10,19 +10,22 @@ import { cn } from "@/lib/utils";
 export interface DesktopFrameProps {
   children: ReactNode;
   label?: string;
+  lockedViewport?: boolean;
   className?: string;
 }
 
 export function DesktopFrame({
   children,
   label = "Desktop workspace",
+  lockedViewport = false,
   className,
 }: DesktopFrameProps) {
   return (
     <div
       aria-label={label}
       className={cn(
-        "flex min-h-dvh w-full flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]",
+        "flex w-full flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]",
+        lockedViewport ? "h-dvh max-h-dvh overflow-hidden" : "min-h-dvh",
         className
       )}
     >

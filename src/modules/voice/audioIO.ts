@@ -13,6 +13,7 @@ export const TARGET_OUTPUT_SAMPLE_RATE = 24000;
 
 const INPUT_WORKLET_CHUNK_SAMPLES = 1024;
 const BASE64_CHUNK_SIZE = 0x8000;
+const AUDIO_RESUME_TIMEOUT_MS = 150;
 const RMS_GAIN = 3.2;
 const RMS_NOISE_FLOOR = 0.012;
 const ANALYSER_FFT_SIZE = 1024;
@@ -673,6 +674,8 @@ export class PcmAudioPlayer {
   private lastEmittedSilent = false;
   private disposed = false;
   private interruptEpoch = 0;
+  private _muted = false;
+  private gestureUnlockCleanup: (() => void) | null = null;
 
   constructor(
     onAmplitude?: (amplitude: number) => void,
@@ -686,6 +689,59 @@ export class PcmAudioPlayer {
     return this.activeSources.size > 0;
   }
 
+  get isMuted(): boolean {
+    return this._muted;
+  }
+
+  setMuted(muted: boolean): void {
+    this._muted = muted;
+    if (this.masterGain) {
+      this.masterGain.gain.value = muted ? 0 : 1;
+    }
+  }
+
+  resumePlayback(): void {
+    if (this.disposed) return;
+    if (this.audioContext && this.audioContext.state === "suspended") {
+      void this.audioContext
+        .resume()
+        .then(() => {
+          if (this.audioContext?.state === "running") {
+            this.removeGestureUnlockListeners();
+          }
+        })
+        .catch(() => {});
+    }
+  }
+
+  private installGestureUnlockListeners(): void {
+    if (
+      this.disposed ||
+      this.gestureUnlockCleanup ||
+      typeof window === "undefined"
+    ) {
+      return;
+    }
+    const unlock = () => {
+      this.resumePlayback();
+    };
+    window.addEventListener("pointerdown", unlock, { passive: true });
+    window.addEventListener("keydown", unlock, { passive: true });
+    window.addEventListener("click", unlock, { passive: true });
+    this.gestureUnlockCleanup = () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+      window.removeEventListener("click", unlock);
+    };
+  }
+
+  private removeGestureUnlockListeners(): void {
+    if (this.gestureUnlockCleanup) {
+      this.gestureUnlockCleanup();
+      this.gestureUnlockCleanup = null;
+    }
+  }
+
   async ensureReady(): Promise<void> {
     if (this.disposed) return;
 
@@ -694,7 +750,7 @@ export class PcmAudioPlayer {
       const ctx = new AudioCtx();
 
       const gain = ctx.createGain();
-      gain.gain.value = 1;
+      gain.gain.value = this._muted ? 0 : 1;
 
       const analyser = ctx.createAnalyser();
       analyser.fftSize = ANALYSER_FFT_SIZE;
@@ -716,7 +772,23 @@ export class PcmAudioPlayer {
     }
 
     if (this.audioContext.state === "suspended") {
-      await this.audioContext.resume();
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      try {
+        await Promise.race([
+          this.audioContext.resume().catch(() => {}),
+          new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, AUDIO_RESUME_TIMEOUT_MS);
+          }),
+        ]);
+      } finally {
+        if (timer !== null) {
+          clearTimeout(timer);
+        }
+      }
+
+      if (this.audioContext && this.audioContext.state === "suspended") {
+        this.installGestureUnlockListeners();
+      }
     }
   }
 
@@ -741,7 +813,8 @@ export class PcmAudioPlayer {
     }
 
     if (this.audioContext.state === "suspended") {
-      void this.audioContext.resume();
+      this.resumePlayback();
+      this.installGestureUnlockListeners();
     }
 
     this.schedulePcm16(pcm16);
@@ -751,6 +824,10 @@ export class PcmAudioPlayer {
     const ctx = this.audioContext;
     const masterGain = this.masterGain;
     if (!ctx || !masterGain || this.disposed) return;
+
+    if (ctx.state === "suspended") {
+      this.resumePlayback();
+    }
 
     const float32 = int16ToFloat32Pcm(pcm16);
     const audioBuffer = ctx.createBuffer(
@@ -855,6 +932,7 @@ export class PcmAudioPlayer {
 
   async dispose(): Promise<void> {
     this.disposed = true;
+    this.removeGestureUnlockListeners();
 
     if (this.rafId !== null && typeof cancelAnimationFrame === "function") {
       cancelAnimationFrame(this.rafId);

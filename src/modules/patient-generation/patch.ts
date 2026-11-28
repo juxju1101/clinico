@@ -62,8 +62,14 @@ export function patchResponseSchema(): Record<string, unknown> {
   return cachedSchema;
 }
 
-export function buildPatchPrompt(kind: PatchKind, issues: ValidationIssue[], doc: unknown): { system: string; user: string } {
-  const facts: any[] = (doc as any)?.medical?.facts ?? [];
+export function buildPatchPrompt(
+  kind: PatchKind,
+  issues: ValidationIssue[],
+  doc: unknown,
+  extraMissingAreas?: ValidationIssue[]
+): { system: string; user: string } {
+  const rawDoc = (doc ?? {}) as Record<string, any>;
+  const facts: any[] = rawDoc?.medical?.facts ?? [];
   const system = [
     "You repair one problem in an existing patient case for a history-taking simulator.",
     "Return ONLY a JSON patch in the given schema, never the whole case. Do not change, remove or contradict existing facts.",
@@ -74,11 +80,20 @@ export function buildPatchPrompt(kind: PatchKind, issues: ValidationIssue[], doc
   let task: string;
   if (kind === "interviewee_knowledge") {
     const ids = [...new Set(issues.map((i) => facts[Number((KNOWLEDGE_PATH.exec(i.path) ?? LAY_PATH.exec(i.path))?.[1])]?.id).filter(Boolean))];
-    task = [
+    const parts = [
       `The interviewee is not the patient. These facts need intervieweeKnowledge: ${ids.join(", ")}.`,
       'For each, return {"factId", "value"} with value "direct" (the interviewee experienced it), "observed" (they saw it from outside) or "unknown" (they cannot report it).',
       'For "unknown", also give unknownAnswer: what the interviewee says, in their own words. Judge from the case; do not change the facts.',
-    ].join("\n");
+    ];
+    if (extraMissingAreas && extraMissingAreas.length > 0) {
+      parts.push(
+        "",
+        "The case is also missing these history areas:",
+        ...extraMissingAreas.map((i) => `- ${i.message}`),
+        'Return addFacts: one or more facts for each missing area, consistent with the rest of the case, positive or a relevant negative (finding "absent"), each with a new unique id and intervieweeKnowledge.'
+      );
+    }
+    task = parts.join("\n");
   } else {
     task = [
       "The case is missing these history areas:",
@@ -88,7 +103,23 @@ export function buildPatchPrompt(kind: PatchKind, issues: ValidationIssue[], doc
     ].join("\n");
   }
 
-  return { system, user: `${task}\n\nExisting case (do not repeat it):\n${JSON.stringify(doc)}` };
+  // Send only the fields needed to judge intervieweeKnowledge / missing facts, cutting input tokens.
+  const contextDoc = {
+    profile: rawDoc.profile,
+    ...(rawDoc.interviewee !== undefined ? { interviewee: rawDoc.interviewee } : {}),
+    medical: {
+      intendedDiagnosis: rawDoc.medical?.intendedDiagnosis,
+      facts: facts.map((f) => ({
+        id: f?.id,
+        category: f?.category,
+        groundTruth: f?.groundTruth,
+        layPhrasing: f?.layPhrasing,
+        ...(f?.intervieweeKnowledge !== undefined ? { intervieweeKnowledge: f.intervieweeKnowledge } : {}),
+      })),
+    },
+  };
+
+  return { system, user: `${task}\n\nExisting case (do not repeat it):\n${JSON.stringify(contextDoc)}` };
 }
 
 export interface PatchResult {

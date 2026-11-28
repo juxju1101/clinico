@@ -5,7 +5,16 @@ import { AvatarStage } from "@/modules/avatar";
 import type { AvatarController } from "@/modules/avatar/types";
 import { cn } from "@/lib/utils";
 import { DEFAULT_AVATAR_URL, mapVoiceEmotionToAvatar } from "./adapters";
-import type { ClinicalAvatarStageProps } from "./types";
+import type { AvatarCameraView, ClinicalAvatarStageProps } from "./types";
+
+const CAMERA_VIEW_OPTIONS: ReadonlyArray<{
+  value: AvatarCameraView;
+  label: string;
+}> = [
+  { value: "full", label: "Full" },
+  { value: "upper", label: "Upper" },
+  { value: "head", label: "Head" },
+];
 
 /**
  * Clinical session wrapper around the canonical `@/modules/avatar` `<AvatarStage />`.
@@ -23,6 +32,7 @@ export function ClinicalAvatarStage({
   avatarUrl = DEFAULT_AVATAR_URL,
   avatarMode = "avatar",
   cameraView = "upper",
+  onCameraViewChange,
   onControllerReady,
   className = "",
   children,
@@ -126,6 +136,33 @@ export function ClinicalAvatarStage({
       >
         {children}
       </AvatarStage>
+      {onCameraViewChange && (
+        <div
+          role="group"
+          aria-label="Avatar camera framing"
+          className="absolute bottom-3 left-3 z-10 inline-flex items-center gap-0.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/80 p-0.5 backdrop-blur-sm"
+        >
+          {CAMERA_VIEW_OPTIONS.map((option) => {
+            const isActive = cameraView === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => onCameraViewChange(option.value)}
+                className={cn(
+                  "rounded-full border px-2.5 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.08em] transition-colors",
+                  isActive
+                    ? "border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] text-[var(--accent-primary)]"
+                    : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                )}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

@@ -18,9 +18,15 @@ import {
 } from "@/lib/chat-sessions";
 import { PRACTITIONER_ROLES } from "@/lib/clinical-presets";
 import {
+  buildPatientConsultationUrl,
   buildSurpriseMeOptions,
-  generateProductionCaseClient,
+  isAvatarSupportedCase,
+  loadAvatarCapableFallbackCase,
 } from "@/lib/patient-engine-client";
+import {
+  generateProductionCaseStream,
+  type GenerationStreamProgress,
+} from "@/lib/patient-engine-stream";
 import { ClinicalPointCloud } from "@/components/desktop/ClinicalPointCloud";
 import { useProfileStats } from "@/hooks/useProfileStats";
 import {
@@ -32,6 +38,7 @@ import {
   ViewfinderFrame,
   buttonVariants,
 } from "@/components/ui";
+import { GenerationProgressStrip } from "@/components/ui/GenerationProgressStrip";
 import { cn } from "@/lib/utils";
 
 export function DesktopDashboard() {
@@ -47,30 +54,43 @@ export function DesktopDashboard() {
     null
   );
   const [isLaunching, setIsLaunching] = useState(false);
+  const [generationProgress, setGenerationProgress] =
+    useState<GenerationStreamProgress | null>(null);
+  const [launchError, setLaunchError] = useState<string | null>(null);
   const isLaunchingRef = useRef(false);
 
   async function handleSurpriseMe() {
     if (isLaunchingRef.current) return;
     isLaunchingRef.current = true;
+    setLaunchError(null);
     const defaultRole = PRACTITIONER_ROLES[0];
-    const surprise = buildSurpriseMeOptions(defaultRole.id);
     setIsLaunching(true);
+    setGenerationProgress({
+      step: 1,
+      totalSteps: 4,
+      label: "Validating clinical parameters",
+      elapsedMs: 0,
+    });
     let navigated = false;
     try {
-      const loaded = await generateProductionCaseClient(
-        defaultRole.id,
-        surprise
-      );
-      const params = new URLSearchParams({
-        role: defaultRole.id,
-        difficulty: String(loaded?.difficulty ?? surprise.difficulty ?? 5),
+      const surprise = buildSurpriseMeOptions(defaultRole.id);
+      const generated = await generateProductionCaseStream(defaultRole.id, {
+        ...surprise,
+        onProgress: setGenerationProgress,
       });
-      if (loaded) {
-        params.set("caseKey", loaded.key);
-        params.set("personalityId", loaded.personalityId);
-      }
+      const loaded = isAvatarSupportedCase(generated)
+        ? generated
+        : await loadAvatarCapableFallbackCase(defaultRole.id);
       navigated = true;
-      router.push(`/patient?${params.toString()}`);
+      router.push(
+        buildPatientConsultationUrl({
+          roleId: defaultRole.id,
+          difficulty: surprise.difficulty,
+          loaded,
+        })
+      );
+    } catch {
+      setLaunchError("Unable to launch Surprise Me consultation. Please try again.");
     } finally {
       if (!navigated) {
         isLaunchingRef.current = false;
@@ -152,6 +172,19 @@ export function DesktopDashboard() {
                 {isLaunching ? "Generating case…" : "Surprise Me"}
               </Button>
             </div>
+            {(isLaunching || launchError) && (
+              <GenerationProgressStrip
+                className="w-full max-w-md"
+                step={generationProgress?.step ?? 1}
+                totalSteps={generationProgress?.totalSteps ?? 4}
+                label={
+                  generationProgress?.label ?? "Validating clinical parameters"
+                }
+                elapsedMs={generationProgress?.elapsedMs ?? 0}
+                isGenerating={isLaunching}
+                error={launchError}
+              />
+            )}
 
             {/* Corner-bracketed 4-stat telemetry strip */}
             <ViewfinderFrame className="w-full max-w-md bg-[var(--bg-canvas)] px-4 py-3.5">
