@@ -166,6 +166,7 @@ describe("MobileSessionActionsMenu", () => {
     assert.match(html, /aria-label="Session actions"/);
     assert.match(html, /lucide-ellipsis/);
     assert.match(html, /role="menu"/);
+    assert.match(html, /z-50/);
     assert.match(html, /Conclude &amp; Grade/);
     assert.match(html, /Restart Session/);
     assert.match(html, /Delete Session/);
@@ -185,6 +186,7 @@ describe("PatientSessionContent mobile decluttering and stabilization", () => {
     assert.match(html, />Configure</);
     assert.match(html, />01:07</);
     assert.doesNotMatch(html, /Pediatrician/);
+    assert.match(html, /<header[^>]*relative z-30/);
     assert.match(html, /aria-label="Session actions"/);
     assert.match(html, /Conclude &amp; Grade/);
     assert.match(html, /Restart Session/);
@@ -239,5 +241,27 @@ describe("PatientSessionContent mobile decluttering and stabilization", () => {
 
     assert.match(html, /id="conclude-modal-title"/);
     assert.match(html, /aria-label="Close wrap-up modal"/);
+  });
+
+  test("renders scrollable chat transcript in both talk and write modes", () => {
+    const sampleMessages = [
+      {
+        id: "msg-1",
+        speaker: "patient" as const,
+        text: "She has been tugging at her ear.",
+      },
+    ];
+
+    for (const mode of ["talk", "write"] as const) {
+      const html = renderToStaticMarkup(
+        React.createElement(
+          PatientSessionContent,
+          createMockSessionProps({ mode, messages: sampleMessages })
+        )
+      );
+
+      assert.match(html, /She has been tugging at her ear\./);
+      assert.match(html, /min-h-0 flex-1 overflow-y-auto/);
+    }
   });
 });

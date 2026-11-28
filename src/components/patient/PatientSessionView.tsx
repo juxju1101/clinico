@@ -306,6 +306,7 @@ export function PatientSessionContent({
       className="h-dvh max-h-dvh min-h-0 overflow-hidden sm:h-[780px] sm:max-h-[780px]"
     >
       <MobileFrameHeader
+        className="relative z-30"
         backLabel="Configure"
         backHref="/configure"
         center={
@@ -329,13 +330,7 @@ export function PatientSessionContent({
         }
       />
 
-      <div
-        className={
-          mode === "talk"
-            ? "flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-4 py-3"
-            : "flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-4 pt-3"
-        }
-      >
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-4 pt-3">
         {/* Fixed-height mobile avatar viewport without noisy status badges */}
         <ViewfinderFrame className="h-[245px] shrink-0 overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
           <section
@@ -489,14 +484,12 @@ export function PatientSessionContent({
           </div>
         )}
 
-        {mode === "write" && (
-          <ChatTranscript
-            messages={messages}
-            interimText={interimVoiceText}
-            isThinking={isThinking}
-            className="min-h-0 flex-1 overflow-y-auto"
-          />
-        )}
+        <ChatTranscript
+          messages={messages}
+          interimText={interimVoiceText}
+          isThinking={isThinking}
+          className="min-h-0 flex-1 overflow-y-auto"
+        />
       </div>
 
       <MobileFrameFooter className="relative shrink-0">
