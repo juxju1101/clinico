@@ -68,11 +68,16 @@ export function PatientChartModal({
 }: PatientChartModalProps) {
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [open, onClose]);
 
   if (!open) return null;
@@ -109,7 +114,7 @@ export function PatientChartModal({
       >
         <div className="flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-none border border-white/[0.14] bg-[#0B0E11] text-[#F3F5F7]">
           {/* EHR Sheet Header */}
-          <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] px-6 py-5">
+          <div className="flex shrink-0 items-start justify-between gap-4 border-b border-white/[0.08] px-6 py-5">
             <div className="min-w-0">
               <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
                 EHR SPECIFICATION // {chart.recordId}
@@ -134,14 +139,21 @@ export function PatientChartModal({
           </div>
 
           {/* Scrollable Specification Body */}
-          <div className="flex-1 overflow-y-auto">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {/* Top Intake Vitals Spec-Table */}
             <section
               aria-label="Vital signs"
-              className="grid grid-cols-2 divide-y divide-white/[0.08] border-b border-white/[0.08] bg-[#11151A] sm:grid-cols-5 sm:divide-x sm:divide-y-0"
+              className="grid grid-cols-2 border-b border-white/[0.08] bg-[#11151A] sm:grid-cols-5 [&>*]:border-white/[0.08] [&>*:nth-child(odd)]:border-r [&>*:nth-child(n+3)]:border-t sm:[&>*]:border-t-0 sm:[&>*:not(:last-child)]:border-r"
             >
-              {vitalsList.map((item) => (
-                <div key={item.label} className="px-4 py-3.5">
+              {vitalsList.map((item, idx) => (
+                <div
+                  key={item.label}
+                  className={
+                    idx === vitalsList.length - 1
+                      ? "col-span-2 !border-r-0 px-4 py-3.5 sm:col-span-1"
+                      : "px-4 py-3.5"
+                  }
+                >
                   <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
                     {item.label}
                   </div>
@@ -269,7 +281,7 @@ export function PatientChartModal({
           </div>
 
           {/* Footer */}
-          <div className="flex items-center justify-between border-t border-white/[0.08] px-6 py-3.5">
+          <div className="flex shrink-0 items-center justify-between border-t border-white/[0.08] px-6 py-3.5">
             <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#646D78]">
               {profile.roleName} · Intake Specification
             </span>

@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, User } from "lucide-react";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { cn } from "@/lib/utils";
 
 export interface DesktopFrameProps {
@@ -51,6 +52,7 @@ export function DesktopHeader({
   center,
   right,
   showProfileButton = true,
+  showThemeToggle = false,
   className,
 }: DesktopHeaderProps) {
   return (
@@ -60,12 +62,12 @@ export function DesktopHeader({
         className
       )}
     >
-      <div className="flex h-16 w-full items-center justify-between gap-4 px-6 sm:px-8 lg:px-12">
-        <div className="flex items-center gap-4">
+      <div className="flex h-16 w-full items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 xl:px-12">
+        <div className="flex min-w-0 items-center gap-3 xl:gap-4">
           {backHref ? (
             <Link
               href={backHref}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.14] bg-transparent px-3.5 text-[13px] font-medium text-[#9BA3AE] transition-colors hover:border-white/[0.28] hover:text-[#F3F5F7]"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-white/[0.14] bg-transparent px-3 text-[13px] font-medium text-[#9BA3AE] transition-colors hover:border-white/[0.28] hover:text-[#F3F5F7] xl:px-3.5"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               {backLabel}
@@ -74,35 +76,36 @@ export function DesktopHeader({
             <button
               type="button"
               onClick={onBack}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.14] bg-transparent px-3.5 text-[13px] font-medium text-[#9BA3AE] transition-colors hover:border-white/[0.28] hover:text-[#F3F5F7]"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-white/[0.14] bg-transparent px-3 text-[13px] font-medium text-[#9BA3AE] transition-colors hover:border-white/[0.28] hover:text-[#F3F5F7] xl:px-3.5"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               {backLabel}
             </button>
           ) : null}
 
-          <Link href="/" className="flex items-center gap-2.5">
+          <Link href="/" className="flex shrink-0 items-center gap-2.5">
             <span className="h-[5px] w-[5px] rounded-full bg-[#C2F038]" />
             <span className="text-[13px] font-semibold uppercase tracking-[0.16em] text-[#F3F5F7]">
               {brand}
             </span>
             {subtitle && (
-              <span className="hidden text-[13px] text-[#646D78] sm:inline">
+              <span className="hidden text-[13px] text-[#646D78] xl:inline">
                 / {subtitle}
               </span>
             )}
           </Link>
         </div>
 
-        {center && <div className="flex items-center">{center}</div>}
+        {center && <div className="flex min-w-0 items-center">{center}</div>}
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex shrink-0 items-center gap-2 xl:gap-2.5">
           {right}
+          {showThemeToggle && <ThemeToggle />}
           {showProfileButton && (
             <Link
               href="/profile"
               aria-label="Open your profile"
-              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.14] bg-transparent px-3.5 text-[13px] font-medium text-[#9BA3AE] transition-colors hover:border-white/[0.28] hover:text-[#F3F5F7]"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.14] bg-transparent px-3 text-[13px] font-medium text-[#9BA3AE] transition-colors hover:border-white/[0.28] hover:text-[#F3F5F7] xl:px-3.5"
             >
               <User className="h-3.5 w-3.5 text-[#9BA3AE]" />
               <span>Profile</span>

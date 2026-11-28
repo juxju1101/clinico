@@ -16,8 +16,10 @@ export function TimerBadge({
   showLiveDot = false,
   className,
 }: TimerBadgeProps) {
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.max(0, Math.floor(seconds % 60));
+  const safeSeconds =
+    Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
+  const mins = Math.floor(safeSeconds / 60);
+  const secs = safeSeconds % 60;
   const formatted = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 
   return (

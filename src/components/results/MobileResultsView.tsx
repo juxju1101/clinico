@@ -21,24 +21,68 @@ import {
 export function MobileResultsView() {
   const { session, metrics, tier, redoHref } = useResultSession();
 
-  const durationMinutes = Math.floor(session.elapsedSeconds / 60);
-  const durationSeconds = session.elapsedSeconds % 60;
-  const formattedDuration = `${String(durationMinutes).padStart(2, "0")}:${String(durationSeconds).padStart(2, "0")}`;
-
   const anamnesisFacts = useMemo(
-    () => (session.patientCase?.facts ?? []).filter((f) => !f.onFile),
-    [session.patientCase?.facts]
+    () => (session?.patientCase?.facts ?? []).filter((f) => !f.onFile),
+    [session?.patientCase?.facts]
   );
 
   const discoveredFactsCount = useMemo(() => {
-    const revealedSet = new Set(session.revealedFactIds ?? []);
+    const revealedSet = new Set(session?.revealedFactIds ?? []);
     return anamnesisFacts.filter((f) => revealedSet.has(f.id)).length;
-  }, [anamnesisFacts, session.revealedFactIds]);
+  }, [anamnesisFacts, session?.revealedFactIds]);
 
-  const [reviewTab, setReviewTab] = useState<"facts" | "transcript">(
-    anamnesisFacts.length > 0 ? "facts" : "transcript"
+  const [reviewTab, setReviewTab] = useState<"facts" | "transcript" | null>(
+    null
   );
-  const activeTab = anamnesisFacts.length > 0 ? reviewTab : "transcript";
+  const activeTab =
+    anamnesisFacts.length > 0 ? (reviewTab ?? "facts") : "transcript";
+
+  if (!session || !metrics || !tier) {
+    return (
+      <MobileFrame label="Consultation results">
+        <MobileFrameHeader
+          backLabel="Dashboard"
+          backHref="/"
+          center={
+            <span className="text-xs font-normal text-[#F3F5F7]">
+              Assessment Record
+            </span>
+          }
+        />
+        <div className="flex flex-1 flex-col justify-center px-5 py-10">
+          <div className="space-y-3 border-l-2 border-[#C2F038] pl-4">
+            <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+              Archive Empty
+            </div>
+            <h1 className="text-xl font-light tracking-[-0.02em] text-[#F3F5F7]">
+              No consultation records found.
+            </h1>
+            <p className="text-xs leading-relaxed text-[#9BA3AE]">
+              Start a consultation from the dashboard to review telemetry and
+              anamnesis coverage.
+            </p>
+          </div>
+        </div>
+        <MobileFrameFooter>
+          <Link
+            href="/"
+            className={buttonVariants({
+              variant: "primary",
+              size: "md",
+              className: "w-full",
+            })}
+          >
+            <span>Go to dashboard</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </MobileFrameFooter>
+      </MobileFrame>
+    );
+  }
+
+  const durationMinutes = Math.floor(session.elapsedSeconds / 60);
+  const durationSeconds = session.elapsedSeconds % 60;
+  const formattedDuration = `${String(durationMinutes).padStart(2, "0")}:${String(durationSeconds).padStart(2, "0")}`;
 
   return (
     <MobileFrame label="Consultation results">
@@ -199,6 +243,65 @@ export function MobileResultsView() {
             </div>
           </div>
         </section>
+
+        {/* Evaluation Summary, Strengths & Focus Areas (when available) */}
+        {(session.evaluationSummary ||
+          (session.strengths && session.strengths.length > 0) ||
+          (session.improvements && session.improvements.length > 0)) && (
+          <section
+            aria-label="Qualitative assessment"
+            className="space-y-4 border-b border-white/[0.08] pb-5"
+          >
+            {session.evaluationSummary && (
+              <div className="space-y-1.5">
+                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+                  02 / Assessment Note
+                </div>
+                <p className="text-xs leading-relaxed text-[#9BA3AE]">
+                  {session.evaluationSummary}
+                </p>
+              </div>
+            )}
+
+            {session.strengths && session.strengths.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+                  Observed Strengths
+                </div>
+                <ul className="space-y-1">
+                  {session.strengths.map((item) => (
+                    <li
+                      key={item}
+                      className="flex items-start gap-2 text-xs leading-relaxed text-[#9BA3AE]"
+                    >
+                      <span className="mt-1.5 h-[4px] w-[4px] shrink-0 rounded-full bg-[#C2F038]" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {session.improvements && session.improvements.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+                  Focus Areas
+                </div>
+                <ul className="space-y-1">
+                  {session.improvements.map((item) => (
+                    <li
+                      key={item}
+                      className="flex items-start gap-2 text-xs leading-relaxed text-[#9BA3AE]"
+                    >
+                      <span className="mt-1.5 h-[4px] w-[4px] shrink-0 rounded-full bg-white/30" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Sharp Session Review Readout */}
         <div className="rounded-none border border-white/[0.08] bg-[#11151A] p-4">

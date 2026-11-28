@@ -132,7 +132,7 @@ function AvatarLabControls() {
   }
 
   return (
-    <div className="min-h-screen bg-vip-navy bg-[radial-gradient(ellipse_at_bottom_left,var(--color-vip-glow),transparent_55%)] text-white">
+    <div className="min-h-screen bg-vip-navy text-[#F3F5F7]">
       <div className="mx-auto max-w-[1500px] px-4 py-7 sm:px-10">
         <header className="mb-5">
           <div className="text-xs tracking-wide text-vip-muted">VIP · Virtual Interview Patient</div>
@@ -145,7 +145,7 @@ function AvatarLabControls() {
         </header>
 
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(360px,1fr)]">
-          <section className="relative h-[70vh] min-h-96 overflow-hidden rounded-vip border border-vip-border bg-linear-to-b from-vip-surface to-vip-surface-dark lg:h-[calc(100dvh-140px)]">
+          <section className="relative h-[70vh] min-h-96 overflow-hidden rounded-none border border-vip-border bg-vip-surface lg:h-[calc(100dvh-140px)]">
             <AvatarView
               config={config}
               onReady={(a) => {
@@ -168,7 +168,7 @@ function AvatarLabControls() {
           </section>
 
           <aside className="flex flex-col gap-3 lg:max-h-[calc(100dvh-140px)] lg:overflow-y-auto lg:pr-1">
-            <div className="flex flex-col gap-2.5 rounded-vip bg-linear-to-b from-vip-surface to-vip-surface-dark p-4">
+            <div className="flex flex-col gap-2.5 rounded-none border border-vip-border bg-vip-surface p-4">
               <div className="text-xs tracking-wide text-vip-muted">Camera view</div>
               <div className="flex flex-wrap gap-1.5">
                 {VIEWS.map((v) => (
@@ -179,7 +179,7 @@ function AvatarLabControls() {
               </div>
             </div>
 
-            <div className="flex flex-col gap-2.5 rounded-vip bg-linear-to-b from-vip-surface to-vip-surface-dark p-4">
+            <div className="flex flex-col gap-2.5 rounded-none border border-vip-border bg-vip-surface p-4">
               <div className="text-xs tracking-wide text-vip-muted">Mood</div>
               <div className="flex flex-wrap gap-1.5">
                 {MOODS.map((m) => (
@@ -206,7 +206,7 @@ function AvatarLabControls() {
               </label>
             </div>
 
-            <div className="flex flex-col gap-2.5 rounded-vip bg-linear-to-b from-vip-surface to-vip-surface-dark p-4">
+            <div className="flex flex-col gap-2.5 rounded-none border border-vip-border bg-vip-surface p-4">
               <div className="text-xs tracking-wide text-vip-muted">Gestures</div>
               <div className="flex flex-wrap gap-1.5">
                 {GESTURES.map((g) => (
@@ -217,7 +217,7 @@ function AvatarLabControls() {
               </div>
             </div>
 
-            <div className="flex flex-col gap-2.5 rounded-vip bg-linear-to-b from-vip-surface to-vip-surface-dark p-4">
+            <div className="flex flex-col gap-2.5 rounded-none border border-vip-border bg-vip-surface p-4">
               <div className="text-xs tracking-wide text-vip-muted">Lip-sync test</div>
               <div className="flex flex-wrap gap-1.5">
                 <label className={BUTTON}>
@@ -249,15 +249,15 @@ function AvatarLabControls() {
               </p>
             </div>
 
-            <div className="flex flex-col gap-2.5 rounded-vip bg-linear-to-b from-vip-surface to-vip-surface-dark p-4">
+            <div className="flex flex-col gap-2.5 rounded-none border border-vip-border bg-vip-surface p-4">
               <div className="text-xs tracking-wide text-vip-muted">Event bus simulator</div>
-              <textarea aria-label="Emotion event JSON" className="resize-y rounded-vip border border-vip-border bg-black/25 p-2.5 font-mono text-xs" value={eventJson} onChange={(e) => setEventJson(e.target.value)} rows={6} />
-              <button className="self-start rounded-vip bg-vip-primary px-3 py-2 text-sm font-semibold" onClick={sendEvent}>
+              <textarea aria-label="Emotion event JSON" className="resize-y rounded-[2px] border border-vip-border bg-black/25 p-2.5 font-mono text-xs" value={eventJson} onChange={(e) => setEventJson(e.target.value)} rows={6} />
+              <button className="self-start rounded-full bg-vip-primary px-4 py-2 text-sm font-semibold text-[#0B0E11] transition-colors hover:bg-[#D1F75E]" onClick={sendEvent}>
                 Send emotion event
               </button>
             </div>
 
-            <div className="max-h-40 shrink-0 overflow-y-auto rounded-vip bg-vip-surface p-4 font-mono text-xs text-vip-muted">
+            <div className="max-h-40 shrink-0 overflow-y-auto rounded-none border border-vip-border bg-vip-surface p-4 font-mono text-xs text-vip-muted">
               <div className="text-xs tracking-wide text-vip-muted">Log</div>
               {log.map((l, i) => (
                 <div key={i}>{l}</div>

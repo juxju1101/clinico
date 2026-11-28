@@ -517,7 +517,7 @@ export default function AudioCalibratorPage() {
 
         {/* Controls Row */}
         <section
-          className="rounded-xl border p-4 flex flex-wrap items-center justify-between gap-4"
+          className="rounded-none border p-4 flex flex-wrap items-center justify-between gap-4"
           style={{
             backgroundColor: "var(--av-surface)",
             borderColor: "var(--av-border)",
@@ -528,7 +528,7 @@ export default function AudioCalibratorPage() {
               type="button"
               onClick={() => void handleCalibrate3s()}
               disabled={isCalibrating}
-              className="inline-flex items-center gap-2 rounded-lg px-4 h-9 text-xs font-semibold text-white transition-opacity disabled:opacity-60 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-full px-4 h-9 text-xs font-semibold text-[#0B0E11] transition-opacity disabled:opacity-60 cursor-pointer"
               style={{ backgroundColor: "var(--av-blue)" }}
             >
               <Sliders className="h-3.5 w-3.5" />
@@ -623,7 +623,7 @@ export default function AudioCalibratorPage() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           {/* Live Ambient Noise & Threshold Visualizer */}
           <section
-            className="lg:col-span-2 rounded-xl border p-5 space-y-4"
+            className="lg:col-span-2 rounded-none border p-5 space-y-4"
             style={{
               backgroundColor: "var(--av-surface)",
               borderColor: "var(--av-border)",
@@ -848,7 +848,7 @@ export default function AudioCalibratorPage() {
 
           {/* Saved Profile Card */}
           <section
-            className="rounded-xl border p-5 space-y-3"
+            className="rounded-none border p-5 space-y-3"
             style={{
               backgroundColor: "var(--av-surface)",
               borderColor: "var(--av-border)",
@@ -911,7 +911,7 @@ export default function AudioCalibratorPage() {
 
         {/* Simulated Hall-Noise Stress Test */}
         <section
-          className="rounded-xl border p-5 space-y-4"
+          className="rounded-none border p-5 space-y-4"
           style={{
             backgroundColor: "var(--av-surface)",
             borderColor: "var(--av-border)",
@@ -1009,7 +1009,7 @@ export default function AudioCalibratorPage() {
             <button
               type="button"
               onClick={runFullStressSuite}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3.5 h-8 text-xs font-semibold text-white cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-full px-3.5 h-8 text-xs font-semibold text-[#0B0E11] cursor-pointer"
               style={{ backgroundColor: "var(--av-blue)" }}
             >
               <Zap className="h-3.5 w-3.5" />

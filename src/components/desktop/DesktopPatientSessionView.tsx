@@ -38,6 +38,8 @@ export function DesktopPatientSessionView() {
     voiceError,
     elapsedSeconds,
     isCompleting,
+    recoveryNotice,
+    dismissRecoveryNotice,
     sendMessage,
     toggleVoiceRecording,
     handleModeChange,
@@ -47,6 +49,7 @@ export function DesktopPatientSessionView() {
 
   const [chartSessionId, setChartSessionId] = useState<string | null>(null);
   const isChartOpen = chartSessionId === sessionId;
+  const isHintOpen = Boolean(coachHint.hint || coachHint.error);
 
   const anamnesisFacts = useMemo(
     () => facts.filter((f) => !f.onFile),
@@ -84,20 +87,34 @@ export function DesktopPatientSessionView() {
         backLabel="Specialties"
         backHref="/"
         center={
-          <div className="flex items-center gap-2 font-mono text-xs tabular-nums text-[#9BA3AE]">
-            <span>{profile.roleName}</span>
+          <div className="flex max-w-[190px] items-center gap-2 font-mono text-xs tabular-nums text-[#9BA3AE] xl:max-w-none">
+            <span className="truncate">{profile.roleName}</span>
             <span className="text-[#646D78]">/</span>
-            <span className="text-[#F3F5F7]">Lv.{difficulty}</span>
+            <span className="shrink-0 text-[#F3F5F7]">Lv.{difficulty}</span>
           </div>
         }
         right={
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 xl:gap-2.5">
             <Button
               variant="outline"
               size="sm"
               disabled={coachHint.isLoading}
-              onClick={() => void coachHint.requestHint()}
-              title="Get Socratic coach hint"
+              aria-pressed={isHintOpen}
+              onClick={() => {
+                if (isHintOpen) {
+                  coachHint.clearHint();
+                } else {
+                  void coachHint.requestHint();
+                }
+              }}
+              className={
+                isHintOpen ? "border-[#C2F038]/60 text-[#F3F5F7]" : undefined
+              }
+              title={
+                isHintOpen
+                  ? "Hide Socratic coach hint"
+                  : "Get Socratic coach hint"
+              }
             >
               <Lightbulb className="h-3.5 w-3.5 text-[#C2F038]" />
               {coachHint.isLoading ? "Thinking…" : "Coach Hint"}
@@ -186,6 +203,24 @@ export function DesktopPatientSessionView() {
                 : `${messages.length} ${messages.length === 1 ? "turn" : "turns"}`}
             </span>
           </div>
+
+          {/* Recovery Banner for missing/invalid caseKey or sessionId */}
+          {recoveryNotice && (
+            <div
+              role="status"
+              className="flex items-center justify-between gap-3 border-b border-white/[0.08] border-l-2 border-l-amber-400/75 bg-[#11151A]/75 px-4 py-2.5 text-xs text-[#9BA3AE]"
+            >
+              <span>{recoveryNotice}</span>
+              <button
+                type="button"
+                onClick={dismissRecoveryNotice}
+                aria-label="Dismiss recovery notice"
+                className="shrink-0 text-[#646D78] transition-colors hover:text-[#F3F5F7]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
 
           {/* Top Hairline Coach Hint Annotation Bar */}
           {(coachHint.hint || coachHint.error) && (

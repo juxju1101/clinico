@@ -319,7 +319,7 @@ export default function VoiceTelemetryPage() {
             className="h-4 w-px"
           />
           <div className="flex items-center gap-2">
-            <Activity className="h-4 w-4 text-[#00D69F]" />
+            <Activity className="h-4 w-4 text-[#C2F038]" />
             <h1 className="text-sm font-semibold tracking-tight">
               Voice Pipeline Telemetry
             </h1>
@@ -367,7 +367,7 @@ export default function VoiceTelemetryPage() {
             className="h-8 px-2.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
           >
             {copiedType === "json" ? (
-              <Check className="h-3.5 w-3.5 text-[#00D69F]" />
+              <Check className="h-3.5 w-3.5 text-[#C2F038]" />
             ) : (
               <Copy className="h-3.5 w-3.5" />
             )}
@@ -404,7 +404,7 @@ export default function VoiceTelemetryPage() {
             className="h-8 px-2.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
           >
             {copiedType === "md" ? (
-              <Check className="h-3.5 w-3.5 text-[#00D69F]" />
+              <Check className="h-3.5 w-3.5 text-[#C2F038]" />
             ) : (
               <Copy className="h-3.5 w-3.5" />
             )}
@@ -492,7 +492,7 @@ export default function VoiceTelemetryPage() {
               <button
                 type="button"
                 onClick={() => void handleConnect()}
-                className="h-8 px-3 rounded-md bg-[#0B66FF] hover:bg-[#0052D9] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="h-8 px-3 rounded-full bg-[#C2F038] hover:bg-[#D1F75E] text-[#0B0E11] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Play className="h-3.5 w-3.5" />
                 Connect Live Session
@@ -516,7 +516,7 @@ export default function VoiceTelemetryPage() {
                 </>
               ) : (
                 <>
-                  <Mic className="h-3.5 w-3.5 text-[#00D69F]" />
+                  <Mic className="h-3.5 w-3.5 text-[#C2F038]" />
                   Mic Live
                 </>
               )}
@@ -549,13 +549,13 @@ export default function VoiceTelemetryPage() {
                 borderColor: "var(--av-border)",
                 color: "var(--av-text)",
               }}
-              className="h-8 flex-1 rounded-md border px-2.5 text-xs outline-none focus:border-[#0B66FF] disabled:opacity-50"
+              className="h-8 flex-1 rounded-[2px] border px-2.5 text-xs outline-none focus:border-[#C2F038] disabled:opacity-50"
             />
             <button
               type="button"
               onClick={() => void handleSendTurn()}
               disabled={!voice.isConnected || !textInput.trim()}
-              className="h-8 px-3 rounded-md bg-[#0B66FF] hover:bg-[#0052D9] text-white text-xs font-medium inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+              className="h-8 px-3.5 rounded-full bg-[#C2F038] hover:bg-[#D1F75E] text-[#0B0E11] text-xs font-medium inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer"
             >
               <Send className="h-3.5 w-3.5" />
               Send
@@ -625,13 +625,13 @@ export default function VoiceTelemetryPage() {
             title="Time-to-First-Audio (TTFA) Distribution"
             stats={telemetry.ttfa}
             buckets={ttfaBuckets}
-            accentColor="#00D69F"
+            accentColor="#C2F038"
           />
           <HistogramCard
             title="End-to-End Turn Latency Distribution"
             stats={telemetry.turnLatency}
             buckets={turnBuckets}
-            accentColor="#0B66FF"
+            accentColor="#9BA3AE"
           />
         </section>
 

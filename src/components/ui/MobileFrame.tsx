@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, User } from "lucide-react";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { cn } from "@/lib/utils";
 
 export interface MobileFrameProps {
@@ -51,6 +52,7 @@ export function MobileFrameHeader({
   center,
   right,
   showProfileButton = true,
+  showThemeToggle = false,
   className,
 }: MobileFrameHeaderProps) {
   return (
@@ -92,6 +94,7 @@ export function MobileFrameHeader({
 
       <div className="flex items-center gap-1.5">
         {right}
+        {showThemeToggle && <ThemeToggle />}
         {showProfileButton && (
           <Link
             href="/profile"

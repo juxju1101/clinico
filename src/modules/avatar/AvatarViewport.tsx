@@ -47,6 +47,7 @@ export function AvatarViewport({
   onToggleAudio,
   topActions,
   size = "md",
+  stageMinHeightClass,
   className,
   discoveredFactsCount,
   totalFactsCount,
@@ -80,6 +81,17 @@ export function AvatarViewport({
       ? `${discoveredFactsCount ?? 0}/${totalFactsCount} ${totalFactsCount === 1 ? "fact" : "facts"}`
       : `${turnCount} ${turnCount === 1 ? "turn" : "turns"}`;
 
+  const [baseDemographics, proxySpeaker] = (() => {
+    if (!patientMeta) return ["—", null] as const;
+    const marker = " · via ";
+    const idx = patientMeta.indexOf(marker);
+    if (idx === -1) return [patientMeta, null] as const;
+    return [
+      patientMeta.slice(0, idx).trim() || "—",
+      `via ${patientMeta.slice(idx + marker.length).trim()}`,
+    ] as const;
+  })();
+
   return (
     <ViewfinderFrame
       className={cn(
@@ -93,7 +105,8 @@ export function AvatarViewport({
         data-preset={preset}
         className={cn(
           "relative flex flex-1 flex-col overflow-hidden bg-[#0B0E11]",
-          isLg ? "min-h-[340px] lg:min-h-[420px]" : "min-h-[250px]"
+          stageMinHeightClass ??
+            (isLg ? "min-h-[320px] xl:min-h-[420px]" : "min-h-[240px]")
         )}
       >
         {/* Subtle LiDAR Spatial Dot-Matrix Backdrop */}
@@ -118,9 +131,9 @@ export function AvatarViewport({
         </div>
 
         {/* Technical Leader-Line Telemetry Callouts */}
-        <div className="pointer-events-none absolute left-4 top-4 z-10 sm:left-5 sm:top-5">
+        <div className="pointer-events-none absolute left-3 top-3 z-10 max-w-[46%] xl:left-5 xl:top-5">
           <LeaderCallout
-            label="Affect / Emotion"
+            label="Affect"
             value={EMOTION_LABELS[emotion]}
             direction="down-right"
             active={emotion !== "neutral"}
@@ -128,7 +141,7 @@ export function AvatarViewport({
           />
         </div>
 
-        <div className="pointer-events-none absolute right-4 top-4 z-10 sm:right-5 sm:top-5">
+        <div className="pointer-events-none absolute right-3 top-3 z-10 flex max-w-[46%] justify-end xl:right-5 xl:top-5">
           <LeaderCallout
             label="Voice Stream"
             value={statusText}
@@ -139,9 +152,9 @@ export function AvatarViewport({
           />
         </div>
 
-        <div className="pointer-events-none absolute bottom-4 left-4 z-10 sm:bottom-5 sm:left-5">
+        <div className="pointer-events-none absolute bottom-3 left-3 z-10 max-w-[54%] xl:bottom-5 xl:left-5">
           <LeaderCallout
-            label="Discovered Findings"
+            label="Findings"
             value={findingsValue}
             direction="up-right"
             active={Boolean(hasNewFinding)}
@@ -152,7 +165,7 @@ export function AvatarViewport({
 
         {/* Bottom-Right Viewport Controls */}
         {(topActions || onToggleAudio) && (
-          <div className="absolute bottom-4 right-4 z-10 flex items-center gap-1.5 sm:bottom-5 sm:right-5">
+          <div className="absolute bottom-3 right-3 z-10 flex items-center gap-1.5 xl:bottom-5 xl:right-5">
             {topActions}
             {onToggleAudio && (
               <button
@@ -182,12 +195,15 @@ export function AvatarViewport({
       </section>
 
       {/* Flat Bottom Spec-Bar */}
-      <div className="grid grid-cols-2 border-t border-white/[0.08] bg-[#0B0E11] sm:grid-cols-4 [&>*:nth-child(-n+2)]:border-b sm:[&>*:nth-child(-n+2)]:border-b-0 [&>*:nth-child(odd)]:border-r sm:[&>*:not(:last-child)]:border-r [&>*]:border-white/[0.08]">
+      <div className="grid grid-cols-2 border-t border-white/[0.08] bg-[#0B0E11] xl:grid-cols-4 [&>*:nth-child(-n+2)]:border-b xl:[&>*:nth-child(-n+2)]:border-b-0 [&>*:nth-child(odd)]:border-r xl:[&>*:not(:last-child)]:border-r [&>*]:border-white/[0.08]">
         <div className="min-w-0 px-3.5 py-2.5">
           <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#646D78]">
             Patient
           </div>
-          <div className="mt-0.5 truncate text-xs font-normal text-[#F3F5F7]">
+          <div
+            title={patientName ?? undefined}
+            className="mt-0.5 truncate text-xs font-normal text-[#F3F5F7]"
+          >
             {patientName ?? "—"}
           </div>
         </div>
@@ -196,8 +212,11 @@ export function AvatarViewport({
           <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#646D78]">
             Age / Sex
           </div>
-          <div className="mt-0.5 truncate text-xs text-[#9BA3AE]">
-            {patientMeta ?? "—"}
+          <div
+            title={patientMeta ?? undefined}
+            className="mt-0.5 truncate text-xs text-[#9BA3AE]"
+          >
+            {baseDemographics}
           </div>
         </div>
 
@@ -225,6 +244,18 @@ export function AvatarViewport({
           </div>
         </div>
       </div>
+
+      {proxySpeaker && (
+        <div className="flex items-center justify-between gap-3 border-t border-white/[0.08] bg-[#11151A] px-3.5 py-2">
+          <div className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.14em] text-[#646D78]">
+            <span className="h-[5px] w-[5px] shrink-0 rounded-full bg-[#C2F038]" />
+            <span>Proxy Speaker</span>
+          </div>
+          <span className="text-right text-xs font-normal text-[#F3F5F7]">
+            {proxySpeaker}
+          </span>
+        </div>
+      )}
     </ViewfinderFrame>
   );
 }

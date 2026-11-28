@@ -147,7 +147,7 @@ export function AnamnesePanel({
                     : "transparent",
                   color: active ? "var(--av-text)" : "var(--av-text-muted)",
                 }}
-                className={`text-left px-3 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
+                className={`text-left px-3 py-1.5 rounded-[2px] text-xs transition-colors cursor-pointer ${
                   active ? "font-medium" : "font-normal hover:opacity-80"
                 }`}
               >
@@ -253,9 +253,10 @@ export function AnamnesePanel({
         }}
       >
         <div
-          className="rounded-lg p-3.5 space-y-2"
+          className="rounded-none border p-3.5 space-y-2"
           style={{
             backgroundColor: "var(--av-surface-subtle)",
+            borderColor: "var(--av-border)",
           }}
         >
           <div className="flex items-center justify-between">

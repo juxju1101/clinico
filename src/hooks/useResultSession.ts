@@ -29,6 +29,15 @@ export function useResultSession() {
       completed[0] ??
       sessions[0];
 
+    if (!session) {
+      return {
+        session: null,
+        metrics: null,
+        tier: null,
+        redoHref: "/",
+      };
+    }
+
     const metrics = resolveSessionMetrics(session);
     const tier = getPerformanceTier(metrics.overallPct);
 

@@ -19,7 +19,8 @@ export function ProgressBar({
   size = "md",
   className,
 }: ProgressBarProps) {
-  const clamped = Math.max(0, Math.min(100, Math.round(percentage)));
+  const safePercentage = Number.isFinite(percentage) ? percentage : 0;
+  const clamped = Math.max(0, Math.min(100, Math.round(safePercentage)));
 
   return (
     <div className={cn("flex flex-col gap-2", className)}>

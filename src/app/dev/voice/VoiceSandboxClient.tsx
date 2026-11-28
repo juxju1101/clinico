@@ -833,7 +833,7 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
               type="button"
               onClick={() => void handleConnect()}
               disabled={session.isConnecting || !selectedCase}
-              className="h-8 px-4 rounded-md bg-[#0B66FF] hover:bg-[#0052D9] text-white text-sm font-medium transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              className="h-8 px-4 rounded-full bg-[#C2F038] hover:bg-[#D1F75E] text-[#0B0E11] text-sm font-medium transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
             >
               {session.isConnecting ? "Verbinde..." : "Sitzung starten"}
             </button>
@@ -1207,7 +1207,7 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
                         borderColor: "var(--av-border)",
                         color: "var(--av-text)",
                       }}
-                      className="flex-1 h-7 rounded-[4px] border px-2 font-mono text-[11px] outline-none focus:border-[#0B66FF]"
+                      className="flex-1 h-7 rounded-[2px] border px-2 font-mono text-[11px] outline-none focus:border-[#C2F038]"
                     />
                     <button
                       type="submit"
@@ -1274,7 +1274,7 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
                     onChange={(e) =>
                       applyAvatarMood(avatarMood, Number(e.target.value))
                     }
-                    className="w-full accent-[#0B66FF] cursor-pointer"
+                    className="w-full accent-[#C2F038] cursor-pointer"
                   />
                 </div>
 
@@ -1330,7 +1330,7 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
                       type="checkbox"
                       checked={silenceNudgeEnabled}
                       onChange={(e) => setSilenceNudgeEnabled(e.target.checked)}
-                      className="rounded accent-[#0B66FF]"
+                      className="rounded-[2px] accent-[#C2F038]"
                     />
                     <span>12s Silence Nudge</span>
                   </label>

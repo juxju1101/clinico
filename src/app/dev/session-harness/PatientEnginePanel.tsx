@@ -120,14 +120,14 @@ export function PatientEnginePanel({
   const p = activeCase?.presentation;
 
   return (
-    <div className="space-y-2 rounded-lg border p-3" style={{ backgroundColor: "var(--av-surface-subtle)", borderColor: "var(--av-border)" }}>
+    <div className="space-y-2 rounded-none border p-3" style={{ backgroundColor: "var(--av-surface-subtle)", borderColor: "var(--av-border)" }}>
       <SectionMicroLabel>Patient Engine (PatientCaseV1)</SectionMicroLabel>
 
       <select
         aria-label="Saved patient case"
         value={selectedKey}
         onChange={(e) => setSelectedKey(e.target.value)}
-        className="h-8 w-full rounded-md border px-2 text-xs"
+        className="h-8 w-full rounded-[2px] border px-2 text-xs"
         style={fieldStyle}
       >
         {cases.length === 0 && <option value="">No saved cases yet</option>}
@@ -146,7 +146,7 @@ export function PatientEnginePanel({
         type="button"
         disabled={disabled || busy !== "" || !selectedKey}
         onClick={() => void run("load")}
-        className="w-full rounded-md px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+        className="w-full rounded-full px-3 py-1.5 text-xs font-semibold text-[#0B0E11] disabled:opacity-50"
         style={{ backgroundColor: "var(--av-blue)" }}
       >
         {busy === "load" ? "Loading..." : "Load case"}
@@ -160,11 +160,11 @@ export function PatientEnginePanel({
             role="radio"
             aria-checked={mode === m}
             onClick={() => setMode(m)}
-            className="flex-1 rounded-md border px-2 py-1 text-xs font-semibold capitalize"
+            className="flex-1 rounded-[2px] border px-2 py-1 text-xs font-semibold capitalize"
             style={{
               backgroundColor: mode === m ? "var(--av-blue)" : "var(--av-surface)",
               borderColor: mode === m ? "var(--av-blue)" : "var(--av-border)",
-              color: mode === m ? "#FFFFFF" : "var(--av-text-muted)",
+              color: mode === m ? "#0B0E11" : "var(--av-text-muted)",
             }}
           >
             {m}
@@ -177,7 +177,7 @@ export function PatientEnginePanel({
           aria-label="Department"
           value={department}
           onChange={(e) => setDepartment(e.target.value as (typeof DEPARTMENTS)[number])}
-          className="h-8 flex-1 rounded-md border px-2 text-xs"
+          className="h-8 flex-1 rounded-[2px] border px-2 text-xs"
           style={fieldStyle}
         >
           {DEPARTMENTS.map((d) => (
@@ -194,7 +194,7 @@ export function PatientEnginePanel({
           placeholder="Diff"
           value={difficulty}
           onChange={(e) => setDifficulty(e.target.value)}
-          className="h-8 w-16 rounded-md border px-2 text-xs"
+          className="h-8 w-16 rounded-[2px] border px-2 text-xs"
           style={fieldStyle}
         />
       </div>
@@ -207,14 +207,14 @@ export function PatientEnginePanel({
           placeholder="Age"
           value={age}
           onChange={(e) => setAge(e.target.value)}
-          className="h-8 w-16 rounded-md border px-2 text-xs"
+          className="h-8 w-16 rounded-[2px] border px-2 text-xs"
           style={fieldStyle}
         />
         <select
           aria-label="Patient sex"
           value={sex}
           onChange={(e) => setSex(e.target.value as (typeof SEXES)[number])}
-          className="h-8 flex-1 rounded-md border px-2 text-xs"
+          className="h-8 flex-1 rounded-[2px] border px-2 text-xs"
           style={fieldStyle}
         >
           {SEXES.map((x) => (
@@ -229,7 +229,7 @@ export function PatientEnginePanel({
         placeholder="Behaviours, comma-separated (e.g. anxious, talkative)"
         value={behaviours}
         onChange={(e) => setBehaviours(e.target.value)}
-        className="h-8 w-full rounded-md border px-2 text-xs"
+        className="h-8 w-full rounded-[2px] border px-2 text-xs"
         style={fieldStyle}
       />
 
@@ -240,7 +240,7 @@ export function PatientEnginePanel({
             placeholder="Condition (e.g. community-acquired pneumonia)"
             value={condition}
             onChange={(e) => setCondition(e.target.value)}
-            className="h-8 w-full rounded-md border px-2 text-xs"
+            className="h-8 w-full rounded-[2px] border px-2 text-xs"
             style={fieldStyle}
           />
           <input
@@ -248,7 +248,7 @@ export function PatientEnginePanel({
             placeholder="Symptoms, separated by ;"
             value={symptoms}
             onChange={(e) => setSymptoms(e.target.value)}
-            className="h-8 w-full rounded-md border px-2 text-xs"
+            className="h-8 w-full rounded-[2px] border px-2 text-xs"
             style={fieldStyle}
           />
           <input
@@ -256,7 +256,7 @@ export function PatientEnginePanel({
             placeholder="History, separated by ;"
             value={history}
             onChange={(e) => setHistory(e.target.value)}
-            className="h-8 w-full rounded-md border px-2 text-xs"
+            className="h-8 w-full rounded-[2px] border px-2 text-xs"
             style={fieldStyle}
           />
           <input
@@ -264,14 +264,14 @@ export function PatientEnginePanel({
             placeholder="Learning objectives, separated by ;"
             value={objectives}
             onChange={(e) => setObjectives(e.target.value)}
-            className="h-8 w-full rounded-md border px-2 text-xs"
+            className="h-8 w-full rounded-[2px] border px-2 text-xs"
             style={fieldStyle}
           />
           <select
             aria-label="Who is interviewed"
             value={relationship}
             onChange={(e) => setRelationship(e.target.value as (typeof RELATIONSHIPS)[number])}
-            className="h-8 w-full rounded-md border px-2 text-xs"
+            className="h-8 w-full rounded-[2px] border px-2 text-xs"
             style={fieldStyle}
           >
             {RELATIONSHIPS.map((r) => (
@@ -286,7 +286,7 @@ export function PatientEnginePanel({
             placeholder="Additional instructions (optional)"
             value={instructions}
             onChange={(e) => setInstructions(e.target.value)}
-            className="w-full resize-y rounded-md border p-2 text-xs"
+            className="w-full resize-y rounded-[2px] border p-2 text-xs"
             style={fieldStyle}
           />
         </div>
@@ -296,7 +296,7 @@ export function PatientEnginePanel({
         type="button"
         disabled={disabled || busy !== ""}
         onClick={() => void run("generate")}
-        className="w-full rounded-md border px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+        className="w-full rounded-full border px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
         style={{ backgroundColor: "var(--av-surface)", borderColor: "var(--av-border)" }}
       >
         {busy === "generate" ? "Generating (up to a few minutes)..." : "Generate new case"}

@@ -1,6 +1,13 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -60,6 +67,7 @@ export function DesktopDashboard() {
   const [launchKind, setLaunchKind] = useState<"start" | "surprise" | null>(
     null
   );
+  const isLaunchingRef = useRef(false);
 
   useEffect(() => {
     void fetchProductionCases().then((cases) => {
@@ -68,9 +76,11 @@ export function DesktopDashboard() {
   }, []);
 
   async function handleStartConsultation() {
-    if (isLaunching) return;
+    if (isLaunchingRef.current) return;
+    isLaunchingRef.current = true;
     setIsLaunching(true);
     setLaunchKind("start");
+    let navigated = false;
     try {
       const parsedAge =
         customizer.age.trim() !== "" ? Number(customizer.age) : null;
@@ -106,15 +116,20 @@ export function DesktopDashboard() {
         params.set("caseKey", loaded.key);
         params.set("personalityId", loaded.personalityId);
       }
+      navigated = true;
       router.push(`/patient?${params.toString()}`);
     } finally {
-      setIsLaunching(false);
-      setLaunchKind(null);
+      if (!navigated) {
+        isLaunchingRef.current = false;
+        setIsLaunching(false);
+        setLaunchKind(null);
+      }
     }
   }
 
   async function handleSurpriseMe() {
-    if (isLaunching) return;
+    if (isLaunchingRef.current) return;
+    isLaunchingRef.current = true;
     const surprise = buildSurpriseMeOptions(selectedRole.id);
     setCustomizer((prev) => ({
       ...prev,
@@ -130,6 +145,7 @@ export function DesktopDashboard() {
     }));
     setIsLaunching(true);
     setLaunchKind("surprise");
+    let navigated = false;
     try {
       const loaded = await generateProductionCaseClient(
         selectedRole.id,
@@ -143,10 +159,14 @@ export function DesktopDashboard() {
         params.set("caseKey", loaded.key);
         params.set("personalityId", loaded.personalityId);
       }
+      navigated = true;
       router.push(`/patient?${params.toString()}`);
     } finally {
-      setIsLaunching(false);
-      setLaunchKind(null);
+      if (!navigated) {
+        isLaunchingRef.current = false;
+        setIsLaunching(false);
+        setLaunchKind(null);
+      }
     }
   }
 

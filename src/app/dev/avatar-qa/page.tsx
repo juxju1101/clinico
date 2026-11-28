@@ -457,7 +457,7 @@ export default function AvatarQaPage() {
                           className="h-full transition-all duration-75"
                           style={{
                             width: `${Math.min(100, val * 100)}%`,
-                            backgroundColor: key === 'jawOpen' ? '#0B66FF' : '#00D69F',
+                            backgroundColor: key === 'jawOpen' ? '#C2F038' : '#9BA3AE',
                           }}
                         />
                       </div>
@@ -479,7 +479,7 @@ export default function AvatarQaPage() {
                 Replaceable wrapper export verified: <code className="font-mono">&lt;AvatarStage /&gt;</code>{' '}
                 (type-checked, decoupled from Patient Engine)
               </span>
-              <span className="hidden font-mono text-[11px] text-[#00D69F] sm:inline">
+              <span className="hidden font-mono text-[11px] text-[#C2F038] sm:inline">
                 {typeof AvatarStage === 'function' ? 'READY' : 'MISSING'}
               </span>
             </section>
@@ -629,7 +629,7 @@ export default function AvatarQaPage() {
                     step={0.25}
                     value={emotionIntensity}
                     onChange={(e) => setEmotionIntensity(Number(e.target.value))}
-                    className="accent-[#00D69F]"
+                    className="accent-[#C2F038]"
                   />
                 </label>
 
@@ -644,7 +644,7 @@ export default function AvatarQaPage() {
                     step={0.05}
                     value={difficultyIntensity}
                     onChange={(e) => setDifficultyIntensity(Number(e.target.value))}
-                    className="accent-[#0B66FF]"
+                    className="accent-[#C2F038]"
                   />
                 </label>
               </div>
@@ -721,7 +721,7 @@ export default function AvatarQaPage() {
                       backgroundColor: 'var(--av-surface-subtle)',
                       borderColor: 'var(--av-border)',
                     }}
-                    className="cursor-pointer rounded-md border px-2.5 py-1 text-xs font-medium hover:border-[#0B66FF]"
+                    className="cursor-pointer rounded-[2px] border px-2.5 py-1 text-xs font-medium hover:border-[#C2F038]"
                   >
                     {g}
                   </button>

@@ -81,11 +81,11 @@ export function ClinicalAvatarStage({
           className
         )}
       >
-        <div className="flex flex-col items-center gap-3 px-6 text-center">
+        <div className="flex flex-col items-center gap-2 px-6 text-center sm:gap-3">
           <div
             aria-hidden
             className={cn(
-              "h-20 w-20 rounded-full border transition-transform duration-150",
+              "h-12 w-12 rounded-full border transition-transform duration-150 sm:h-20 sm:w-20",
               isSpeaking
                 ? "scale-110 border-[#C2F038] bg-[#11151A]"
                 : "scale-100 border-white/15 bg-[#0B0E11]/80"
@@ -94,7 +94,7 @@ export function ClinicalAvatarStage({
           <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#F3F5F7]">
             Audio-only consultation
           </p>
-          <p className="max-w-xs text-xs leading-relaxed text-[#646D78]">
+          <p className="max-w-[205px] text-[11px] leading-snug text-[#646D78] sm:max-w-xs sm:text-xs sm:leading-relaxed">
             No visual avatar assigned for this speaker. Live voice and emotion telemetry remain active.
           </p>
         </div>

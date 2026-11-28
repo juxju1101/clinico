@@ -39,6 +39,8 @@ export function PatientSessionView() {
     voiceError,
     elapsedSeconds,
     isCompleting,
+    recoveryNotice,
+    dismissRecoveryNotice,
     sendMessage,
     toggleVoiceRecording,
     handleModeChange,
@@ -48,6 +50,7 @@ export function PatientSessionView() {
 
   const [chartSessionId, setChartSessionId] = useState<string | null>(null);
   const isChartOpen = chartSessionId === sessionId;
+  const isHintOpen = Boolean(coachHint.hint || coachHint.error);
 
   const anamnesisFacts = useMemo(
     () => facts.filter((f) => !f.onFile),
@@ -136,6 +139,9 @@ export function PatientSessionView() {
           hasNewFinding={hasNewFinding}
           onOpenChart={() => setChartSessionId(sessionId)}
           turnCount={messages.length}
+          stageMinHeightClass={
+            mode === "write" ? "min-h-[224px]" : undefined
+          }
           className={mode === "talk" ? "flex-1" : undefined}
         />
 
@@ -149,10 +155,25 @@ export function PatientSessionView() {
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => void coachHint.requestHint()}
+              onClick={() => {
+                if (isHintOpen) {
+                  coachHint.clearHint();
+                } else {
+                  void coachHint.requestHint();
+                }
+              }}
               disabled={coachHint.isLoading}
-              aria-label="Get Socratic coach hint"
-              className="inline-flex h-7 items-center gap-1 rounded-full border border-white/[0.14] bg-transparent px-2.5 text-[11px] font-medium text-[#F3F5F7] transition-colors hover:border-[#C2F038] hover:text-[#C2F038] disabled:opacity-45"
+              aria-pressed={isHintOpen}
+              aria-label={
+                isHintOpen
+                  ? "Hide Socratic coach hint"
+                  : "Get Socratic coach hint"
+              }
+              className={
+                isHintOpen
+                  ? "inline-flex h-7 items-center gap-1 rounded-full border border-[#C2F038]/60 bg-transparent px-2.5 text-[11px] font-medium text-[#F3F5F7] transition-colors hover:border-[#C2F038] hover:text-[#C2F038] disabled:opacity-45"
+                  : "inline-flex h-7 items-center gap-1 rounded-full border border-white/[0.14] bg-transparent px-2.5 text-[11px] font-medium text-[#F3F5F7] transition-colors hover:border-[#C2F038] hover:text-[#C2F038] disabled:opacity-45"
+              }
             >
               <Lightbulb className="h-3 w-3 text-[#C2F038]" />
               <span>{coachHint.isLoading ? "…" : "Hint"}</span>
@@ -168,6 +189,23 @@ export function PatientSessionView() {
             </button>
           </div>
         </div>
+
+        {recoveryNotice && (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-2 border-b border-white/[0.08] border-l-2 border-l-amber-400/75 bg-[#11151A]/75 px-3 py-2 text-[11px] text-[#9BA3AE]"
+          >
+            <span>{recoveryNotice}</span>
+            <button
+              type="button"
+              onClick={dismissRecoveryNotice}
+              aria-label="Dismiss recovery notice"
+              className="shrink-0 text-[#646D78] hover:text-[#F3F5F7]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
 
         {(coachHint.hint || coachHint.error) && (
           <div className="mt-2 flex items-start justify-between gap-2 border-b border-white/[0.08] border-l-2 border-l-[#C2F038] bg-[#11151A]/75 px-3 py-2 text-xs text-[#F3F5F7]">

@@ -21,7 +21,7 @@ function getSnapshot(): "light" | "dark" {
 }
 
 function getServerSnapshot(): "light" | "dark" {
-  return "light";
+  return "dark";
 }
 
 export function ThemeToggle({ className }: { className?: string }) {
@@ -51,14 +51,14 @@ export function ThemeToggle({ className }: { className?: string }) {
       }
       title={theme === "dark" ? "Light mode" : "Dark mode"}
       className={cn(
-        "inline-flex h-7 w-7 items-center justify-center rounded-full border border-border bg-surface text-muted transition-colors hover:border-primary/60 hover:text-primary",
+        "inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.14] bg-transparent text-[#9BA3AE] transition-colors hover:border-[#C2F038] hover:text-[#C2F038]",
         className
       )}
     >
       {theme === "dark" ? (
-        <Sun className="h-3.5 w-3.5 text-primary" />
+        <Sun className="h-3.5 w-3.5 text-[#C2F038]" />
       ) : (
-        <Moon className="h-3.5 w-3.5 text-deep-blue" />
+        <Moon className="h-3.5 w-3.5 text-[#F3F5F7]" />
       )}
     </button>
   );

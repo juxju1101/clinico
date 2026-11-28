@@ -20,26 +20,62 @@ import {
 export function DesktopResultsView() {
   const { session, metrics, tier, redoHref } = useResultSession();
 
-  const durationMinutes = Math.floor(session.elapsedSeconds / 60);
-  const durationSeconds = session.elapsedSeconds % 60;
-  const formattedDuration = `${String(durationMinutes).padStart(2, "0")}:${String(durationSeconds).padStart(2, "0")}`;
-
   const anamnesisFacts = useMemo(
-    () => (session.patientCase?.facts ?? []).filter((f) => !f.onFile),
-    [session.patientCase?.facts]
+    () => (session?.patientCase?.facts ?? []).filter((f) => !f.onFile),
+    [session?.patientCase?.facts]
   );
 
   const discoveredFactsCount = useMemo(() => {
-    const revealedSet = new Set(session.revealedFactIds ?? []);
+    const revealedSet = new Set(session?.revealedFactIds ?? []);
     return anamnesisFacts.filter((f) => revealedSet.has(f.id)).length;
-  }, [anamnesisFacts, session.revealedFactIds]);
+  }, [anamnesisFacts, session?.revealedFactIds]);
 
-  const [reviewTab, setReviewTab] = useState<"facts" | "transcript">(
-    anamnesisFacts.length > 0 ? "facts" : "transcript"
+  const [reviewTab, setReviewTab] = useState<"facts" | "transcript" | null>(
+    null
   );
 
   const activeTab =
-    anamnesisFacts.length > 0 ? reviewTab : "transcript";
+    anamnesisFacts.length > 0 ? (reviewTab ?? "facts") : "transcript";
+
+  if (!session || !metrics || !tier) {
+    return (
+      <DesktopFrame label="Consultation results summary">
+        <DesktopHeader
+          brand="AVELIOS"
+          subtitle="Assessment Record"
+          backLabel="Dashboard"
+          backHref="/"
+        />
+        <main className="flex flex-1 flex-col items-start justify-center px-6 py-16 sm:px-8 lg:px-12">
+          <div className="max-w-lg space-y-4 border-l-2 border-[#C2F038] pl-5">
+            <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#646D78]">
+              Assessment Archive // Empty
+            </div>
+            <h1 className="text-3xl font-light tracking-[-0.03em] text-[#F3F5F7]">
+              No consultation records found.
+            </h1>
+            <p className="text-xs leading-relaxed text-[#9BA3AE]">
+              Start a simulated consultation from the dashboard to review your
+              clinical telemetry and fact-sheet coverage.
+            </p>
+            <div className="pt-2">
+              <Link
+                href="/"
+                className={buttonVariants({ variant: "primary", size: "md" })}
+              >
+                <span>Go to dashboard</span>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+          </div>
+        </main>
+      </DesktopFrame>
+    );
+  }
+
+  const durationMinutes = Math.floor(session.elapsedSeconds / 60);
+  const durationSeconds = session.elapsedSeconds % 60;
+  const formattedDuration = `${String(durationMinutes).padStart(2, "0")}:${String(durationSeconds).padStart(2, "0")}`;
 
   return (
     <DesktopFrame label="Consultation results summary">

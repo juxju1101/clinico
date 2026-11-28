@@ -51,6 +51,25 @@ function emotionStateToVoiceEmotion(emotion: EmotionState): VoiceEmotion {
   }
 }
 
+function voiceEmotionToEmotionState(
+  emotion?: VoiceEmotion
+): EmotionState | undefined {
+  switch (emotion) {
+    case "calm":
+      return "neutral";
+    case "anxious":
+      return "anxious";
+    case "in_pain":
+      return "in_pain";
+    case "defensive":
+      return "defensive";
+    case "relieved":
+      return "relieved";
+    default:
+      return undefined;
+  }
+}
+
 interface EvaluateApiResponse {
   feedback?: {
     overallScore?: number;
@@ -235,7 +254,10 @@ export function usePatientConsultation() {
       patientMeta: `${meta.age}y${sexTag}${viaLabel}`,
       summary: meta.chiefComplaint ?? activeCase.chart.chiefComplaint,
       openingLine: activeCase.openingLine,
-      initialEmotion: baseProfile.initialEmotion,
+      initialEmotion:
+        voiceEmotionToEmotionState(
+          speaker?.baselineEmotion ?? meta.baselineEmotion
+        ) ?? baseProfile.initialEmotion,
       chart: activeCase.chart,
     };
   }, [activeCase, baseProfile]);
@@ -262,7 +284,31 @@ export function usePatientConsultation() {
   const [generatedSessionId, setGeneratedSessionId] = useState<string>(
     () => `session-${crypto.randomUUID()}`
   );
-  const sessionId = sessionIdParam ?? storedSession?.id ?? generatedSessionId;
+  const isInvalidSessionId = Boolean(
+    isHydrated && sessionIdParam && !storedSession
+  );
+  const isInvalidCaseKey = Boolean(
+    isHydrated &&
+      !isSwitchingRoute &&
+      effectiveCaseKey &&
+      caseLoadSettled &&
+      !activeCase
+  );
+  const sessionId = storedSession?.id ?? generatedSessionId;
+
+  const [dismissedRecoveryRoute, setDismissedRecoveryRoute] = useState<
+    string | null
+  >(null);
+  const rawRecoveryNotice = isInvalidSessionId
+    ? "Requested session was not found — started a fresh default consultation."
+    : isInvalidCaseKey
+      ? "Requested case could not be loaded — recovered with a default clinical scenario."
+      : null;
+  const recoveryNotice =
+    dismissedRecoveryRoute === routeSignature ? null : rawRecoveryNotice;
+  const dismissRecoveryNotice = useCallback(() => {
+    setDismissedRecoveryRoute(routeSignature);
+  }, [routeSignature]);
 
   const [localStatus, setLocalStatus] = useState<ChatSessionStatus | null>(
     null
@@ -312,6 +358,17 @@ export function usePatientConsultation() {
   const metricsRef = useRef<SessionPerformanceMetrics | undefined>(
     storedSession?.metrics
   );
+  const evaluationExtrasRef = useRef<
+    Pick<
+      StoredChatSession,
+      "evaluationSummary" | "strengths" | "improvements" | "missedCriticalFacts"
+    >
+  >({
+    evaluationSummary: storedSession?.evaluationSummary,
+    strengths: storedSession?.strengths,
+    improvements: storedSession?.improvements,
+    missedCriticalFacts: storedSession?.missedCriticalFacts,
+  });
   const processedTurnIdsRef = useRef<Set<string>>(new Set());
   const wasSpeakingRef = useRef(false);
   const startedPayloadKeyRef = useRef<string | null>(null);
@@ -324,7 +381,25 @@ export function usePatientConsultation() {
     if (storedSession?.metrics && !metricsRef.current) {
       metricsRef.current = storedSession.metrics;
     }
-  }, [storedSession?.completedAt, storedSession?.metrics]);
+    if (
+      storedSession?.evaluationSummary &&
+      !evaluationExtrasRef.current.evaluationSummary
+    ) {
+      evaluationExtrasRef.current = {
+        evaluationSummary: storedSession.evaluationSummary,
+        strengths: storedSession.strengths,
+        improvements: storedSession.improvements,
+        missedCriticalFacts: storedSession.missedCriticalFacts,
+      };
+    }
+  }, [
+    storedSession?.completedAt,
+    storedSession?.evaluationSummary,
+    storedSession?.improvements,
+    storedSession?.metrics,
+    storedSession?.missedCriticalFacts,
+    storedSession?.strengths,
+  ]);
 
   useEffect(() => {
     elapsedSecondsRef.current = elapsedSeconds;
@@ -341,7 +416,7 @@ export function usePatientConsultation() {
   // Real-time voice + 3D avatar session
   const clinicalSession = useClinicalSession({
     initialMuted: false,
-    enableSpacebarPtt: true,
+    enableSpacebarPtt: mode === "talk",
     initialCameraView: "upper",
   });
   const {
@@ -493,9 +568,13 @@ export function usePatientConsultation() {
 
   useEffect(() => {
     if (pendingLiveTurnCount === null) return;
+    if (!clinicalSession.isConnected || clinicalSession.error) {
+      const timer = setTimeout(() => setPendingLiveTurnCount(null), 0);
+      return () => clearTimeout(timer);
+    }
     const timer = setTimeout(() => setPendingLiveTurnCount(null), 15000);
     return () => clearTimeout(timer);
-  }, [pendingLiveTurnCount]);
+  }, [clinicalSession.error, clinicalSession.isConnected, pendingLiveTurnCount]);
 
   const activeCaseKey = activeCase?.key;
 
@@ -600,6 +679,12 @@ export function usePatientConsultation() {
       storedSession?.startedAt ?? new Date().toISOString().slice(0, 10);
     completedAtRef.current = storedSession?.completedAt;
     metricsRef.current = storedSession?.metrics;
+    evaluationExtrasRef.current = {
+      evaluationSummary: storedSession?.evaluationSummary,
+      strengths: storedSession?.strengths,
+      improvements: storedSession?.improvements,
+      missedCriticalFacts: storedSession?.missedCriticalFacts,
+    };
     processedTurnIdsRef.current = new Set();
     wasSpeakingRef.current = false;
     startedPayloadKeyRef.current = null;
@@ -662,10 +747,11 @@ export function usePatientConsultation() {
         emotion,
         messages,
         metrics: metricsRef.current,
-        caseKey: activeCase?.key ?? effectiveCaseKey ?? undefined,
+        ...evaluationExtrasRef.current,
+        caseKey: activeCase?.key ?? storedSession?.caseKey ?? undefined,
         caseId: activeCase?.caseId ?? storedSession?.caseId,
         personalityId:
-          activeCase?.personalityId ?? effectivePersonalityId ?? undefined,
+          activeCase?.personalityId ?? storedSession?.personalityId ?? undefined,
         patientCase: activeCase ?? storedSession?.patientCase ?? undefined,
         revealedFactIds: revealedFactIdsRef.current,
         factsTotalCount: facts.length > 0 ? facts.length : undefined,
@@ -686,13 +772,13 @@ export function usePatientConsultation() {
     emotion,
     messages,
     activeCase,
-    effectiveCaseKey,
-    effectivePersonalityId,
     isHydrated,
     isSwitchingRoute,
     caseLoadSettled,
     storedSession?.caseId,
+    storedSession?.caseKey,
     storedSession?.patientCase,
+    storedSession?.personalityId,
     revealedFactIds,
     facts,
     clinicalSession.latencyMs,
@@ -913,10 +999,10 @@ export function usePatientConsultation() {
       completedAt,
       emotion,
       messages,
-      caseKey: activeCase?.key ?? effectiveCaseKey ?? undefined,
+      caseKey: activeCase?.key ?? storedSession?.caseKey ?? undefined,
       caseId: activeCase?.caseId ?? storedSession?.caseId,
       personalityId:
-        activeCase?.personalityId ?? effectivePersonalityId ?? undefined,
+        activeCase?.personalityId ?? storedSession?.personalityId ?? undefined,
       patientCase: activeCase ?? storedSession?.patientCase ?? undefined,
       revealedFactIds: revealedFactIdsRef.current,
       factsTotalCount: facts.length > 0 ? facts.length : undefined,
@@ -970,6 +1056,7 @@ export function usePatientConsultation() {
     statusRef.current = "completed";
     completedAtRef.current = completedAt;
     metricsRef.current = metrics;
+    evaluationExtrasRef.current = evaluationExtras;
     setLocalStatus("completed");
 
     upsertChatSession({
@@ -983,13 +1070,13 @@ export function usePatientConsultation() {
     activeCase,
     clinicalSession.latencyMs,
     difficulty,
-    effectiveCaseKey,
-    effectivePersonalityId,
     emotion,
     endClinicalSession,
     facts,
     storedSession?.caseId,
+    storedSession?.caseKey,
     storedSession?.patientCase,
+    storedSession?.personalityId,
     messages,
     profile,
     router,
@@ -1034,6 +1121,8 @@ export function usePatientConsultation() {
     voiceError: clinicalSession.error,
     elapsedSeconds,
     isCompleting,
+    recoveryNotice,
+    dismissRecoveryNotice,
     sendMessage,
     toggleVoiceRecording,
     handleModeChange,

@@ -7,6 +7,8 @@ import {
   type StoredChatSession,
 } from "@/lib/chat-sessions";
 import type { LoadedProductionCase } from "@/lib/patient-engine-server";
+import { listProductionCases } from "@/lib/patient-engine-server";
+import { computeProfileStats, resolveSessionMetrics } from "@/lib/profile-stats";
 import {
   clearActivePatientCase,
   readActivePatientCase,
@@ -223,5 +225,53 @@ test("readActivePatientCase enforces matching caseKey and personalityId", () => 
     assert.equal(readActivePatientCase("case-a", "anxious"), null);
   } finally {
     restore();
+  }
+});
+
+test("computeProfileStats returns finite zeroed metrics for empty sessions", () => {
+  const stats = computeProfileStats([], "2026-11-28");
+  assert.equal(stats.totalSessions, 0);
+  assert.equal(stats.completedCount, 0);
+  assert.equal(stats.inProgressCount, 0);
+  assert.equal(stats.overallScorePct, 0);
+  assert.equal(stats.completionRatePct, 0);
+  assert.equal(stats.totalMinutes, 0);
+  assert.equal(stats.streakGoalPct, 0);
+  assert.ok(stats.skillAverages.every((s) => s.percentage === 0 && Number.isFinite(s.percentage)));
+  assert.ok(stats.specialtyStats.every((s) => s.averagePct === 0 && s.completedCount === 0));
+});
+
+test("resolveSessionMetrics guards against non-finite elapsedSeconds and difficulty", () => {
+  const baseSession: StoredChatSession = {
+    id: "nan-guard-1",
+    roleId: "family-doctor",
+    roleName: "Family Doctor",
+    patientName: "Test Patient",
+    patientMeta: "40y · male",
+    difficulty: Number.NaN,
+    status: "completed",
+    elapsedSeconds: Number.NaN,
+    updatedAt: "Just now",
+    startedAt: "2026-11-28",
+    emotion: "neutral",
+    messages: [{ id: "m1", speaker: "doctor", text: "What brings you in today?" }],
+  };
+
+  const metricsNaN = resolveSessionMetrics(baseSession);
+  const metricsNeg = resolveSessionMetrics({ ...baseSession, elapsedSeconds: -5 });
+
+  for (const metrics of [metricsNaN, metricsNeg]) {
+    for (const val of Object.values(metrics)) {
+      assert.ok(Number.isFinite(val), `Expected finite metric, got ${val}`);
+      assert.ok(val >= 0 && val <= 100, `Expected metric in 0..100, got ${val}`);
+    }
+  }
+});
+
+test("listProductionCases returns valid production cases without reading test fixtures", () => {
+  const cases = listProductionCases();
+  assert.ok(cases.length > 0, "Expected at least one production case");
+  for (const c of cases) {
+    assert.ok(c.key && c.label && c.department);
   }
 });

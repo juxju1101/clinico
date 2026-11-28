@@ -29,7 +29,7 @@ export function DepartmentCard({
       type="button"
       onClick={onSelect}
       className={cn(
-        "group flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3.5 text-left shadow-subtle transition-colors",
+        "group flex w-full items-center justify-between gap-3 rounded-none border px-4 py-3.5 text-left transition-colors",
         selected
           ? "border-primary bg-surface-elevated text-foreground"
           : "border-border bg-surface text-foreground hover:border-primary hover:bg-surface-elevated",
@@ -40,10 +40,10 @@ export function DepartmentCard({
         {icon && (
           <div
             className={cn(
-              "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition-colors",
+              "flex h-10 w-10 shrink-0 items-center justify-center rounded-[2px] border transition-colors",
               selected
                 ? "border-primary bg-primary/15 text-primary"
-                : "border-primary/35 bg-primary/10 text-primary group-hover:border-primary dark:border-border dark:bg-background/70"
+                : "border-border bg-background/70 text-primary group-hover:border-primary"
             )}
           >
             {icon}

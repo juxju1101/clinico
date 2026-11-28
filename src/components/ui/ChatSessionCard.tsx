@@ -39,7 +39,7 @@ export function ChatSessionCard({
       type="button"
       onClick={onSelect}
       className={cn(
-        "group flex w-full items-start justify-between gap-3 rounded-xl border px-3.5 py-3 text-left shadow-subtle transition-colors",
+        "group flex w-full items-start justify-between gap-3 rounded-none border px-3.5 py-3 text-left transition-colors",
         selected
           ? "border-primary bg-surface-elevated text-foreground"
           : "border-border bg-surface text-foreground hover:border-primary hover:bg-surface-elevated",
@@ -53,13 +53,13 @@ export function ChatSessionCard({
             {patientName}
           </span>
           <span className="text-[11px] text-muted">· {roleName}</span>
-          <span className="rounded border border-secondary/35 bg-secondary/10 px-1.5 py-0.5 font-mono text-[10px] text-secondary">
+          <span className="rounded-[2px] border border-secondary/35 bg-secondary/10 px-1.5 py-0.5 font-mono text-[10px] text-secondary">
             Lv.{difficulty}
           </span>
           {showStatus && (
             <span
               className={cn(
-                "rounded px-1.5 py-0.5 font-mono text-[10px]",
+                "rounded-[2px] px-1.5 py-0.5 font-mono text-[10px]",
                 status === "completed"
                   ? "border border-primary/40 bg-primary/10 text-primary"
                   : "border border-border bg-surface-muted text-muted"

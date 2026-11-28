@@ -355,7 +355,7 @@ export default function SessionHarnessPage() {
                   type="button"
                   onClick={() => void s.startSession(effectivePayload)}
                   disabled={s.isSwapping || s.isConnecting}
-                  className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-[#0B0E11] transition-opacity hover:opacity-90 disabled:opacity-50"
                   style={{ backgroundColor: "var(--av-blue)" }}
                 >
                   <Phone className="h-3.5 w-3.5" />
@@ -434,7 +434,7 @@ export default function SessionHarnessPage() {
                     type="checkbox"
                     checked={autoStartOnSwap}
                     onChange={(e) => setAutoStartOnSwap(e.target.checked)}
-                    className="accent-[#0B66FF]"
+                    className="accent-[#C2F038]"
                   />
                   Auto-connect swap
                 </label>
@@ -519,7 +519,7 @@ export default function SessionHarnessPage() {
                   type="button"
                   disabled={coachHint.isLoading}
                   onClick={() => void coachHint.requestHint()}
-                  className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[#0B0E11] transition-opacity hover:opacity-90 disabled:opacity-50"
                   style={{ backgroundColor: "var(--av-blue)" }}
                 >
                   <Sparkles className="h-3 w-3" />
@@ -571,7 +571,7 @@ export default function SessionHarnessPage() {
                 value={customPromptOverride}
                 onChange={(e) => setCustomPromptOverride(e.target.value)}
                 placeholder={selectedPreset.payload.systemPrompt}
-                className="w-full resize-y rounded-md border p-2 text-xs outline-none focus:border-[#0B66FF]"
+                className="w-full resize-y rounded-[2px] border p-2 text-xs outline-none focus:border-[#C2F038]"
                 style={{
                   backgroundColor: "var(--av-bg)",
                   borderColor: "var(--av-border)",
@@ -847,7 +847,7 @@ export default function SessionHarnessPage() {
                       : "Start session to send text..."
                   }
                   disabled={!s.isConnected}
-                  className="h-8 flex-1 rounded-md border px-2.5 text-xs outline-none focus:border-[#0B66FF] disabled:opacity-50"
+                  className="h-8 flex-1 rounded-[2px] border px-2.5 text-xs outline-none focus:border-[#C2F038] disabled:opacity-50"
                   style={{
                     backgroundColor: "var(--av-bg)",
                     borderColor: "var(--av-border)",
@@ -858,7 +858,7 @@ export default function SessionHarnessPage() {
                   type="submit"
                   disabled={!s.isConnected || !textInput.trim()}
                   aria-label="Send message"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-md text-white disabled:opacity-45"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#0B0E11] disabled:opacity-45"
                   style={{ backgroundColor: "var(--av-blue)" }}
                 >
                   <Send className="h-3.5 w-3.5" />

@@ -86,6 +86,7 @@ export function getPerformanceTier(overallPct: number): PerformanceTier {
 }
 
 function clampPct(n: number): number {
+  if (!Number.isFinite(n)) return 0;
   return Math.max(0, Math.min(100, Math.round(n)));
 }
 
@@ -110,11 +111,23 @@ export function resolveSessionMetrics(
     (m) => m.speaker === "doctor" && m.text.includes("?")
   ).length;
 
+  const safeElapsedSeconds =
+    typeof session.elapsedSeconds === "number" &&
+    Number.isFinite(session.elapsedSeconds) &&
+    session.elapsedSeconds >= 0
+      ? session.elapsedSeconds
+      : 0;
+  const safeDifficulty =
+    typeof session.difficulty === "number" &&
+    Number.isFinite(session.difficulty)
+      ? Math.max(1, Math.min(10, session.difficulty))
+      : 5;
+
   const turnFactor = Math.min(28, doctorTurns * 6);
   const depthFactor = Math.min(14, Math.round(totalChars / 45));
   const questionFactor = Math.min(10, hasQuestionMarks * 3);
-  const durationFactor = Math.min(10, Math.round(session.elapsedSeconds / 45));
-  const difficultyBonus = Math.min(8, Math.round(session.difficulty * 0.8));
+  const durationFactor = Math.min(10, Math.round(safeElapsedSeconds / 45));
+  const difficultyBonus = Math.min(8, Math.round(safeDifficulty * 0.8));
 
   const hasFactSheet =
     typeof session.factsTotalCount === "number" && session.factsTotalCount > 0;
@@ -264,8 +277,18 @@ export function computeProfileStats(
     },
   ];
 
-  const totalSeconds = sessions.reduce((acc, s) => acc + s.elapsedSeconds, 0);
-  const totalMinutes = Math.max(1, Math.round(totalSeconds / 60));
+  const totalSeconds = sessions.reduce(
+    (acc, s) =>
+      acc +
+      (typeof s.elapsedSeconds === "number" &&
+      Number.isFinite(s.elapsedSeconds) &&
+      s.elapsedSeconds > 0
+        ? s.elapsedSeconds
+        : 0),
+    0
+  );
+  const totalMinutes =
+    totalSeconds > 0 ? Math.max(1, Math.round(totalSeconds / 60)) : 0;
 
   const activeDates = new Set<string>();
   for (const s of completedRaw) {

@@ -85,7 +85,9 @@ export function MobileProfileView() {
                   <span className="text-4xl font-light leading-none tracking-[-0.03em] tabular-nums text-[#F3F5F7]">
                     {stats.completedCount}
                   </span>
-                  <span className="text-xs text-[#646D78]">cases</span>
+                  <span className="text-xs text-[#646D78]">
+                    {stats.completedCount === 1 ? "case" : "cases"}
+                  </span>
                 </div>
               </div>
 
@@ -189,7 +191,8 @@ export function MobileProfileView() {
               03 / Consultation Log
             </span>
             <span className="font-mono text-[10px] tabular-nums text-[#646D78]">
-              {stats.completedSessions.length} cases
+              {stats.completedSessions.length}{" "}
+              {stats.completedSessions.length === 1 ? "case" : "cases"}
             </span>
           </div>
 

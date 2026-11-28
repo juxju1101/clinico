@@ -145,7 +145,7 @@ export function VoiceTranscriptPanel({
             onClick={onClearLogs}
             title="Protokoll leeren"
             style={{ color: "var(--av-text-muted)" }}
-            className="h-7 w-7 inline-flex items-center justify-center rounded-md transition-opacity hover:opacity-75 cursor-pointer"
+            className="h-7 w-7 inline-flex items-center justify-center rounded-full transition-opacity hover:opacity-75 cursor-pointer"
           >
             <Trash2 className="h-3.5 w-3.5" />
           </button>
@@ -337,12 +337,12 @@ export function VoiceTranscriptPanel({
               borderColor: "var(--av-border)",
               color: "var(--av-text)",
             }}
-            className="flex-1 h-9 rounded-lg border px-3 text-xs outline-none focus:border-[#0B66FF]"
+            className="flex-1 h-9 rounded-[2px] border px-3 text-xs outline-none focus:border-[#C2F038]"
           />
           <button
             type="submit"
             disabled={!customUtterance.trim() || isConnecting}
-            className="h-9 px-3.5 rounded-lg bg-[#0B66FF] hover:bg-[#0052D9] text-white text-xs font-medium inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer transition-colors"
+            className="h-9 px-3.5 rounded-full bg-[#C2F038] hover:bg-[#D1F75E] text-[#0B0E11] text-xs font-medium inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer transition-colors"
           >
             <span>Senden</span>
             <ChevronRight className="h-3.5 w-3.5" />

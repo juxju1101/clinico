@@ -47,7 +47,7 @@ export function ClinicalBadge({
   return (
     <span
       style={TONE_STYLES[tone]}
-      className={`inline-flex items-center gap-1 rounded-[4px] border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider leading-tight whitespace-nowrap ${className}`}
+      className={`inline-flex items-center gap-1 rounded-[2px] border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider leading-tight whitespace-nowrap ${className}`}
     >
       {children}
     </span>
@@ -100,7 +100,7 @@ export function ClinicalSelect({
         borderColor: "var(--av-border)",
         color: "var(--av-text)",
       }}
-      className={`h-8 rounded-md border px-2.5 text-xs font-medium outline-none transition-colors focus:border-[#0B66FF] disabled:opacity-50 cursor-pointer ${className}`}
+      className={`h-8 rounded-[2px] border px-2.5 text-xs font-medium outline-none transition-colors focus:border-[#C2F038] disabled:opacity-50 cursor-pointer ${className}`}
     >
       {children}
     </select>
@@ -128,7 +128,7 @@ export function SegmentedControl<T extends string>({
   return (
     <div
       style={{ backgroundColor: "var(--av-surface-subtle)" }}
-      className={`inline-flex items-center rounded-lg p-0.5 ${className}`}
+      className={`inline-flex items-center rounded-[2px] border border-white/[0.08] p-0.5 ${className}`}
     >
       {options.map((opt) => {
         const active = opt.value === value;
@@ -142,14 +142,15 @@ export function SegmentedControl<T extends string>({
                 ? {
                     backgroundColor: "var(--av-surface)",
                     color: "var(--av-text)",
-                    boxShadow: "0 1px 2px rgba(0, 0, 0, 0.14)",
+                    border: "1px solid var(--av-border)",
                   }
                 : {
                     backgroundColor: "transparent",
                     color: "var(--av-text-muted)",
+                    border: "1px solid transparent",
                   }
             }
-            className={`rounded-md font-medium transition-all cursor-pointer whitespace-nowrap ${
+            className={`rounded-[2px] font-medium transition-all cursor-pointer whitespace-nowrap ${
               size === "xs"
                 ? "px-2.5 py-1 text-[11px] leading-tight"
                 : "px-3 py-1 text-xs leading-tight"

@@ -28,6 +28,7 @@ export interface AvatarViewportProps {
   onToggleAudio?: () => void;
   topActions?: ReactNode;
   size?: "md" | "lg";
+  stageMinHeightClass?: string;
   className?: string;
   /** Live clinical finding telemetry for HUD callouts */
   discoveredFactsCount?: number;

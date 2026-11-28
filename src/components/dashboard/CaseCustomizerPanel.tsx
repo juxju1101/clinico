@@ -250,7 +250,7 @@ export function CaseCustomizerPanel({
           />
 
           {/* Age & Sex row */}
-          <div className="grid grid-cols-1 gap-3.5 border-t border-white/[0.08] pt-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3.5 border-t border-white/[0.08] pt-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
             <div className="space-y-1.5">
               <label
                 htmlFor={`${idPrefix}-age-input`}
