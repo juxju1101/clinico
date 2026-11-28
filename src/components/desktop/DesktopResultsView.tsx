@@ -289,7 +289,7 @@ export function DesktopResultsView() {
                 factCoverage.elicited.length + factCoverage.missed.length > 0 ? (
                   <>
                     <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                      Fact Coverage
+                      Evaluated Findings
                     </div>
                     <div className="mt-3 flex items-baseline gap-1.5">
                       <span className="text-[52px] font-semibold leading-[1.05] tracking-[-0.03em] tabular-nums text-[var(--text-primary)] xl:text-[64px]">
@@ -507,7 +507,7 @@ export function DesktopResultsView() {
                 <div className="space-y-4 border-b border-[var(--border-hairline)] pb-6">
                   <div className="flex items-baseline justify-between">
                     <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                      02 / Fact & Red-Flag Coverage
+                      02 / Evaluated Findings & Red Flags
                     </span>
                     <span className="font-mono text-xs tabular-nums text-[var(--text-secondary)]">
                       {factCoverage.redFlagsElicited}/
@@ -593,7 +593,7 @@ export function DesktopResultsView() {
                           : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
                       )}
                     >
-                      Fact sheet ({discoveredFactsCount}/{anamnesisFacts.length})
+                      Full fact sheet ({discoveredFactsCount}/{anamnesisFacts.length})
                     </button>
                   )}
                   <button

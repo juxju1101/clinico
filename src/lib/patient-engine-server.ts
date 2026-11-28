@@ -68,7 +68,7 @@ const FACT_CATEGORY_MAP: Record<FactCategory, FactItem["category"]> = {
 };
 
 function productionCaseDirs(): string[] {
-  return caseDirectories();
+  return [...caseDirectories(), join(process.cwd(), "cases", "prebuilt")];
 }
 
 function readValidCase(filePath: string): DeepReadonly<PatientCaseV1> | undefined {

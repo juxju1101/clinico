@@ -1,0 +1,189 @@
+{
+  "schemaVersion": "1.0.0",
+  "metadata": {
+    "id": "gp-childhood-asthma-review-002",
+    "title": "Night-time cough in a 9-year-old (GP follow-up)",
+    "creationSource": "teacher",
+    "department": "GP",
+    "createdAt": "2026-11-28T10:30:00Z",
+    "createdBy": "teacher-role-paediatric-module",
+    "revision": 1,
+    "medicalReview": { "status": "illustrative" }
+  },
+  "profile": {
+    "name": "Tomas Berg",
+    "age": 9,
+    "sex": "male",
+    "occupation": "Pupil",
+    "personalBackground": "Lives with his mum and younger sister. Plays football at weekends. Quiet with new people.",
+    "preferredLanguage": "en"
+  },
+  "difficulty": 4,
+  "studentBrief": {
+    "setting": "GP surgery, follow-up appointment",
+    "referralReason": "Mum asks for a review because he has been coughing at night.",
+    "vitals": { "hr": 98, "rr": 22, "spo2": 97 }
+  },
+  "learningObjectives": [
+    {
+      "id": "lo-involve-carer",
+      "area": "communication",
+      "skill": "involve_carer",
+      "description": "Speaks to the child directly, uses plain words, and brings the parent in for detail the child cannot give."
+    },
+    {
+      "id": "lo-night-symptoms",
+      "area": "information_gathering",
+      "skill": "night_symptoms_screen",
+      "description": "Asks about night-time waking, triggers and reliever use."
+    }
+  ],
+  "medical": {
+    "facts": [
+      {
+        "id": "cc-night-cough",
+        "category": "chief_complaint",
+        "topics": ["cough", "night", "chest"],
+        "groundTruth": {
+          "finding": "present",
+          "description": "Recurrent dry cough, worse at night, for about three weeks."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "I keep coughing, mostly when I'm in bed. My chest feels a bit tight sometimes."
+        },
+        "disclosure": { "strategy": "volunteer" },
+        "reviewStatus": "illustrative"
+      },
+      {
+        "id": "timing-night-waking",
+        "category": "timing",
+        "topics": ["night", "sleep", "waking"],
+        "groundTruth": {
+          "finding": "present",
+          "description": "Wakes at night with coughing two to three times a week."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "Sometimes I wake up coughing. Not every night."
+        },
+        "disclosure": {
+          "strategy": "when_pressed",
+          "topics": ["night", "sleep", "waking"],
+          "minProbes": 2,
+          "note": "Not offered at first. A child who says 'sometimes' needs a follow-up question."
+        },
+        "reviewStatus": "illustrative"
+      },
+      {
+        "id": "med-reliever-use",
+        "category": "medication",
+        "topics": ["inhaler", "medicine", "puffer", "reliever"],
+        "groundTruth": {
+          "finding": "present",
+          "description": "Uses a blue reliever inhaler about three times a week, mostly at night."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "I've got a blue puffer. I use it when I cough a lot, maybe three times a week."
+        },
+        "disclosure": {
+          "strategy": "explicit_only",
+          "topics": ["inhaler", "medicine", "puffer", "reliever"],
+          "note": "Only when the student names the medicine or asks what he takes for it."
+        },
+        "reviewStatus": "illustrative"
+      },
+      {
+        "id": "fh-mother-asthma",
+        "category": "family_history",
+        "topics": ["family_history", "asthma", "relatives"],
+        "groundTruth": {
+          "finding": "present",
+          "description": "Mother has asthma, diagnosed in adulthood."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "My mum has asthma too, she has an inhaler as well."
+        },
+        "disclosure": {
+          "strategy": "when_asked",
+          "topics": ["family_history", "asthma", "relatives"]
+        },
+        "reviewStatus": "illustrative"
+      },
+      {
+        "id": "pmh-last-peak-flow",
+        "category": "past_medical_history",
+        "topics": ["peak_flow", "lung_test", "numbers"],
+        "groundTruth": {
+          "finding": "present",
+          "description": "Last peak flow recorded at the surgery was 180 L/min, about a year ago.",
+          "value": 180,
+          "unit": "L/min"
+        },
+        "awareness": "unknown_to_patient",
+        "layPhrasing": {
+          "unknownAnswer": "I don't know the number. Mum would know that one."
+        },
+        "disclosure": {
+          "strategy": "when_asked",
+          "topics": ["peak_flow", "lung_test", "numbers"]
+        },
+        "reviewStatus": "illustrative"
+      }
+    ],
+    "clinicalAssessment": {
+      "expectedDiagnosis": "Probable childhood asthma with poor night-time control",
+      "differentialDiagnoses": [
+        "Post-viral cough",
+        "Postnasal drip cough",
+        "Foreign body aspiration (exclude if the onset was sudden)"
+      ],
+      "correctNextStep": {
+        "description": "Assess control with an age-appropriate tool, check inhaler technique, and review the preventer plan with the family.",
+        "urgency": "routine"
+      },
+      "essentialFactIds": ["cc-night-cough", "timing-night-waking", "med-reliever-use", "fh-mother-asthma"],
+      "redFlags": [
+        {
+          "factId": "timing-night-waking",
+          "rationale": "Night-time symptoms indicate poorly controlled asthma."
+        }
+      ],
+      "clinicalPearls": ["Children often under-report symptoms. Ask the parent for the detail."],
+      "reviewStatus": "illustrative"
+    }
+  },
+  "personalities": [
+    {
+      "id": "tomas-shy",
+      "type": "shy_child",
+      "label": "Shy and brief",
+      "openingLine": "Hi. Mum said I have to come.",
+      "behaviour": {
+        "speakingStyle": {
+          "verbosity": "terse",
+          "register": "plain",
+          "description": "Short answers. Looks at the parent before answering longer questions."
+        },
+        "emotionalBaseline": "anxious",
+        "disclosureWillingness": "guarded",
+        "typicalReactions": [
+          { "trigger": "silence", "emotion": "anxious", "description": "Looks at the parent and says nothing more." },
+          { "trigger": "empathy_shown", "emotion": "relieved", "description": "Answers a little more fully." }
+        ]
+      },
+      "voice": {
+        "profile": {
+          "timbre": "high",
+          "speakingRate": 0.9,
+          "locale": "en-GB",
+          "ageImpression": "child"
+        },
+        "emotionalExpression": { "intensity": 0.5, "audibleCues": ["breathlessness", "hesitation"] }
+      }
+    }
+  ],
+  "defaultPersonalityId": "tomas-shy"
+}
