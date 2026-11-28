@@ -16,12 +16,6 @@ const AvatarView = dynamic(
   { ssr: false },
 );
 
-const AVATARS: { label: string; config: AvatarConfig }[] = [
-  { label: 'Brunette (F)', config: { url: '/avatars/brunette.glb', body: 'F' } },
-  { label: 'Avaturn (F)', config: { url: '/avatars/avaturn.glb', body: 'F' } },
-  { label: 'AvatarSDK (M)', config: { url: '/avatars/avatarsdk.glb', body: 'M' } },
-];
-
 const MOODS: AvatarMood[] = ['neutral', 'happy', 'sad', 'angry', 'fear', 'disgust', 'pain', 'anxious', 'tired'];
 const GESTURES: AvatarGesture[] = ['nod', 'shake_head', 'shrug', 'grimace', 'wince', 'cough', 'sigh', 'look_away', 'wave'];
 const BUTTON = 'cursor-pointer rounded-vip border border-vip-border px-2.5 py-1.5 text-sm hover:border-vip-muted aria-pressed:border-vip-accent aria-pressed:text-vip-accent';
@@ -35,7 +29,6 @@ export default function AvatarLab() {
 }
 
 function AvatarLabControls() {
-  const [avatarIdx, setAvatarIdx] = useState(0);
   const [view, setView] = useState<(typeof VIEWS)[number]>('upper');
   const [mood, setMood] = useState<AvatarMood>('neutral');
   const [intensity, setIntensity] = useState(1);
@@ -76,7 +69,7 @@ function AvatarLabControls() {
     return () => cancelAnimationFrame(raf);
   }, []);
 
-  const config: AvatarConfig = { ...AVATARS[avatarIdx].config, cameraView: view, mood };
+  const config: AvatarConfig = { url: '/avatars/brunette.glb', body: 'F', cameraView: view, mood };
 
   function applyMood(m: AvatarMood, i = intensity) {
     setMood(m);
@@ -159,7 +152,7 @@ function AvatarLabControls() {
                 avatar.current = a;
                 if (micStream.current) a.attachAudioStream(micStream.current);
                 a.setMood(mood, intensity);
-                say(`Loaded ${AVATARS[avatarIdx].label}`);
+                say('Loaded Brunette');
               }}
             />
             <div className="pointer-events-none absolute inset-x-5 bottom-4 flex items-center gap-3">
@@ -176,14 +169,7 @@ function AvatarLabControls() {
 
           <aside className="flex flex-col gap-3 lg:max-h-[calc(100dvh-140px)] lg:overflow-y-auto lg:pr-1">
             <div className="flex flex-col gap-2.5 rounded-vip bg-linear-to-b from-vip-surface to-vip-surface-dark p-4">
-              <div className="text-xs tracking-wide text-vip-muted">Patient avatar</div>
-              <div className="flex flex-wrap gap-1.5">
-                {AVATARS.map((a, i) => (
-                  <button key={a.label} className={BUTTON} aria-pressed={i === avatarIdx} onClick={() => setAvatarIdx(i)}>
-                    {a.label}
-                  </button>
-                ))}
-              </div>
+              <div className="text-xs tracking-wide text-vip-muted">Camera view</div>
               <div className="flex flex-wrap gap-1.5">
                 {VIEWS.map((v) => (
                   <button key={v} className={BUTTON} aria-pressed={v === view} onClick={() => setView(v)}>
