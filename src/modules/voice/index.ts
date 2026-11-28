@@ -1,4 +1,5 @@
 export {
+  AmbientNoiseMonitor,
   AudioBandSmoother,
   MediaStreamAmplitudeMonitor,
   MicrophoneCapture,
@@ -15,9 +16,35 @@ export {
   int16ToFloat32Pcm,
   resampleFloat32,
   selectPreferredMicDeviceId,
+  type AmbientNoiseMonitorOptions,
   type AudioVisemeBands,
   type MicrophoneCaptureOptions,
 } from "./audioIO";
+export {
+  AcousticEchoGuard,
+  CALIBRATION_STORAGE_KEY,
+  DEFAULT_CALIBRATION_PROFILE,
+  DEFAULT_CALIBRATION_DURATION_MS,
+  DEFAULT_ECHO_GUARD_SUSTAIN_MS,
+  buildCalibrationProfileFromSamples,
+  calibrateNoiseFloor,
+  classifyNoiseEnvironment,
+  clearCalibrationProfile,
+  computeRawRms,
+  computeRawSpectralBands,
+  dbToRms,
+  loadCalibrationProfile,
+  rmsToDb,
+  saveCalibrationProfile,
+  type CalibrateNoiseFloorOptions,
+  type EchoGuardDecision,
+  type MicInputMode,
+  type NoiseCalibrationProfile,
+  type NoiseEnvironmentLabel,
+  type NoiseMeterSnapshot,
+  type NoiseSampleFrame,
+  type SpectralFloorBands,
+} from "./noiseCalibration";
 export { createVoiceAdapter } from "./factory";
 export { GeminiLiveAdapter } from "./geminiAdapter";
 export { OpenAIRealtimeAdapter } from "./openaiAdapter";
