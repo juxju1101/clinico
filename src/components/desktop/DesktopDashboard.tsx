@@ -17,7 +17,12 @@ import {
   subscribeChatSessions,
 } from "@/lib/chat-sessions";
 import { PRACTITIONER_ROLES } from "@/lib/clinical-presets";
-import { buildSurpriseMeOptions } from "@/lib/patient-engine-client";
+import {
+  buildPatientConsultationUrl,
+  buildSurpriseMeOptions,
+  isAvatarSupportedCase,
+  loadAvatarCapableFallbackCase,
+} from "@/lib/patient-engine-client";
 import {
   generateProductionCaseStream,
   type GenerationStreamProgress,
@@ -69,20 +74,21 @@ export function DesktopDashboard() {
     let navigated = false;
     try {
       const surprise = buildSurpriseMeOptions(defaultRole.id);
-      const loaded = await generateProductionCaseStream(defaultRole.id, {
+      const generated = await generateProductionCaseStream(defaultRole.id, {
         ...surprise,
         onProgress: setGenerationProgress,
       });
-      const params = new URLSearchParams({
-        role: defaultRole.id,
-        difficulty: String(loaded?.difficulty ?? surprise.difficulty ?? 5),
-      });
-      if (loaded) {
-        params.set("caseKey", loaded.key);
-        params.set("personalityId", loaded.personalityId);
-      }
+      const loaded = isAvatarSupportedCase(generated)
+        ? generated
+        : await loadAvatarCapableFallbackCase(defaultRole.id);
       navigated = true;
-      router.push(`/patient?${params.toString()}`);
+      router.push(
+        buildPatientConsultationUrl({
+          roleId: defaultRole.id,
+          difficulty: surprise.difficulty,
+          loaded,
+        })
+      );
     } catch {
       setLaunchError("Unable to launch Surprise Me consultation. Please try again.");
     } finally {

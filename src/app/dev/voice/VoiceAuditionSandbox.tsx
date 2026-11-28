@@ -21,39 +21,20 @@ import {
 import {
   CURATED_GEMINI_VOICES,
   DEFAULT_GEMINI_LIVE_MODEL,
+  GEMINI_VOICE_NAMES,
+  VOICE_CHARACTER_FIT_TAGS,
+  type CuratedGeminiVoiceName,
+  type VoiceCharacterFitTag,
 } from "@/modules/voice/types";
 import { cn } from "@/lib/utils";
 
-const ALL_GEMINI_VOICES = [
-  "Aoede",
-  "Autonoe",
-  "Callirrhoe",
-  "Charon",
-  "Enceladus",
-  "Fenrir",
-  "Kore",
-  "Leda",
-  "Orus",
-  "Puck",
-  "Umbriel",
-  "Zephyr",
-] as const;
+const ALL_GEMINI_VOICES = GEMINI_VOICE_NAMES;
 
-type AuditionVoiceName = (typeof ALL_GEMINI_VOICES)[number];
+type AuditionVoiceName = CuratedGeminiVoiceName;
 
-const CHARACTER_FIT_TAGS = [
-  "Female · Young",
-  "Female · Adult",
-  "Female · Mature",
-  "Male · Young",
-  "Male · Adult",
-  "Male · Mature",
-  "Parent / Caregiver",
-  "Calm",
-  "Anxious",
-] as const;
+const CHARACTER_FIT_TAGS = VOICE_CHARACTER_FIT_TAGS;
 
-type CharacterFitTag = (typeof CHARACTER_FIT_TAGS)[number];
+type CharacterFitTag = VoiceCharacterFitTag;
 type CurationDecision = "keep" | "drop" | null;
 
 interface VoiceCurationEntry {
@@ -83,8 +64,13 @@ const QUICK_TEST_LINES = [
 ] as const;
 
 function createEmptyCuration(): VoiceCurationMap {
+  const byName = new Map(CURATED_GEMINI_VOICES.map((v) => [v.name, v]));
   return ALL_GEMINI_VOICES.reduce((acc, voice) => {
-    acc[voice] = { decision: null, tags: [] };
+    const curated = byName.get(voice);
+    acc[voice] = {
+      decision: curated ? "keep" : null,
+      tags: curated ? [...curated.characterFitTags] : [],
+    };
     return acc;
   }, {} as VoiceCurationMap);
 }
@@ -721,7 +707,7 @@ export function VoiceAuditionSandbox() {
           )}
         </section>
 
-        {/* 12-Voice LiDAR Grid */}
+        {/* 10-Voice Curated Grid */}
         <section
           aria-label="Gemini Live voices"
           className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"

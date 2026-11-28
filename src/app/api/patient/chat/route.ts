@@ -9,6 +9,7 @@ const ChatRequestSchema = z.object({
   patientSummary: z.string().min(1),
   difficulty: z.number().int().min(1).max(10),
   systemPrompt: z.string().min(1).optional(),
+  stream: z.boolean().optional(),
   messages: z
     .array(
       z.object({
@@ -18,6 +19,127 @@ const ChatRequestSchema = z.object({
     )
     .min(1),
 });
+
+type PatientEmotion =
+  | "neutral"
+  | "anxious"
+  | "cooperative"
+  | "defensive"
+  | "in_pain"
+  | "relieved";
+
+function encodeSseEvent(payload: Record<string, unknown>): Uint8Array {
+  return new TextEncoder().encode(`data: ${JSON.stringify(payload)}\n\n`);
+}
+
+function createSseResponse(
+  producer: (send: (payload: Record<string, unknown>) => void) => Promise<void>
+): Response {
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (payload: Record<string, unknown>) => {
+        controller.enqueue(encodeSseEvent(payload));
+      };
+      try {
+        await producer(send);
+      } finally {
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+    },
+  });
+}
+
+/**
+ * Incrementally extracts decoded characters from the `"reply"` JSON string
+ * field as OpenAI streams a JSON object response.
+ */
+function createReplyJsonExtractor() {
+  let rawJson = "";
+  let cursor = -1;
+  let inEscape = false;
+  let done = false;
+
+  return {
+    push(chunk: string): string {
+      rawJson += chunk;
+      if (done) return "";
+
+      if (cursor === -1) {
+        const match = /"reply"\s*:\s*"/.exec(rawJson);
+        if (!match) return "";
+        cursor = match.index + match[0].length;
+      }
+
+      let out = "";
+      while (cursor < rawJson.length) {
+        const ch = rawJson[cursor];
+        if (inEscape) {
+          if (ch === "u") {
+            if (cursor + 4 >= rawJson.length) break;
+            const code = Number.parseInt(rawJson.slice(cursor + 1, cursor + 5), 16);
+            if (!Number.isNaN(code)) {
+              out += String.fromCharCode(code);
+            }
+            cursor += 5;
+            inEscape = false;
+            continue;
+          }
+          switch (ch) {
+            case "n":
+              out += "\n";
+              break;
+            case "r":
+              out += "\r";
+              break;
+            case "t":
+              out += "\t";
+              break;
+            case "b":
+              out += "\b";
+              break;
+            case "f":
+              out += "\f";
+              break;
+            default:
+              out += ch;
+              break;
+          }
+          cursor += 1;
+          inEscape = false;
+          continue;
+        }
+
+        if (ch === "\\") {
+          inEscape = true;
+          cursor += 1;
+          continue;
+        }
+
+        if (ch === '"') {
+          done = true;
+          cursor += 1;
+          break;
+        }
+
+        out += ch;
+        cursor += 1;
+      }
+
+      return out;
+    },
+    getRawJson(): string {
+      return rawJson;
+    },
+  };
+}
 
 function buildFallbackReply(
   roleIdOrName: string,
@@ -121,47 +243,204 @@ export async function POST(request: Request) {
     );
   }
 
-  const { roleName, patientName, patientSummary, difficulty, systemPrompt: customSystemPrompt, messages } =
-    parsedBody;
+  const {
+    roleName,
+    patientName,
+    patientSummary,
+    difficulty,
+    systemPrompt: customSystemPrompt,
+    stream: requestedStream,
+    messages,
+  } = parsedBody;
+  const acceptHeader = request.headers.get("accept") ?? "";
+  const wantsStream =
+    requestedStream === true ||
+    (acceptHeader.includes("text/event-stream") && requestedStream !== false);
   const lastDoctorMessage =
     [...messages].reverse().find((m) => m.speaker === "doctor")?.text ?? "";
 
+  const respondFallback = () => {
+    const fallback = buildFallbackReply(roleName, difficulty, lastDoctorMessage);
+    if (!wantsStream) {
+      return NextResponse.json({
+        reply: fallback.reply,
+        emotion: fallback.emotion,
+        source: "local",
+      });
+    }
+    return createSseResponse(async (send) => {
+      send({ type: "delta", text: fallback.reply });
+      send({
+        type: "done",
+        reply: fallback.reply,
+        emotion: fallback.emotion,
+        source: "local",
+      });
+    });
+  };
+
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
-    const fallback = buildFallbackReply(roleName, difficulty, lastDoctorMessage);
-    return NextResponse.json({
-      reply: fallback.reply,
-      emotion: fallback.emotion,
-      source: "local",
-    });
+    return respondFallback();
+  }
+
+  const systemPrompt = customSystemPrompt
+    ? [
+        customSystemPrompt,
+        "",
+        'Return JSON: {"reply": "...", "emotion": "neutral|anxious|cooperative|defensive|in_pain|relieved"}',
+      ].join("\n")
+    : [
+        `You are roleplaying as patient ${patientName} consulting a ${roleName}.`,
+        `Case background: ${patientSummary}`,
+        `Difficulty level: ${difficulty}/10 (1 = very open & cooperative, 10 = guarded, anxious, or tangential).`,
+        "Respond naturally in 1–3 concise spoken sentences using everyday lay language (no medical jargon).",
+        "Reply in the same language the practitioner uses (English or German).",
+        'Return JSON: {"reply": "...", "emotion": "neutral|anxious|cooperative|defensive|in_pain|relieved"}',
+      ].join("\n");
+
+  const aiMessages = [
+    { role: "system" as const, content: systemPrompt },
+    ...messages.map((m) => ({
+      role: (m.speaker === "doctor" ? "user" : "assistant") as
+        | "user"
+        | "assistant",
+      content: m.text,
+    })),
+  ];
+
+  if (wantsStream) {
+    try {
+      const response = await fetch(
+        "https://api.openai.com/v1/chat/completions",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: "gpt-4o-mini",
+            temperature: 0.7,
+            max_tokens: 180,
+            stream: true,
+            response_format: { type: "json_object" },
+            messages: aiMessages,
+          }),
+        }
+      );
+
+      if (!response.ok || !response.body) {
+        return respondFallback();
+      }
+
+      const bodyStream = response.body;
+      return createSseResponse(async (send) => {
+        const reader = bodyStream.getReader();
+        const decoder = new TextDecoder();
+        const extractor = createReplyJsonExtractor();
+        let sseBuffer = "";
+        let streamedReply = "";
+
+        try {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            sseBuffer += decoder.decode(value, { stream: true });
+
+            const lines = sseBuffer.split(/\r?\n/);
+            sseBuffer = lines.pop() ?? "";
+
+            for (const line of lines) {
+              const trimmed = line.trim();
+              if (!trimmed.startsWith("data:")) continue;
+              const payload = trimmed.slice(5).trim();
+              if (!payload || payload === "[DONE]") continue;
+
+              try {
+                const parsedChunk = JSON.parse(payload) as {
+                  choices?: Array<{ delta?: { content?: string } }>;
+                };
+                const token = parsedChunk.choices?.[0]?.delta?.content;
+                if (!token) continue;
+                const deltaText = extractor.push(token);
+                if (deltaText) {
+                  streamedReply += deltaText;
+                  send({ type: "delta", text: deltaText });
+                }
+              } catch {
+                // Ignore malformed partial SSE chunk
+              }
+            }
+          }
+
+          let finalReply = streamedReply;
+          let finalEmotion: PatientEmotion = "neutral";
+          try {
+            const parsedJson = JSON.parse(extractor.getRawJson()) as {
+              reply?: string;
+              emotion?: PatientEmotion;
+            };
+            if (parsedJson.reply) finalReply = parsedJson.reply;
+            if (parsedJson.emotion) finalEmotion = parsedJson.emotion;
+          } catch {
+            // Keep streamedReply if final JSON parse fails
+          }
+
+          if (!finalReply) {
+            const fallback = buildFallbackReply(
+              roleName,
+              difficulty,
+              lastDoctorMessage
+            );
+            send({ type: "delta", text: fallback.reply });
+            send({
+              type: "done",
+              reply: fallback.reply,
+              emotion: fallback.emotion,
+              source: "local",
+            });
+            return;
+          }
+
+          send({
+            type: "done",
+            reply: finalReply,
+            emotion: finalEmotion,
+            source: "openai",
+          });
+        } catch {
+          if (!streamedReply) {
+            const fallback = buildFallbackReply(
+              roleName,
+              difficulty,
+              lastDoctorMessage
+            );
+            send({ type: "delta", text: fallback.reply });
+            send({
+              type: "done",
+              reply: fallback.reply,
+              emotion: fallback.emotion,
+              source: "local",
+            });
+          } else {
+            send({
+              type: "done",
+              reply: streamedReply,
+              emotion: "neutral",
+              source: "openai",
+            });
+          }
+        } finally {
+          reader.releaseLock();
+        }
+      });
+    } catch {
+      return respondFallback();
+    }
   }
 
   try {
-    const systemPrompt = customSystemPrompt
-      ? [
-          customSystemPrompt,
-          "",
-          'Return JSON: {"reply": "...", "emotion": "neutral|anxious|cooperative|defensive|in_pain|relieved"}',
-        ].join("\n")
-      : [
-          `You are roleplaying as patient ${patientName} consulting a ${roleName}.`,
-          `Case background: ${patientSummary}`,
-          `Difficulty level: ${difficulty}/10 (1 = very open & cooperative, 10 = guarded, anxious, or tangential).`,
-          "Respond naturally in 1–3 concise spoken sentences using everyday lay language (no medical jargon).",
-          "Reply in the same language the practitioner uses (English or German).",
-          'Return JSON: {"reply": "...", "emotion": "neutral|anxious|cooperative|defensive|in_pain|relieved"}',
-        ].join("\n");
-
-    const aiMessages = [
-      { role: "system" as const, content: systemPrompt },
-      ...messages.map((m) => ({
-        role: (m.speaker === "doctor" ? "user" : "assistant") as
-          | "user"
-          | "assistant",
-        content: m.text,
-      })),
-    ];
-
     const response = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: {
@@ -178,12 +457,7 @@ export async function POST(request: Request) {
     });
 
     if (!response.ok) {
-      const fallback = buildFallbackReply(roleName, difficulty, lastDoctorMessage);
-      return NextResponse.json({
-        reply: fallback.reply,
-        emotion: fallback.emotion,
-        source: "local",
-      });
+      return respondFallback();
     }
 
     const data = await response.json();
@@ -205,10 +479,5 @@ export async function POST(request: Request) {
     // Fall back gracefully
   }
 
-  const fallback = buildFallbackReply(roleName, difficulty, lastDoctorMessage);
-  return NextResponse.json({
-    reply: fallback.reply,
-    emotion: fallback.emotion,
-    source: "local",
-  });
+  return respondFallback();
 }

@@ -23,7 +23,7 @@ Medicine
 - Build the history around the intended diagnosis, difficulty and learning objectives; keep it plausible and consistent.
 - medical.facts is the ground truth: groundTruth is the clinical fact, layPhrasing is how the speaker says it. Medical details belong in facts, not personalBackground.
 - Cover every history area: chief complaint and its history, associated symptoms, past medical/surgical history, medication, allergies, family history, social history/lifestyle.
-- Add the condition-specific history a clinician would take: facts that separate differentials, gauge severity, show risk factors and decide the next step. Findings may be positive or negative (finding "absent"); not every fact points to the diagnosis; no filler. Use awareness "unknown_to_patient" only when the speaker cannot know.
+- Add the condition-specific history a clinician would take: facts that separate differentials, gauge severity, show risk factors and decide the next step. Findings may be positive or negative (finding "absent"); include at least one absent finding; not every fact points to the diagnosis; no filler. Use awareness "unknown_to_patient" only when the speaker cannot know.
 - For children, include caregiver observations of appetite and fluid intake, and of sleep and activity where relevant.
 - History alone often cannot confirm the diagnosis. correctNextStep must follow from the facts; if exams or tests are needed, learning objectives include identifying them, not a definitive diagnosis.
 - essentialFactIds and redFlags rest on these facts.
@@ -112,7 +112,7 @@ export function buildGenerationPrompt(
   } else {
     lines.push("Anything not listed above is the generator's choice.");
   }
-  lines.push("Keep descriptions concise and clinically focused.");
+  lines.push("Keep all text fields concise (1-2 short sentences) and clinically focused; avoid filler prose.");
 
   const feedbackBlock = retry ? `\n\n${formatRetryFeedback(retry)}` : "";
 

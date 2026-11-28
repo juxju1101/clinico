@@ -42,10 +42,12 @@ export const VOICE_CATALOG: readonly {
   { gemini: "Aoede", perceivedSex: "female", character: "breezy", role: "medium" },
   { gemini: "Zephyr", perceivedSex: "female", character: "bright", role: "high" },
   { gemini: "Leda", perceivedSex: "female", character: "youthful", role: "youthful" },
+  { gemini: "Callirrhoe", perceivedSex: "female", character: "warm, expressive", role: "neutral" },
   { gemini: "Charon", perceivedSex: "male", character: "informative, deeper", role: "low" },
   { gemini: "Orus", perceivedSex: "male", character: "firm", role: "medium" },
   { gemini: "Fenrir", perceivedSex: "male", character: "excitable", role: "high" },
   { gemini: "Puck", perceivedSex: "male", character: "upbeat, youthful", role: "youthful" },
+  { gemini: "Enceladus", perceivedSex: "male", character: "calm, mature", role: "neutral" },
 ];
 
 /** Kore is perceived female, but its OpenAI pair alloy is OpenAI's gender-neutral voice. */

@@ -269,6 +269,18 @@ export async function generatePatientCase(
           };
         }
       } else {
+        // Surface any completeness or preference issues on the same full retry to avoid cascading round-trips.
+        const raw = stamped.doc as unknown as Record<string, unknown> | undefined;
+        const medical = raw?.medical as Record<string, unknown> | undefined;
+        const earlyHistoryIssues = Array.isArray(medical?.facts)
+          ? checkHistoryCompleteness(stamped.doc as PatientCaseV1)
+          : [];
+        const earlyPrefIssues = canCheckPreferences(raw)
+          ? checkPreferences(request, stamped.doc as PatientCaseV1)
+          : [];
+        if (earlyHistoryIssues.length > 0 || earlyPrefIssues.length > 0) {
+          lastIssues = [...lastIssues, ...earlyHistoryIssues, ...earlyPrefIssues];
+        }
         retry = { kind: "validation", issues: lastIssues, previousJson: getCandidateJson(), previousDoc: parsed };
       }
       continue;
@@ -276,6 +288,14 @@ export async function generatePatientCase(
 
     const historyIssues = checkHistoryCompleteness(stamped.doc);
     if (historyIssues.length > 0) {
+      // Check preferences before scheduling a patch: a patch cannot fix preference mismatches.
+      const prefIssues = checkPreferences(request, stamped.doc);
+      if (prefIssues.length > 0) {
+        lastIssues = [...historyIssues, ...prefIssues];
+        record("preference_mismatch", { ...responseMeta(response), rawResponse: response.content, issues: lastIssues, repairs, patch: patchInfo });
+        retry = { kind: "preference", issues: lastIssues, previousJson: getCandidateJson(), previousDoc: parsed };
+        continue;
+      }
       lastIssues = historyIssues;
       record("incomplete_history", { ...responseMeta(response), rawResponse: response.content, issues: lastIssues, repairs, patch: patchInfo });
       nextPatch = { kind: "missing_facts", issues: lastIssues, doc: repaired.value };
@@ -319,6 +339,22 @@ function responseMeta(response: LlmResponse): Partial<Attempt> {
 
 function describeUnknown(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function canCheckPreferences(raw: Record<string, unknown> | undefined): boolean {
+  if (!raw || typeof raw !== "object") return false;
+  const metadata = raw.metadata as Record<string, unknown> | undefined;
+  const profile = raw.profile as Record<string, unknown> | undefined;
+  const medical = raw.medical as Record<string, unknown> | undefined;
+  const assessment = medical?.clinicalAssessment as Record<string, unknown> | undefined;
+  return Boolean(
+    metadata && typeof metadata === "object" &&
+    profile && typeof profile === "object" &&
+    Array.isArray(raw.personalities) &&
+    assessment && typeof assessment === "object" &&
+    Array.isArray(medical?.facts) &&
+    Array.isArray(raw.learningObjectives)
+  );
 }
 
 function defaultId(): string {

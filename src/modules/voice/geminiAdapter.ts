@@ -23,15 +23,45 @@ import {
   VOICE_EMOTIONS,
   enrichSystemPromptWithEmotionTool,
   enrichSystemPromptWithHistory,
+  isCuratedGeminiVoiceName,
   isPlaceholderTranscriptText,
   isVoiceEmotion,
+  resolveCuratedVoiceForPersona,
   resolveGeminiVoiceName,
+  type CuratedGeminiVoiceName,
   type VoiceAdapter,
   type VoiceAdapterCallbacks,
   type VoiceConnectConfig,
   type VoiceHistoryTurn,
   type VoiceStatus,
 } from "./types";
+
+/**
+ * Deterministically resolves a Gemini Live voice strictly within the 10-voice
+ * curated roster, matching by explicit voiceName (if curated) or speaker persona
+ * (sex, age bracket, caregiver/proxy status, and Calm/Anxious affect).
+ */
+export function resolveGeminiVoiceForConfig(
+  config?: Pick<VoiceConnectConfig, "voiceName" | "persona">,
+  devOverride?: string
+): CuratedGeminiVoiceName {
+  if (devOverride?.trim()) {
+    return resolveGeminiVoiceName(undefined, devOverride);
+  }
+
+  const rawVoice = config?.voiceName?.trim();
+  if (rawVoice && rawVoice.toLowerCase() !== "auto") {
+    if (isCuratedGeminiVoiceName(rawVoice) || !config?.persona) {
+      return resolveGeminiVoiceName(rawVoice);
+    }
+  }
+
+  if (config?.persona) {
+    return resolveCuratedVoiceForPersona(config.persona).name;
+  }
+
+  return resolveGeminiVoiceName(rawVoice);
+}
 
 interface GeminiTokenResponse {
   token: string;
@@ -289,7 +319,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         httpOptions: { apiVersion: "v1alpha" },
       });
 
-      const voiceName = resolveGeminiVoiceName(config.voiceName);
+      const voiceName = resolveGeminiVoiceForConfig(config);
       this._activeVoice = voiceName;
       let systemPrompt = enrichSystemPromptWithEmotionTool(config.systemPrompt);
       if (

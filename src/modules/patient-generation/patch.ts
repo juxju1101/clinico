@@ -78,8 +78,6 @@ export function buildPatchPrompt(
   ].join("\n");
 
   let task: string;
-  let contextDoc: unknown = doc;
-
   if (kind === "interviewee_knowledge") {
     const ids = [...new Set(issues.map((i) => facts[Number((KNOWLEDGE_PATH.exec(i.path) ?? LAY_PATH.exec(i.path))?.[1])]?.id).filter(Boolean))];
     const parts = [
@@ -96,21 +94,6 @@ export function buildPatchPrompt(
       );
     }
     task = parts.join("\n");
-    // Send only the fields needed to judge intervieweeKnowledge / missing facts, cutting input tokens.
-    contextDoc = {
-      profile: rawDoc.profile,
-      interviewee: rawDoc.interviewee,
-      medical: {
-        intendedDiagnosis: rawDoc.medical?.intendedDiagnosis,
-        facts: facts.map((f) => ({
-          id: f?.id,
-          category: f?.category,
-          groundTruth: f?.groundTruth,
-          layPhrasing: f?.layPhrasing,
-          ...(f?.intervieweeKnowledge !== undefined ? { intervieweeKnowledge: f.intervieweeKnowledge } : {}),
-        })),
-      },
-    };
   } else {
     task = [
       "The case is missing these history areas:",
@@ -119,6 +102,22 @@ export function buildPatchPrompt(
       "If the interviewee is not the patient, give each new fact intervieweeKnowledge.",
     ].join("\n");
   }
+
+  // Send only the fields needed to judge intervieweeKnowledge / missing facts, cutting input tokens.
+  const contextDoc = {
+    profile: rawDoc.profile,
+    ...(rawDoc.interviewee !== undefined ? { interviewee: rawDoc.interviewee } : {}),
+    medical: {
+      intendedDiagnosis: rawDoc.medical?.intendedDiagnosis,
+      facts: facts.map((f) => ({
+        id: f?.id,
+        category: f?.category,
+        groundTruth: f?.groundTruth,
+        layPhrasing: f?.layPhrasing,
+        ...(f?.intervieweeKnowledge !== undefined ? { intervieweeKnowledge: f.intervieweeKnowledge } : {}),
+      })),
+    },
+  };
 
   return { system, user: `${task}\n\nExisting case (do not repeat it):\n${JSON.stringify(contextDoc)}` };
 }

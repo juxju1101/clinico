@@ -501,7 +501,11 @@ export function usePatientConsultation() {
       return seedMessages;
     }
     const liveFinalized: ChatBubbleItem[] = clinicalSession.transcript
-      .filter((t) => t.isFinal && t.text.trim().length > 0)
+      .filter(
+        (t) =>
+          t.text.trim().length > 0 &&
+          (t.isFinal || t.speaker === "patient")
+      )
       .map((t) => ({
         id: t.id,
         speaker: t.speaker === "student" ? "doctor" : "patient",
@@ -863,15 +867,34 @@ export function usePatientConsultation() {
       setFallbackMessages((prev) => [...prev, userMsg]);
       setFallbackIsThinking(true);
 
+      let streamedAnyText = false;
+      const patientMsgId = crypto.randomUUID();
+
+      const upsertStreamingPatientMessage = (text: string) => {
+        setFallbackMessages((prev) => {
+          const idx = prev.findIndex((m) => m.id === patientMsgId);
+          if (idx === -1) {
+            return [...prev, { id: patientMsgId, speaker: "patient", text }];
+          }
+          const next = [...prev];
+          next[idx] = { ...next[idx], text };
+          return next;
+        });
+      };
+
       try {
         const res = await fetch("/api/patient/chat", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "text/event-stream, application/json",
+          },
           body: JSON.stringify({
             roleName: profile.roleName,
             patientName: profile.patientName,
             patientSummary: profile.summary,
             difficulty,
+            stream: true,
             ...(activeCase?.payload.systemPrompt
               ? { systemPrompt: activeCase.payload.systemPrompt }
               : {}),
@@ -882,35 +905,95 @@ export function usePatientConsultation() {
           }),
         });
 
-        const data = (await res.json()) as {
-          reply?: string;
-          emotion?: EmotionState;
-        };
+        const contentType = res.headers.get("content-type") ?? "";
+        let replyText = "";
+        let replyEmotion: EmotionState | undefined;
 
-        const replyText =
-          data.reply ??
-          "Could you ask that one more time? I want to make sure I understood you.";
-        if (data.emotion) {
-          setLocalFallbackEmotion(data.emotion);
+        if (contentType.includes("text/event-stream") && res.body) {
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+
+          try {
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              buffer += decoder.decode(value, { stream: true });
+
+              const frames = buffer.split(/\r?\n\r?\n/);
+              buffer = frames.pop() ?? "";
+
+              for (const frame of frames) {
+                for (const line of frame.split(/\r?\n/)) {
+                  const trimmedLine = line.trim();
+                  if (!trimmedLine.startsWith("data:")) continue;
+                  const rawPayload = trimmedLine.slice(5).trim();
+                  if (!rawPayload || rawPayload === "[DONE]") continue;
+
+                  try {
+                    const evt = JSON.parse(rawPayload) as {
+                      type?: string;
+                      text?: string;
+                      reply?: string;
+                      emotion?: EmotionState;
+                    };
+                    if (evt.type === "delta" && evt.text) {
+                      replyText += evt.text;
+                      if (!streamedAnyText) {
+                        streamedAnyText = true;
+                        setFallbackIsThinking(false);
+                      }
+                      upsertStreamingPatientMessage(replyText);
+                    } else if (evt.type === "done") {
+                      if (evt.reply) replyText = evt.reply;
+                      if (evt.emotion) replyEmotion = evt.emotion;
+                    }
+                  } catch {
+                    // Ignore malformed SSE event
+                  }
+                }
+              }
+            }
+          } finally {
+            reader.releaseLock();
+          }
+
+          if (!replyText) {
+            replyText =
+              "Could you ask that one more time? I want to make sure I understood you.";
+          }
+        } else {
+          const data = (await res.json()) as {
+            reply?: string;
+            emotion?: EmotionState;
+          };
+
+          replyText =
+            data.reply ??
+            "Could you ask that one more time? I want to make sure I understood you.";
+          replyEmotion = data.emotion;
+        }
+
+        if (replyEmotion) {
+          setLocalFallbackEmotion(replyEmotion);
         }
 
         const patientMsg: ChatBubbleItem = {
-          id: crypto.randomUUID(),
+          id: patientMsgId,
           speaker: "patient",
           text: replyText,
         };
         const updatedMessages = [...nextHistory, patientMsg];
-        setFallbackMessages((prev) => [...prev, patientMsg]);
+        upsertStreamingPatientMessage(replyText);
         speakFallbackReply(replyText);
         runFactExtraction(updatedMessages);
       } catch {
-        const fallbackText =
-          "Sorry, I lost my train of thought for a second. Could you repeat that?";
-        setFallbackMessages((prev) => [
-          ...prev,
-          { id: crypto.randomUUID(), speaker: "patient", text: fallbackText },
-        ]);
-        speakFallbackReply(fallbackText);
+        if (!streamedAnyText) {
+          const fallbackText =
+            "Sorry, I lost my train of thought for a second. Could you repeat that?";
+          upsertStreamingPatientMessage(fallbackText);
+          speakFallbackReply(fallbackText);
+        }
       } finally {
         setFallbackIsThinking(false);
       }

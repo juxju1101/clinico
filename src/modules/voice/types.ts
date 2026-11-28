@@ -36,9 +36,39 @@ export interface VoiceHistoryTurn {
   text: string;
 }
 
+export type VoiceAgeBracket = "young" | "adult" | "mature";
+export type VoiceAffectTag = "Calm" | "Anxious";
+
+export const VOICE_CHARACTER_FIT_TAGS = [
+  "Female · Young",
+  "Female · Adult",
+  "Female · Mature",
+  "Male · Young",
+  "Male · Adult",
+  "Male · Mature",
+  "Parent / Caregiver",
+  "Calm",
+  "Anxious",
+] as const;
+
+export type VoiceCharacterFitTag = (typeof VOICE_CHARACTER_FIT_TAGS)[number];
+
+export interface VoiceSpeakerPersona {
+  sex?: string;
+  age?: number;
+  ageBracket?: VoiceAgeBracket;
+  isCaregiver?: boolean;
+  caregiver?: boolean;
+  proxy?: boolean;
+  timbre?: string;
+  affect?: string;
+}
+
 export interface VoiceConnectConfig {
   systemPrompt: string;
   voiceName?: string;
+  /** Optional speaker persona used for deterministic voice resolution */
+  persona?: VoiceSpeakerPersona;
   caseId?: string;
   initialMuted?: boolean;
   /** Prior conversation turns to preserve context across reconnects or provider failovers */
@@ -191,14 +221,16 @@ export function enrichSystemPromptWithHistory(
 }
 
 export const GEMINI_VOICE_NAMES = [
-  "Kore",
-  "Fenrir",
-  "Orus",
-  "Zephyr",
-  "Charon",
-  "Leda",
   "Aoede",
+  "Callirrhoe",
+  "Charon",
+  "Enceladus",
+  "Fenrir",
+  "Kore",
+  "Leda",
+  "Orus",
   "Puck",
+  "Zephyr",
 ] as const;
 
 export type CuratedGeminiVoiceName = (typeof GEMINI_VOICE_NAMES)[number];
@@ -222,6 +254,14 @@ export interface CuratedGeminiVoice {
   gender: "female" | "male";
   /** Age archetype best suited for this voice */
   ageArchetype: "youthful_adult" | "adult" | "mature_adult";
+  /** Verified age brackets supported by this voice (young <35, adult 35-59, mature 60+) */
+  ageBrackets: readonly VoiceAgeBracket[];
+  /** Whether this voice is verified for parent / caregiver / proxy roles */
+  supportsCaregiver: boolean;
+  /** Verified affect tags (Calm / Anxious) */
+  affects: readonly VoiceAffectTag[];
+  /** Exact verified character-fit tags for UI & auditing */
+  characterFitTags: readonly VoiceCharacterFitTag[];
   /** Vocal timbre & affect archetype for clinical interviews */
   affectArchetype: string;
   /** Concise clinical character-fit summary */
@@ -233,82 +273,162 @@ export interface CuratedGeminiVoice {
 }
 
 /**
- * Curated, high-clarity Gemini Live voice roster with explicit clinical
- * character-fit metadata (age/gender/affect archetypes). Persona-to-voice
- * resolution picks strictly from this catalog.
+ * Curated, high-clarity Gemini Live voice roster (10 approved voices) with
+ * verified clinical character-fit metadata (age/gender/caregiver/affect).
+ * Persona-to-voice resolution picks strictly from this catalog.
  */
 export const CURATED_GEMINI_VOICES: readonly CuratedGeminiVoice[] = [
   {
     name: "Aoede",
     gender: "female",
     ageArchetype: "adult",
-    affectArchetype: "warm, conversational, open",
-    clinicalFit: "Adult female — cooperative, anxious, or conversational primary care",
+    ageBrackets: ["adult", "mature"],
+    supportsCaregiver: true,
+    affects: ["Calm"],
+    characterFitTags: [
+      "Female · Adult",
+      "Female · Mature",
+      "Parent / Caregiver",
+      "Calm",
+    ],
+    affectArchetype: "calm, warm, conversational",
+    clinicalFit: "Female · Adult, Female · Mature, Parent / Caregiver, Calm",
     clarity: "high",
     openaiFallback: "shimmer",
   },
   {
-    name: "Kore",
-    gender: "female",
-    ageArchetype: "mature_adult",
-    affectArchetype: "firm, composed, grounded",
-    clinicalFit: "Adult/mature female — guarded, stoic, or composed specialist consult",
-    clarity: "high",
-    openaiFallback: "alloy",
-  },
-  {
-    name: "Zephyr",
+    name: "Callirrhoe",
     gender: "female",
     ageArchetype: "adult",
-    affectArchetype: "bright, articulate, expressive",
-    clinicalFit: "Young/adult female — anxious, alert, or high-energy acute presentation",
+    ageBrackets: ["adult"],
+    supportsCaregiver: true,
+    affects: ["Anxious"],
+    characterFitTags: ["Female · Adult", "Parent / Caregiver", "Anxious"],
+    affectArchetype: "anxious, earnest, concerned",
+    clinicalFit: "Female · Adult, Parent / Caregiver, Anxious",
     clarity: "high",
     openaiFallback: "coral",
   },
   {
-    name: "Leda",
-    gender: "female",
-    ageArchetype: "youthful_adult",
-    affectArchetype: "youthful, gentle, tentative",
-    clinicalFit: "Adolescent/young adult female — shy, hesitant, or sensitive history",
-    clarity: "high",
-    openaiFallback: "sage",
-  },
-  {
     name: "Charon",
     gender: "male",
-    ageArchetype: "mature_adult",
-    affectArchetype: "deep, steady, measured",
-    clinicalFit: "Mature/older male — stoic, chest-pain/ER, or low-affect chronic case",
+    ageArchetype: "adult",
+    ageBrackets: ["young", "adult"],
+    supportsCaregiver: false,
+    affects: [],
+    characterFitTags: ["Male · Young", "Male · Adult"],
+    affectArchetype: "steady, measured, grounded",
+    clinicalFit: "Male · Young, Male · Adult",
     clarity: "high",
     openaiFallback: "echo",
   },
   {
-    name: "Orus",
+    name: "Enceladus",
     gender: "male",
-    ageArchetype: "adult",
-    affectArchetype: "firm, direct, matter-of-fact",
-    clinicalFit: "Adult male — defensive, skeptical, or terse occupational history",
+    ageArchetype: "mature_adult",
+    ageBrackets: ["adult", "mature"],
+    supportsCaregiver: true,
+    affects: ["Calm"],
+    characterFitTags: [
+      "Male · Adult",
+      "Male · Mature",
+      "Parent / Caregiver",
+      "Calm",
+    ],
+    affectArchetype: "calm, deep, reassuring",
+    clinicalFit: "Male · Adult, Male · Mature, Parent / Caregiver, Calm",
     clarity: "high",
-    openaiFallback: "ballad",
+    openaiFallback: "echo",
   },
   {
     name: "Fenrir",
     gender: "male",
     ageArchetype: "adult",
-    affectArchetype: "intense, excitable, urgent",
-    clinicalFit: "Adult male — distressed, agitated, or acute pain/panic presentation",
+    ageBrackets: ["young", "adult"],
+    supportsCaregiver: true,
+    affects: ["Calm", "Anxious"],
+    characterFitTags: [
+      "Male · Young",
+      "Male · Adult",
+      "Parent / Caregiver",
+      "Calm",
+      "Anxious",
+    ],
+    affectArchetype: "versatile, calm to anxious, expressive",
+    clinicalFit:
+      "Male · Young, Male · Adult, Parent / Caregiver, Calm, Anxious",
     clarity: "high",
     openaiFallback: "ash",
+  },
+  {
+    name: "Kore",
+    gender: "female",
+    ageArchetype: "adult",
+    ageBrackets: ["young", "adult"],
+    supportsCaregiver: true,
+    affects: ["Calm"],
+    characterFitTags: [
+      "Female · Young",
+      "Female · Adult",
+      "Parent / Caregiver",
+      "Calm",
+    ],
+    affectArchetype: "calm, composed, grounded",
+    clinicalFit: "Female · Young, Female · Adult, Parent / Caregiver, Calm",
+    clarity: "high",
+    openaiFallback: "alloy",
+  },
+  {
+    name: "Leda",
+    gender: "female",
+    ageArchetype: "youthful_adult",
+    ageBrackets: ["young"],
+    supportsCaregiver: true,
+    affects: ["Calm"],
+    characterFitTags: ["Female · Young", "Parent / Caregiver", "Calm"],
+    affectArchetype: "calm, youthful, gentle",
+    clinicalFit: "Female · Young, Parent / Caregiver, Calm",
+    clarity: "high",
+    openaiFallback: "sage",
+  },
+  {
+    name: "Orus",
+    gender: "male",
+    ageArchetype: "youthful_adult",
+    ageBrackets: ["young"],
+    supportsCaregiver: false,
+    affects: [],
+    characterFitTags: ["Male · Young"],
+    affectArchetype: "firm, direct, matter-of-fact",
+    clinicalFit: "Male · Young",
+    clarity: "high",
+    openaiFallback: "ballad",
   },
   {
     name: "Puck",
     gender: "male",
     ageArchetype: "youthful_adult",
-    affectArchetype: "upbeat, youthful, brisk",
-    clinicalFit: "Adolescent/young adult male — casual, minimize-symptoms, or sports injury",
+    ageBrackets: ["young"],
+    supportsCaregiver: false,
+    affects: ["Calm"],
+    characterFitTags: ["Male · Young", "Calm"],
+    affectArchetype: "calm, youthful, conversational",
+    clinicalFit: "Male · Young, Calm",
     clarity: "high",
     openaiFallback: "verse",
+  },
+  {
+    name: "Zephyr",
+    gender: "female",
+    ageArchetype: "adult",
+    ageBrackets: ["adult"],
+    supportsCaregiver: true,
+    affects: ["Calm"],
+    characterFitTags: ["Female · Adult", "Parent / Caregiver", "Calm"],
+    affectArchetype: "calm, bright, articulate",
+    clinicalFit: "Female · Adult, Parent / Caregiver, Calm",
+    clarity: "high",
+    openaiFallback: "coral",
   },
 ] as const;
 
@@ -316,7 +436,16 @@ const CURATED_VOICE_BY_LOWER = new Map<string, CuratedGeminiVoice>(
   CURATED_GEMINI_VOICES.map((voice) => [voice.name.toLowerCase(), voice])
 );
 
-const DEFAULT_CURATED_VOICE: CuratedGeminiVoice = CURATED_GEMINI_VOICES[1]; // Kore
+const DEFAULT_CURATED_VOICE: CuratedGeminiVoice =
+  CURATED_GEMINI_VOICES.find((voice) => voice.name === "Kore") ??
+  CURATED_GEMINI_VOICES[0];
+
+export function isCuratedGeminiVoiceName(
+  voiceName?: string
+): voiceName is CuratedGeminiVoiceName {
+  const normalized = voiceName?.trim().toLowerCase();
+  return Boolean(normalized && CURATED_VOICE_BY_LOWER.has(normalized));
+}
 
 const OPENAI_TO_GEMINI_VOICE: Record<string, CuratedGeminiVoiceName> = {
   alloy: "Kore",
@@ -330,14 +459,16 @@ const OPENAI_TO_GEMINI_VOICE: Record<string, CuratedGeminiVoiceName> = {
 };
 
 export const GEMINI_TO_OPENAI_VOICE: Record<string, string> = {
-  kore: "alloy",
-  fenrir: "ash",
-  orus: "ballad",
-  zephyr: "coral",
-  charon: "echo",
-  leda: "sage",
   aoede: "shimmer",
+  callirrhoe: "coral",
+  charon: "echo",
+  enceladus: "echo",
+  fenrir: "ash",
+  kore: "alloy",
+  leda: "sage",
+  orus: "ballad",
   puck: "verse",
+  zephyr: "coral",
 };
 
 const OPENAI_VOICE_BY_LOWER = new Map<string, string>(
@@ -376,67 +507,106 @@ export function getCuratedGeminiVoice(
   );
 }
 
+export function getVoiceAgeBracket(age?: number): VoiceAgeBracket | undefined {
+  if (typeof age !== "number" || !Number.isFinite(age)) {
+    return undefined;
+  }
+  if (age < 35) return "young";
+  if (age < 60) return "adult";
+  return "mature";
+}
+
+function normalizeVoiceAffect(
+  affect?: string,
+  timbre?: string
+): VoiceAffectTag | undefined {
+  const text = `${affect ?? ""} ${timbre ?? ""}`.trim().toLowerCase();
+  if (!text) return undefined;
+  if (
+    text.includes("anxious") ||
+    text.includes("worried") ||
+    text.includes("nervous") ||
+    text.includes("panic") ||
+    text.includes("distress") ||
+    text.includes("agitat") ||
+    text.includes("urgent") ||
+    text.includes("pain") ||
+    text.includes("fear")
+  ) {
+    return "Anxious";
+  }
+  if (
+    text.includes("calm") ||
+    text.includes("stoic") ||
+    text.includes("composed") ||
+    text.includes("steady") ||
+    text.includes("relaxed") ||
+    text.includes("neutral") ||
+    text.includes("flat")
+  ) {
+    return "Calm";
+  }
+  return undefined;
+}
+
 export function resolveCuratedVoiceForPersona(
-  persona?: {
-    sex?: string;
-    age?: number;
-    timbre?: string;
-    affect?: string;
-  },
+  persona?: VoiceSpeakerPersona,
   devOverride?: string
 ): CuratedGeminiVoice {
   if (devOverride?.trim()) {
     return getCuratedGeminiVoice(undefined, devOverride);
   }
 
-  const sex = persona?.sex?.toLowerCase();
+  const sex = persona?.sex?.trim().toLowerCase();
   const gender: "female" | "male" = sex === "male" ? "male" : "female";
-  const age = persona?.age;
-  const timbre = persona?.timbre?.toLowerCase();
-  const affect = persona?.affect?.toLowerCase() ?? "";
+  const ageBracket = persona?.ageBracket ?? getVoiceAgeBracket(persona?.age);
+  const isCaregiver = Boolean(
+    persona?.isCaregiver ?? persona?.caregiver ?? persona?.proxy
+  );
+  const affectTag = normalizeVoiceAffect(persona?.affect, persona?.timbre);
 
   const candidates = CURATED_GEMINI_VOICES.filter((v) => v.gender === gender);
-
-  if (typeof age === "number" && age < 26) {
-    const youthful = candidates.find((v) => v.ageArchetype === "youthful_adult");
-    if (youthful) return youthful;
+  if (candidates.length === 0) {
+    return DEFAULT_CURATED_VOICE;
   }
 
-  if (
-    affect.includes("anxious") ||
-    affect.includes("urgent") ||
-    affect.includes("pain") ||
-    timbre === "high"
-  ) {
-    return (
-      candidates.find((v) => v.name === (gender === "male" ? "Fenrir" : "Zephyr")) ??
-      candidates[0]
-    );
+  let bestVoice = candidates[0];
+  let bestScore = -1;
+
+  for (const candidate of candidates) {
+    let score = 0;
+
+    if (ageBracket) {
+      if (candidate.ageBrackets.includes(ageBracket)) {
+        score += 8;
+      } else if (
+        ageBracket === "mature" &&
+        candidate.ageBrackets.includes("adult")
+      ) {
+        score += 2;
+      } else if (
+        ageBracket === "young" &&
+        candidate.ageBrackets.includes("adult")
+      ) {
+        score += 1;
+      }
+    }
+
+    if (affectTag && candidate.affects.includes(affectTag)) {
+      score += 6;
+    }
+
+    if (isCaregiver && candidate.supportsCaregiver) {
+      score += 4;
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestVoice = candidate;
+    }
   }
 
-  if (
-    (typeof age === "number" && age >= 55) ||
-    timbre === "low" ||
-    affect.includes("stoic") ||
-    affect.includes("calm")
-  ) {
-    return (
-      candidates.find((v) => v.name === (gender === "male" ? "Charon" : "Kore")) ??
-      candidates[0]
-    );
-  }
-
-  if (affect.includes("defensive") || affect.includes("guarded")) {
-    return (
-      candidates.find((v) => v.name === (gender === "male" ? "Orus" : "Kore")) ??
-      candidates[0]
-    );
-  }
-
-  return (
-    candidates.find((v) => v.name === (gender === "male" ? "Orus" : "Aoede")) ??
-    DEFAULT_CURATED_VOICE
-  );
+  return bestVoice;
 }
 
 export function resolveOpenAIVoiceName(voiceName?: string): string {
