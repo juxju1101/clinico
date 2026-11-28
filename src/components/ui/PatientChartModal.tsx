@@ -350,6 +350,7 @@ export function PatientChartModal({
                     revealedFactIds={revealedFactIds ?? []}
                     revealAll={showAllFacts}
                     hideHeader
+                    defaultCollapsed
                   />
                 </div>
               </section>

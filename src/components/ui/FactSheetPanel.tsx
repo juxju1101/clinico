@@ -96,6 +96,8 @@ export interface FactSheetPanelProps {
   showUnrevealedDetails?: boolean;
   /** Hides the top panel header when embedded inside a parent section header. */
   hideHeader?: boolean;
+  /** Start with every section collapsed (the student opens what they need). */
+  defaultCollapsed?: boolean;
   className?: string;
 }
 
@@ -105,6 +107,7 @@ export function FactSheetPanel({
   revealAll = false,
   showUnrevealedDetails = false,
   hideHeader = false,
+  defaultCollapsed = false,
   className,
 }: FactSheetPanelProps) {
   const showAll = revealAll || showUnrevealedDetails;
@@ -122,7 +125,7 @@ export function FactSheetPanel({
   const toggleSection = (domainId: AnamnesisDomainId) => {
     setCollapsedSections((prev) => ({
       ...prev,
-      [domainId]: !prev[domainId],
+      [domainId]: !(prev[domainId] ?? defaultCollapsed),
     }));
   };
 
@@ -141,7 +144,7 @@ export function FactSheetPanel({
 
       <div className="flex flex-col divide-y divide-[var(--border-hairline)] border-b border-[var(--border-hairline)]">
         {groupedDomains.map(({ domain, facts: domainFacts }) => {
-          const isCollapsed = Boolean(collapsedSections[domain.id]);
+          const isCollapsed = collapsedSections[domain.id] ?? defaultCollapsed;
           const domainRevealedCount = domainFacts.filter((f) =>
             revealedSet.has(f.id)
           ).length;
