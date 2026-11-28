@@ -203,10 +203,30 @@ export interface CoachHintTranscriptTurn {
   text: string;
 }
 
+export interface CoachHintFactPayload {
+  id: string;
+  category: string;
+  label: string;
+  detail?: string;
+  isCritical?: boolean;
+  onFile?: boolean;
+  finding?: "present" | "absent";
+  topics?: string[];
+  points?: number;
+}
+
 export interface CoachHintRequest {
   transcript: CoachHintTranscriptTurn[];
   openTopics?: string[];
   difficultyLevel?: number;
+  caseKey?: string;
+  caseId?: string;
+  revealedFactIds?: string[];
+  patientSex?: string;
+  patientName?: string;
+  intervieweeRelationship?: string;
+  previousHintTopics?: string[];
+  facts?: CoachHintFactPayload[];
 }
 
 export interface CoachHintResponse {
@@ -214,6 +234,7 @@ export interface CoachHintResponse {
   targetTopic: string;
   latencyMs: number;
   model: string;
+  allDiscovered?: boolean;
 }
 
 export interface CoachHintEntry {
@@ -228,6 +249,14 @@ export interface UseCoachHintOptions {
   transcript: CoachHintTranscriptTurn[];
   openTopics?: string[];
   difficultyLevel?: number;
+  caseKey?: string;
+  caseId?: string;
+  revealedFactIds?: string[];
+  patientSex?: string;
+  patientName?: string;
+  intervieweeRelationship?: string;
+  previousHintTopics?: string[];
+  facts?: CoachHintFactPayload[];
   /** Minimum milliseconds between requests (default: 1500ms). */
   cooldownMs?: number;
 }

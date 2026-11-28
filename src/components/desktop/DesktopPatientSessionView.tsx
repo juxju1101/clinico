@@ -370,7 +370,7 @@ export function DesktopPatientSessionView() {
                     <FileText className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
                     Patient Chart
                     <span className="ml-1 rounded-full bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
-                      {revealedFactIds.length}/{facts.length}
+                      {discoveredFactsCount}/{anamnesisFacts.length}
                     </span>
                   </Button>
                 </>

@@ -197,6 +197,7 @@ export function buildLoadedCase(
         requiredKeywords: [...fact.topics],
       },
       ...(isOnFile ? { onFile: true } : {}),
+      finding: fact.groundTruth.finding,
       tags: [fact.category, ...fact.topics],
     };
   });
