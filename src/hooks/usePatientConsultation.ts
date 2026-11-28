@@ -16,22 +16,76 @@ import {
   readActivePatientCase,
   type LoadedProductionCase,
 } from "@/lib/patient-engine-client";
+import {
+  useClinicalSession,
+  useCoachHint,
+  type ClinicalPatientPayload,
+} from "@/modules/session";
+import type { VoiceEmotion } from "@/modules/voice";
 import type { ChatBubbleItem, InteractionMode } from "@/components/ui";
 import type { EmotionState, FactItem } from "@/types/patient";
 
-interface BrowserSpeechRecognitionEvent {
-  results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }>;
+function emotionStateToVoiceEmotion(emotion: EmotionState): VoiceEmotion {
+  switch (emotion) {
+    case "anxious":
+    case "confused":
+    case "distressed":
+      return "anxious";
+    case "in_pain":
+      return "in_pain";
+    case "defensive":
+      return "defensive";
+    case "relieved":
+      return "relieved";
+    case "neutral":
+    case "cooperative":
+    default:
+      return "calm";
+  }
 }
 
-interface BrowserSpeechRecognition {
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
-  onresult: ((event: BrowserSpeechRecognitionEvent) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
+interface EvaluateApiResponse {
+  feedback?: {
+    overallScore?: number;
+    summary?: string;
+    strengths?: string[];
+    improvements?: string[];
+    missedCriticalFacts?: string[];
+    skillBreakdown?: Array<{
+      dimension:
+        | "rapport_empathy"
+        | "history_completeness"
+        | "question_structure"
+        | "red_flag_recognition"
+        | "next_step_management";
+      score: number;
+    }>;
+  };
+}
+
+function mapEvaluateFeedbackToMetrics(
+  feedback: NonNullable<EvaluateApiResponse["feedback"]>,
+  fallback: SessionPerformanceMetrics
+): SessionPerformanceMetrics {
+  const byDim = new Map(
+    (feedback.skillBreakdown ?? []).map((item) => [item.dimension, item.score])
+  );
+  return {
+    overallPct:
+      typeof feedback.overallScore === "number"
+        ? feedback.overallScore
+        : fallback.overallPct,
+    historyCompletenessPct:
+      byDim.get("history_completeness") ?? fallback.historyCompletenessPct,
+    rapportEmpathyPct:
+      byDim.get("rapport_empathy") ?? fallback.rapportEmpathyPct,
+    questionStructurePct:
+      byDim.get("question_structure") ?? fallback.questionStructurePct,
+    redFlagRecognitionPct:
+      byDim.get("red_flag_recognition") ?? fallback.redFlagRecognitionPct,
+    nextStepManagementPct:
+      byDim.get("next_step_management") ?? fallback.nextStepManagementPct,
+  };
 }
 
 export function usePatientConsultation() {
@@ -58,30 +112,53 @@ export function usePatientConsultation() {
         ? readActivePatientCase(effectiveCaseKey, effectivePersonalityId)
         : null
   );
+  const [settledCaseRequestKey, setSettledCaseRequestKey] = useState<
+    string | null
+  >(null);
 
-  useEffect(() => {
-    if (!effectiveCaseKey) return;
-    if (
+  const expectedCaseRequestKey = effectiveCaseKey
+    ? `${effectiveCaseKey}:${effectivePersonalityId ?? ""}`
+    : null;
+
+  const caseMatchesExpected = Boolean(
+    effectiveCaseKey &&
       activeCase &&
       activeCase.key === effectiveCaseKey &&
       (!effectivePersonalityId ||
         activeCase.personalityId === effectivePersonalityId)
-    ) {
+  );
+
+  const caseLoadSettled =
+    !expectedCaseRequestKey ||
+    caseMatchesExpected ||
+    settledCaseRequestKey === expectedCaseRequestKey;
+
+  useEffect(() => {
+    if (!effectiveCaseKey || !expectedCaseRequestKey || caseMatchesExpected) {
       return;
     }
     let cancelled = false;
     void loadProductionCaseClient(
       effectiveCaseKey,
       effectivePersonalityId ?? undefined
-    ).then((loaded) => {
-      if (!cancelled && loaded) {
-        setActiveCase(loaded);
-      }
-    });
+    )
+      .then((loaded) => {
+        if (!cancelled && loaded) {
+          setActiveCase(loaded);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setSettledCaseRequestKey(expectedCaseRequestKey);
+      });
     return () => {
       cancelled = true;
     };
-  }, [activeCase, effectiveCaseKey, effectivePersonalityId]);
+  }, [
+    caseMatchesExpected,
+    effectiveCaseKey,
+    effectivePersonalityId,
+    expectedCaseRequestKey,
+  ]);
 
   const effectiveRoleId = initialStored?.roleId ?? roleParam;
   const difficulty = activeCase
@@ -136,7 +213,7 @@ export function usePatientConsultation() {
     () => initialStored?.status ?? "in_progress"
   );
   const [mode, setMode] = useState<InteractionMode>("talk");
-  const [messages, setMessages] = useState<ChatBubbleItem[]>(
+  const [seedMessages] = useState<ChatBubbleItem[]>(
     () =>
       initialStored?.messages ?? [
         {
@@ -146,24 +223,25 @@ export function usePatientConsultation() {
         },
       ]
   );
-  const [emotion, setEmotion] = useState<EmotionState>(
-    () => initialStored?.emotion ?? profile.initialEmotion
+  const [fallbackMessages, setFallbackMessages] = useState<ChatBubbleItem[]>(
+    []
   );
   const [draftText, setDraftText] = useState("");
-  const [interimVoiceText, setInterimVoiceText] = useState("");
-  const [isListening, setIsListening] = useState(false);
-  const [isThinking, setIsThinking] = useState(false);
-  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [fallbackIsThinking, setFallbackIsThinking] = useState(false);
+  const [fallbackIsSpeaking, setFallbackIsSpeaking] = useState(false);
+  const [fallbackEmotion, setFallbackEmotion] = useState<EmotionState>(
+    () => initialStored?.emotion ?? profile.initialEmotion
+  );
   const [audioEnabled, setAudioEnabled] = useState(true);
-  const [voiceError, setVoiceError] = useState<string | null>(null);
-  const [elapsedSeconds, setElapsedSeconds] = useState(
+  const [isCompleting, setIsCompleting] = useState(false);
+
+  const [elapsedSeconds, setElapsedSeconds] = useState<number>(
     () => initialStored?.elapsedSeconds ?? 0
   );
-
   const [startedAt] = useState<string>(
     () => initialStored?.startedAt ?? new Date().toISOString().slice(0, 10)
   );
-  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+
   const speakTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const elapsedSecondsRef = useRef<number>(elapsedSeconds);
   const statusRef = useRef<ChatSessionStatus>(status);
@@ -172,6 +250,9 @@ export function usePatientConsultation() {
   const metricsRef = useRef<SessionPerformanceMetrics | undefined>(
     initialStored?.metrics
   );
+  const processedTurnIdsRef = useRef<Set<string>>(new Set());
+  const startedPayloadKeyRef = useRef<string | null>(null);
+  const isCompletingRef = useRef(false);
 
   useEffect(() => {
     elapsedSecondsRef.current = elapsedSeconds;
@@ -185,6 +266,59 @@ export function usePatientConsultation() {
     startedAtRef.current = startedAt;
   }, [startedAt]);
 
+  // Real-time voice + 3D avatar session
+  const clinicalSession = useClinicalSession({
+    initialMuted: false,
+    enableSpacebarPtt: true,
+    initialCameraView: "upper",
+  });
+  const {
+    startSession: startClinicalSession,
+    endSession: endClinicalSession,
+    sendMessage: sendClinicalMessage,
+    toggleMuted: toggleClinicalMuted,
+    setMuted: setClinicalMuted,
+  } = clinicalSession;
+
+  const resolvedPayload = useMemo<ClinicalPatientPayload>(() => {
+    if (activeCase?.payload) {
+      return activeCase.payload;
+    }
+    return {
+      systemPrompt: [
+        `You are ${profile.patientName} (${profile.patientMeta}), a simulated patient consulting a ${profile.roleName}.`,
+        `Chief complaint / context: ${profile.summary}`,
+        `Your opening line was: "${profile.openingLine}"`,
+        `Difficulty level: ${difficulty}/10 (higher means more guarded, terse, or emotionally complex until rapport is built).`,
+        "Stay strictly in character as the patient. Respond naturally in 1–3 concise spoken sentences.",
+        "Call set_emotion whenever your emotional state shifts during the consultation.",
+      ].join("\n"),
+      difficultyLevel: difficulty,
+      patientMeta: {
+        name: profile.patientName,
+        department: profile.roleName,
+        chiefComplaint: profile.summary,
+        baselineEmotion: emotionStateToVoiceEmotion(profile.initialEmotion),
+      },
+    };
+  }, [activeCase, difficulty, profile]);
+
+  // Auto-connect the realtime voice session once the case payload is ready
+  useEffect(() => {
+    if (!caseLoadSettled) return;
+    const payloadKey = `${sessionId}:${activeCase?.key ?? "fallback"}:${activeCase?.personalityId ?? ""}`;
+    if (startedPayloadKeyRef.current === payloadKey) return;
+    startedPayloadKeyRef.current = payloadKey;
+    void startClinicalSession(resolvedPayload);
+  }, [
+    activeCase?.key,
+    activeCase?.personalityId,
+    caseLoadSettled,
+    resolvedPayload,
+    sessionId,
+    startClinicalSession,
+  ]);
+
   // Elapsed timer
   useEffect(() => {
     const id = setInterval(() => {
@@ -193,8 +327,139 @@ export function usePatientConsultation() {
     return () => clearInterval(id);
   }, []);
 
+  // Merge seed/opening messages + finalized live transcript + text fallback messages
+  const messages = useMemo<ChatBubbleItem[]>(() => {
+    const liveFinalized: ChatBubbleItem[] = clinicalSession.transcript
+      .filter((t) => t.isFinal && t.text.trim().length > 0)
+      .map((t) => ({
+        id: t.id,
+        speaker: t.speaker === "student" ? "doctor" : "patient",
+        text: t.text,
+      }));
+
+    const combined = [...seedMessages, ...liveFinalized, ...fallbackMessages];
+    const seen = new Set<string>();
+    return combined.filter((m) => {
+      if (seen.has(m.id)) return false;
+      seen.add(m.id);
+      return true;
+    });
+  }, [clinicalSession.transcript, fallbackMessages, seedMessages]);
+
+  const interimVoiceText = useMemo(() => {
+    for (let i = clinicalSession.transcript.length - 1; i >= 0; i -= 1) {
+      const entry = clinicalSession.transcript[i];
+      if (!entry.isFinal && entry.speaker === "student" && entry.text.trim()) {
+        return entry.text;
+      }
+    }
+    return "";
+  }, [clinicalSession.transcript]);
+
+  const emotion: EmotionState =
+    clinicalSession.isConnected || clinicalSession.emotionHistory.length > 0
+      ? clinicalSession.avatarEmotion
+      : fallbackEmotion;
+
+  const isListening = clinicalSession.isConnected && !clinicalSession.isMuted;
+  const isSpeaking = clinicalSession.isConnected
+    ? clinicalSession.isSpeaking
+    : fallbackIsSpeaking;
+  const isThinking =
+    clinicalSession.isConnecting ||
+    clinicalSession.isReconnecting ||
+    fallbackIsThinking;
+
+  const activeCaseKey = activeCase?.key;
+
+  const runFactExtraction = useCallback(
+    (currentMessages: ChatBubbleItem[]) => {
+      if (!activeCaseKey) return;
+      void fetch("/api/engine/extract-facts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          caseKey: activeCaseKey,
+          transcript: currentMessages.map((m) => ({
+            speaker: m.speaker === "doctor" ? "student" : "patient",
+            text: m.text,
+          })),
+          revealedFactIds: revealedFactIdsRef.current,
+          elapsedSec: elapsedSecondsRef.current,
+        }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((extracted: { allRevealedFactIds?: string[] } | null) => {
+          if (extracted?.allRevealedFactIds) {
+            setRevealedFactIds(extracted.allRevealedFactIds);
+          }
+        })
+        .catch(() => {
+          // Non-blocking fact extraction
+        });
+    },
+    [activeCaseKey]
+  );
+
+  // Trigger incremental fact extraction on finalized live patient turns
+  useEffect(() => {
+    if (!activeCase?.key) return;
+    const newPatientTurns = clinicalSession.transcript.filter(
+      (t) =>
+        t.isFinal &&
+        t.speaker === "patient" &&
+        t.text.trim().length > 0 &&
+        !processedTurnIdsRef.current.has(t.id)
+    );
+    if (newPatientTurns.length === 0) return;
+
+    for (const t of newPatientTurns) {
+      processedTurnIdsRef.current.add(t.id);
+    }
+    runFactExtraction(messages);
+  }, [activeCase?.key, clinicalSession.transcript, messages, runFactExtraction]);
+
+  // Socratic Coach Hint hook
+  const openTopics = useMemo(() => {
+    if (facts.length > 0) {
+      const revealedSet = new Set(revealedFactIds);
+      const unrevealedCategories = Array.from(
+        new Set(
+          facts
+            .filter((f) => !revealedSet.has(f.id))
+            .map((f) => f.category.replace(/_/g, " "))
+        )
+      );
+      if (unrevealedCategories.length > 0) return unrevealedCategories;
+    }
+    return activeCase?.payload.openTopics;
+  }, [activeCase?.payload.openTopics, facts, revealedFactIds]);
+
+  const coachTranscript = useMemo(
+    () =>
+      messages.map((m) => ({
+        speaker: (m.speaker === "doctor" ? "student" : "patient") as
+          | "student"
+          | "patient",
+        text: m.text,
+      })),
+    [messages]
+  );
+
+  const coachHint = useCoachHint({
+    transcript: coachTranscript,
+    openTopics,
+    difficultyLevel: difficulty,
+  });
+
   // Persist session updates on conversation/status changes and unmount
   useEffect(() => {
+    const criticalFacts = facts.filter((f) => f.isCritical);
+    const revealedSet = new Set(revealedFactIdsRef.current);
+    const revealedCriticalCount = criticalFacts.filter((f) =>
+      revealedSet.has(f.id)
+    ).length;
+
     const persist = () => {
       upsertChatSession({
         id: sessionId,
@@ -216,6 +481,12 @@ export function usePatientConsultation() {
         personalityId:
           activeCase?.personalityId ?? effectivePersonalityId ?? undefined,
         revealedFactIds: revealedFactIdsRef.current,
+        factsTotalCount: facts.length > 0 ? facts.length : undefined,
+        criticalFactsTotalCount:
+          criticalFacts.length > 0 ? criticalFacts.length : undefined,
+        revealedCriticalFactsCount:
+          criticalFacts.length > 0 ? revealedCriticalCount : undefined,
+        avgLatencyMs: clinicalSession.latencyMs ?? undefined,
       });
     };
     persist();
@@ -232,11 +503,12 @@ export function usePatientConsultation() {
     effectivePersonalityId,
     initialStored?.caseId,
     revealedFactIds,
+    facts,
+    clinicalSession.latencyMs,
   ]);
 
   useEffect(() => {
     return () => {
-      recognitionRef.current?.stop();
       if (speakTimerRef.current) clearTimeout(speakTimerRef.current);
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
@@ -244,13 +516,12 @@ export function usePatientConsultation() {
     };
   }, []);
 
-  const speakReply = useCallback(
+  const speakFallbackReply = useCallback(
     (text: string) => {
       if (speakTimerRef.current) {
         clearTimeout(speakTimerRef.current);
       }
-      setIsSpeaking(true);
-
+      setFallbackIsSpeaking(true);
       const fallbackDuration = Math.min(
         5500,
         Math.max(1600, text.length * 42)
@@ -265,11 +536,11 @@ export function usePatientConsultation() {
           window.speechSynthesis.cancel();
           const utterance = new SpeechSynthesisUtterance(text);
           utterance.rate = 1;
-          utterance.onend = () => setIsSpeaking(false);
-          utterance.onerror = () => setIsSpeaking(false);
+          utterance.onend = () => setFallbackIsSpeaking(false);
+          utterance.onerror = () => setFallbackIsSpeaking(false);
           window.speechSynthesis.speak(utterance);
           speakTimerRef.current = setTimeout(
-            () => setIsSpeaking(false),
+            () => setFallbackIsSpeaking(false),
             fallbackDuration + 2500
           );
           return;
@@ -279,7 +550,7 @@ export function usePatientConsultation() {
       }
 
       speakTimerRef.current = setTimeout(
-        () => setIsSpeaking(false),
+        () => setFallbackIsSpeaking(false),
         fallbackDuration
       );
     },
@@ -289,20 +560,29 @@ export function usePatientConsultation() {
   const sendMessage = useCallback(
     async (rawText: string, via: InteractionMode) => {
       const trimmed = rawText.trim();
-      if (!trimmed || isThinking) return;
+      if (!trimmed || fallbackIsThinking) return;
+
+      if (via === "write") setDraftText("");
+      setStatus("in_progress");
+
+      // Prefer the live realtime voice session when connected
+      if (clinicalSession.isConnected) {
+        try {
+          await sendClinicalMessage(trimmed);
+          return;
+        } catch {
+          // Fall through to HTTP chat fallback if live send fails
+        }
+      }
 
       const userMsg: ChatBubbleItem = {
         id: crypto.randomUUID(),
         speaker: "doctor",
         text: trimmed,
       };
-
       const nextHistory = [...messages, userMsg];
-      setMessages(nextHistory);
-      setStatus("in_progress");
-      if (via === "write") setDraftText("");
-      setInterimVoiceText("");
-      setIsThinking(true);
+      setFallbackMessages((prev) => [...prev, userMsg]);
+      setFallbackIsThinking(true);
 
       try {
         const res = await fetch("/api/patient/chat", {
@@ -332,142 +612,67 @@ export function usePatientConsultation() {
           data.reply ??
           "Could you ask that one more time? I want to make sure I understood you.";
         if (data.emotion) {
-          setEmotion(data.emotion);
+          setFallbackEmotion(data.emotion);
         }
 
-        const updatedMessages: ChatBubbleItem[] = [
-          ...nextHistory,
-          { id: crypto.randomUUID(), speaker: "patient", text: replyText },
-        ];
-        setMessages(updatedMessages);
-        setIsThinking(false);
-        speakReply(replyText);
-
-        // Trigger incremental fact extraction when backed by a PatientCaseV1
-        if (activeCase?.key) {
-          void fetch("/api/engine/extract-facts", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              caseKey: activeCase.key,
-              transcript: updatedMessages.map((m) => ({
-                speaker: m.speaker === "doctor" ? "student" : "patient",
-                text: m.text,
-              })),
-              revealedFactIds: revealedFactIdsRef.current,
-              elapsedSec: elapsedSecondsRef.current,
-            }),
-          })
-            .then((r) => (r.ok ? r.json() : null))
-            .then((extracted: { allRevealedFactIds?: string[] } | null) => {
-              if (extracted?.allRevealedFactIds) {
-                setRevealedFactIds(extracted.allRevealedFactIds);
-              }
-            })
-            .catch(() => {
-              // Non-blocking fact extraction
-            });
-        }
+        const patientMsg: ChatBubbleItem = {
+          id: crypto.randomUUID(),
+          speaker: "patient",
+          text: replyText,
+        };
+        const updatedMessages = [...nextHistory, patientMsg];
+        setFallbackMessages((prev) => [...prev, patientMsg]);
+        setFallbackIsThinking(false);
+        speakFallbackReply(replyText);
+        runFactExtraction(updatedMessages);
       } catch {
-        setIsThinking(false);
+        setFallbackIsThinking(false);
         const fallbackText =
           "Sorry, I lost my train of thought for a second. Could you repeat that?";
-        setMessages((prev) => [
+        setFallbackMessages((prev) => [
           ...prev,
           { id: crypto.randomUUID(), speaker: "patient", text: fallbackText },
         ]);
-        speakReply(fallbackText);
+        speakFallbackReply(fallbackText);
       }
     },
-    [activeCase, difficulty, isThinking, messages, profile, speakReply]
+    [
+      activeCase,
+      clinicalSession.isConnected,
+      difficulty,
+      fallbackIsThinking,
+      messages,
+      profile,
+      runFactExtraction,
+      sendClinicalMessage,
+      speakFallbackReply,
+    ]
   );
 
   const toggleVoiceRecording = useCallback(() => {
-    setVoiceError(null);
-
-    if (isListening) {
-      recognitionRef.current?.stop();
-      setIsListening(false);
-      if (interimVoiceText.trim()) {
-        void sendMessage(interimVoiceText, "talk");
-      }
+    if (clinicalSession.isConnected) {
+      toggleClinicalMuted();
       return;
     }
-
-    if (typeof window === "undefined") return;
-    const win = window as unknown as {
-      SpeechRecognition?: new () => BrowserSpeechRecognition;
-      webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
-    };
-    const SpeechRec = win.SpeechRecognition ?? win.webkitSpeechRecognition;
-
-    if (!SpeechRec) {
-      setVoiceError(
-        "Voice recognition is unavailable in this browser. Switch to Write mode below."
-      );
-      return;
+    if (!clinicalSession.isConnecting) {
+      void startClinicalSession(resolvedPayload);
     }
-
-    try {
-      const recognition = new SpeechRec();
-      recognition.lang = "en-US";
-      recognition.interimResults = true;
-      recognition.continuous = false;
-
-      let latestTranscript = "";
-
-      recognition.onresult = (event) => {
-        let combined = "";
-        let hasFinal = false;
-        for (let i = 0; i < event.results.length; i++) {
-          const result = event.results[i];
-          combined += result[0]?.transcript ?? "";
-          if (result.isFinal) hasFinal = true;
-        }
-        latestTranscript = combined.trim();
-        setInterimVoiceText(latestTranscript);
-        if (hasFinal && latestTranscript) {
-          recognition.stop();
-          setIsListening(false);
-          void sendMessage(latestTranscript, "talk");
-          latestTranscript = "";
-        }
-      };
-
-      recognition.onerror = () => {
-        setIsListening(false);
-        setVoiceError(
-          "Could not access microphone. You can switch to Write mode anytime."
-        );
-      };
-
-      recognition.onend = () => {
-        setIsListening(false);
-        if (latestTranscript) {
-          void sendMessage(latestTranscript, "talk");
-          latestTranscript = "";
-        }
-      };
-
-      recognitionRef.current = recognition;
-      setInterimVoiceText("");
-      setIsListening(true);
-      recognition.start();
-    } catch {
-      setIsListening(false);
-      setVoiceError("Could not start microphone. Try Write mode instead.");
-    }
-  }, [interimVoiceText, isListening, sendMessage]);
+  }, [
+    clinicalSession.isConnected,
+    clinicalSession.isConnecting,
+    resolvedPayload,
+    startClinicalSession,
+    toggleClinicalMuted,
+  ]);
 
   const handleModeChange = useCallback(
     (nextMode: InteractionMode) => {
-      if (nextMode === "write" && isListening) {
-        recognitionRef.current?.stop();
-        setIsListening(false);
+      if (nextMode === "write" && clinicalSession.isConnected && !clinicalSession.isMuted) {
+        setClinicalMuted(true);
       }
       setMode(nextMode);
     },
-    [isListening]
+    [clinicalSession.isConnected, clinicalSession.isMuted, setClinicalMuted]
   );
 
   const handleToggleAudio = useCallback(() => {
@@ -479,14 +684,26 @@ export function usePatientConsultation() {
         "speechSynthesis" in window
       ) {
         window.speechSynthesis.cancel();
-        setIsSpeaking(false);
+        setFallbackIsSpeaking(false);
       }
       return next;
     });
   }, []);
 
-  const handleCompleteSession = useCallback(() => {
+  const handleCompleteSession = useCallback(async () => {
+    if (isCompletingRef.current) return;
+    isCompletingRef.current = true;
+    setIsCompleting(true);
+
+    await endClinicalSession().catch(() => {});
+
     const completedAt = new Date().toISOString().slice(0, 10);
+    const criticalFacts = facts.filter((f) => f.isCritical);
+    const revealedSet = new Set(revealedFactIdsRef.current);
+    const revealedCriticalCount = criticalFacts.filter((f) =>
+      revealedSet.has(f.id)
+    ).length;
+
     const baseSession: StoredChatSession = {
       id: sessionId,
       roleId: profile.roleId,
@@ -495,17 +712,66 @@ export function usePatientConsultation() {
       patientMeta: profile.patientMeta,
       difficulty,
       status: "completed",
-      elapsedSeconds,
+      elapsedSeconds: elapsedSecondsRef.current,
       updatedAt: "Just now",
-      startedAt,
+      startedAt: startedAtRef.current,
       completedAt,
       emotion,
       messages,
+      caseKey: activeCase?.key ?? effectiveCaseKey ?? undefined,
+      caseId: activeCase?.caseId ?? initialStored?.caseId,
+      personalityId:
+        activeCase?.personalityId ?? effectivePersonalityId ?? undefined,
+      revealedFactIds: revealedFactIdsRef.current,
+      factsTotalCount: facts.length > 0 ? facts.length : undefined,
+      criticalFactsTotalCount:
+        criticalFacts.length > 0 ? criticalFacts.length : undefined,
+      revealedCriticalFactsCount:
+        criticalFacts.length > 0 ? revealedCriticalCount : undefined,
+      avgLatencyMs: clinicalSession.latencyMs ?? undefined,
     };
-    const metrics = resolveSessionMetrics(baseSession);
+
+    let metrics = resolveSessionMetrics(baseSession);
+    let evaluationExtras: Pick<
+      StoredChatSession,
+      "evaluationSummary" | "strengths" | "improvements" | "missedCriticalFacts"
+    > = {};
+
+    const evalCaseId = activeCase?.caseId ?? initialStored?.caseId;
+    if (evalCaseId && messages.length > 0) {
+      try {
+        const res = await fetch("/api/sessions/evaluate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: AbortSignal.timeout(6000),
+          body: JSON.stringify({
+            caseId: evalCaseId,
+            durationSec: elapsedSecondsRef.current,
+            revealedFactIds: revealedFactIdsRef.current,
+            transcript: messages.map((m) => ({
+              speaker: m.speaker === "doctor" ? "student" : "patient",
+              text: m.text,
+            })),
+          }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as EvaluateApiResponse;
+          if (data.feedback) {
+            metrics = mapEvaluateFeedbackToMetrics(data.feedback, metrics);
+            evaluationExtras = {
+              evaluationSummary: data.feedback.summary,
+              strengths: data.feedback.strengths,
+              improvements: data.feedback.improvements,
+              missedCriticalFacts: data.feedback.missedCriticalFacts,
+            };
+          }
+        }
+      } catch {
+        // Fallback to deterministic fact-sheet metrics when evaluate API/DB is unavailable
+      }
+    }
 
     statusRef.current = "completed";
-    startedAtRef.current = startedAt;
     completedAtRef.current = completedAt;
     metricsRef.current = metrics;
     setStatus("completed");
@@ -513,26 +779,37 @@ export function usePatientConsultation() {
     upsertChatSession({
       ...baseSession,
       metrics,
+      ...evaluationExtras,
     });
+
     router.push(`/results?sessionId=${encodeURIComponent(sessionId)}`);
   }, [
+    activeCase?.caseId,
+    activeCase?.key,
+    activeCase?.personalityId,
+    clinicalSession.latencyMs,
     difficulty,
-    elapsedSeconds,
+    effectiveCaseKey,
+    effectivePersonalityId,
     emotion,
+    endClinicalSession,
+    facts,
+    initialStored?.caseId,
     messages,
     profile,
     router,
     sessionId,
-    startedAt,
   ]);
 
   const avatarMode: "avatar" | "audio_only" =
     activeCase && !activeCase.presentation.avatar.supported
       ? "audio_only"
-      : "avatar";
-  const avatarUrl = activeCase?.presentation.avatar.supported
-    ? activeCase.presentation.avatar.avatarUrl
-    : undefined;
+      : clinicalSession.avatarMode;
+  const avatarUrl = activeCase
+    ? activeCase.presentation.avatar.supported
+      ? activeCase.presentation.avatar.avatarUrl
+      : undefined
+    : clinicalSession.avatarStageProps.avatarUrl;
 
   return {
     profile,
@@ -541,6 +818,12 @@ export function usePatientConsultation() {
     revealedFactIds,
     avatarMode,
     avatarUrl,
+    avatarStageProps: clinicalSession.avatarStageProps,
+    voiceStatus: clinicalSession.voiceStatus,
+    voiceProvider: clinicalSession.provider,
+    isVoiceConnected: clinicalSession.isConnected,
+    isVoiceConnecting: clinicalSession.isConnecting,
+    coachHint,
     difficulty,
     mode,
     messages,
@@ -552,8 +835,9 @@ export function usePatientConsultation() {
     isThinking,
     isSpeaking,
     audioEnabled,
-    voiceError,
+    voiceError: clinicalSession.error,
     elapsedSeconds,
+    isCompleting,
     sendMessage,
     toggleVoiceRecording,
     handleModeChange,

@@ -116,12 +116,31 @@ export function resolveSessionMetrics(
   const durationFactor = Math.min(10, Math.round(session.elapsedSeconds / 45));
   const difficultyBonus = Math.min(8, Math.round(session.difficulty * 0.8));
 
+  const hasFactSheet =
+    typeof session.factsTotalCount === "number" && session.factsTotalCount > 0;
+  const factCoveragePct = hasFactSheet
+    ? ((session.revealedFactIds?.length ?? 0) / session.factsTotalCount!) * 100
+    : null;
+  const criticalCoveragePct =
+    typeof session.criticalFactsTotalCount === "number" &&
+    session.criticalFactsTotalCount > 0
+      ? ((session.revealedCriticalFactsCount ?? 0) /
+          session.criticalFactsTotalCount) *
+        100
+      : factCoveragePct;
+
   const base = 44 + turnFactor + depthFactor + difficultyBonus;
 
-  const historyCompletenessPct = clampPct(base + questionFactor * 0.6);
+  const historyCompletenessPct =
+    factCoveragePct !== null
+      ? clampPct(factCoveragePct * 0.7 + (base + questionFactor * 0.6) * 0.3)
+      : clampPct(base + questionFactor * 0.6);
   const rapportEmpathyPct = clampPct(base + 5 + Math.min(6, doctorTurns * 2));
   const questionStructurePct = clampPct(base - 2 + questionFactor);
-  const redFlagRecognitionPct = clampPct(base + durationFactor * 0.7);
+  const redFlagRecognitionPct =
+    criticalCoveragePct !== null
+      ? clampPct(criticalCoveragePct * 0.65 + (base + durationFactor * 0.7) * 0.35)
+      : clampPct(base + durationFactor * 0.7);
   const nextStepManagementPct = clampPct(base - 3 + durationFactor);
 
   const overallPct = clampPct(

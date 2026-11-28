@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { generateProductionCase } from "@/lib/patient-engine-server";
 
+export const maxDuration = 30;
+
 export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => ({}));

@@ -32,7 +32,15 @@ export function useResultSession() {
     const metrics = resolveSessionMetrics(session);
     const tier = getPerformanceTier(metrics.overallPct);
 
-    const redoHref = `/patient?role=${encodeURIComponent(session.roleId)}&difficulty=${session.difficulty}`;
+    const redoParams = new URLSearchParams({
+      role: session.roleId,
+      difficulty: String(session.difficulty),
+    });
+    if (session.caseKey) redoParams.set("caseKey", session.caseKey);
+    if (session.personalityId) {
+      redoParams.set("personalityId", session.personalityId);
+    }
+    const redoHref = `/patient?${redoParams.toString()}`;
 
     return {
       session,

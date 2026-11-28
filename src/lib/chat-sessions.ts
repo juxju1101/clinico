@@ -31,6 +31,14 @@ export interface StoredChatSession {
   caseId?: string;
   personalityId?: string;
   revealedFactIds?: string[];
+  factsTotalCount?: number;
+  criticalFactsTotalCount?: number;
+  revealedCriticalFactsCount?: number;
+  avgLatencyMs?: number;
+  evaluationSummary?: string;
+  strengths?: string[];
+  improvements?: string[];
+  missedCriticalFacts?: string[];
 }
 
 const STORAGE_KEY = "avelios-chat-sessions-v1";

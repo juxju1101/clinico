@@ -5,6 +5,8 @@ import { getDb } from "@/db";
 import { cases } from "@/db/schema";
 import { getCaseFactsByKey } from "@/lib/patient-engine-server";
 
+export const maxDuration = 30;
+
 const TranscriptTurnSchema = z.object({
   speaker: z.enum(["student", "patient", "system"]),
   text: z.string(),

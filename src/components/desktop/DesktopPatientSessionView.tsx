@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, FileText } from "lucide-react";
+import { CheckCircle2, FileText, Lightbulb, X } from "lucide-react";
 import { usePatientConsultation } from "@/hooks/usePatientConsultation";
 import { AvatarViewport } from "@/modules/avatar";
 import {
@@ -22,6 +22,8 @@ export function DesktopPatientSessionView() {
     revealedFactIds,
     avatarMode,
     avatarUrl,
+    avatarStageProps,
+    coachHint,
     difficulty,
     mode,
     messages,
@@ -35,6 +37,7 @@ export function DesktopPatientSessionView() {
     audioEnabled,
     voiceError,
     elapsedSeconds,
+    isCompleting,
     sendMessage,
     toggleVoiceRecording,
     handleModeChange,
@@ -63,6 +66,17 @@ export function DesktopPatientSessionView() {
             <Button
               variant="outline"
               size="sm"
+              disabled={coachHint.isLoading}
+              onClick={() => void coachHint.requestHint()}
+              title="Get Socratic coach hint"
+              className="h-7 rounded-full px-3 text-xs"
+            >
+              <Lightbulb className="h-3.5 w-3.5 text-primary" />
+              {coachHint.isLoading ? "Thinking…" : "Coach Hint"}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
               onClick={() => setIsChartOpen(true)}
               title="View patient chart"
               className="h-7 rounded-full px-3 text-xs"
@@ -74,16 +88,43 @@ export function DesktopPatientSessionView() {
             <Button
               variant="outline"
               size="sm"
-              onClick={handleCompleteSession}
+              disabled={isCompleting}
+              onClick={() => void handleCompleteSession()}
               title="Finish consultation"
               className="h-7 rounded-full px-3 text-xs"
             >
               <CheckCircle2 className="h-3.5 w-3.5 text-primary" />
-              Done
+              {isCompleting ? "Saving…" : "Done"}
             </Button>
           </div>
         }
       />
+
+      {(coachHint.hint || coachHint.error) && (
+        <div className="px-6 pt-4 sm:px-8 lg:px-12">
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-surface px-4 py-2.5 text-sm text-foreground shadow-subtle">
+            <div className="flex items-center gap-2.5">
+              <Lightbulb className="h-4 w-4 shrink-0 text-primary" />
+              <div>
+                {coachHint.targetTopic && (
+                  <span className="mr-2 font-mono text-xs uppercase tracking-wider text-secondary">
+                    {coachHint.targetTopic}:
+                  </span>
+                )}
+                <span>{coachHint.hint ?? coachHint.error}</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={coachHint.clearHint}
+              aria-label="Dismiss coach hint"
+              className="shrink-0 text-muted hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {mode === "talk" ? (
         /* Talk Mode: Pure spoken dialogue with the patient avatar (no chat visible) */
@@ -97,6 +138,11 @@ export function DesktopPatientSessionView() {
             isThinking={isThinking}
             audioEnabled={audioEnabled}
             onToggleAudio={handleToggleAudio}
+            audioBandsRef={avatarStageProps.audioBandsRef}
+            latestPatientText={avatarStageProps.latestPatientText}
+            difficultyIntensity={avatarStageProps.difficultyIntensity}
+            personaPresentation={avatarStageProps.personaPresentation}
+            onControllerReady={avatarStageProps.onControllerReady}
             avatarMode={avatarMode}
             avatarUrl={avatarUrl}
             difficultyLevel={difficulty}
@@ -132,6 +178,14 @@ export function DesktopPatientSessionView() {
               isThinking={isThinking}
               audioEnabled={audioEnabled}
               onToggleAudio={handleToggleAudio}
+              audioBandsRef={avatarStageProps.audioBandsRef}
+              latestPatientText={avatarStageProps.latestPatientText}
+              difficultyIntensity={avatarStageProps.difficultyIntensity}
+              personaPresentation={avatarStageProps.personaPresentation}
+              onControllerReady={avatarStageProps.onControllerReady}
+              avatarMode={avatarMode}
+              avatarUrl={avatarUrl}
+              difficultyLevel={difficulty}
               size="lg"
               className="flex-1 justify-center px-6 py-8"
             />

@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { DEFAULT_CLINICAL_CATEGORIES } from "@/modules/session/adapters";
 
+export const maxDuration = 30;
+
 const COACH_HINT_MODEL =
   process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash";
 const COACH_HINT_TIMEOUT_MS = 8000;

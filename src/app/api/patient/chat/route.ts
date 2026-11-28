@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+export const maxDuration = 30;
+
 const ChatRequestSchema = z.object({
   roleName: z.string().min(1),
   patientName: z.string().min(1),

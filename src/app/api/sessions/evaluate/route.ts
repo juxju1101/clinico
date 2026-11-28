@@ -9,6 +9,8 @@ import {
   type SessionFeedback,
 } from "@/db/schema";
 
+export const maxDuration = 30;
+
 const TranscriptTurnSchema = z.object({
   speaker: z.enum(["student", "patient", "system"]),
   text: z.string(),
