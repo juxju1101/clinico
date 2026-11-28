@@ -1,13 +1,14 @@
 import { GoogleGenAI } from "@google/genai";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { createDeepSeekChat, readDeepSeekConfig } from "@/modules/llm/deepseek";
 import { DEFAULT_CLINICAL_CATEGORIES } from "@/modules/session/adapters";
 
 export const maxDuration = 30;
 
-const COACH_HINT_MODEL =
-  process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash";
-const COACH_HINT_TIMEOUT_MS = 8000;
+const COACH_HINT_TIMEOUT_MS = 3500;
+const COACH_HINT_MAX_TOKENS = 250;
+const GEMINI_FALLBACK_MODEL = "gemini-2.5-flash";
 
 const CoachHintRequestSchema = z.object({
   transcript: z
@@ -24,14 +25,11 @@ const CoachHintRequestSchema = z.object({
 });
 
 const COACH_SYSTEM_INSTRUCTION = [
-  "You are a concise, Socratic clinical skills preceptor observing a medical student's live patient interview.",
-  "Your job is to offer ONE short Socratic coaching hint (strictly ONE sentence, max 22 words) guiding the student toward an unexplored clinical history area.",
-  "Strict rules:",
-  "- NEVER mention, hint at, or spoil any diagnosis, differential diagnosis, or medical conclusion.",
-  "- NEVER speak as the patient or write dialogue for the patient.",
-  "- Frame the hint as a gentle, open-ended question or prompt about what history category to explore next.",
-  "- Output strictly valid JSON with keys: {\"hint\": string, \"targetTopic\": string}.",
-].join("\n");
+  "You are a concise Socratic clinical preceptor observing a medical interview.",
+  "Return ONE short Socratic coaching hint (1 sentence, <=22 words) guiding the student to an unexplored history area.",
+  "Rules: NEVER reveal or hint at a diagnosis; NEVER speak as the patient; frame as an open question.",
+  'Output strictly valid JSON: {"hint": string, "targetTopic": string}.',
+].join(" ");
 
 function extractJsonObject(
   raw: string
@@ -64,6 +62,93 @@ function normalizeSingleSentenceHint(rawHint: string): string {
   return firstSentenceMatch ? firstSentenceMatch[0].trim() : stripped;
 }
 
+/**
+ * Instant deterministic fallback hint prioritized from unrevealed red-flag or
+ * high-priority clinical history categories so Coach Hints never hang or time out.
+ */
+function buildDeterministicFallbackHint(topics: string[]): {
+  hint: string;
+  targetTopic: string;
+} {
+  const prioritized =
+    topics.find((t) => /red[\s_-]?flag/i.test(t)) ??
+    topics[0] ??
+    "Clinical History";
+  const key = prioritized.toLowerCase().replace(/[_-]+/g, " ").trim();
+
+  const templates: Record<string, string> = {
+    "red flag":
+      "Have you screened for any red-flag symptoms or warning signs that could change clinical urgency?",
+    "chief complaint":
+      "What open-ended question could help clarify the patient's main concern in their own words?",
+    hpi:
+      "What details about onset, timing, severity, or modifying factors haven't you explored yet?",
+    pmh:
+      "Have you asked about relevant past medical or surgical history that might inform this presentation?",
+    "past medical history":
+      "Have you asked about relevant past medical or surgical history that might inform this presentation?",
+    medications:
+      "What current medications, over-the-counter remedies, or recent changes haven't you asked about yet?",
+    allergies:
+      "Have you checked whether the patient has any medication or environmental allergies?",
+    "family history":
+      "Could there be relevant family history you haven't asked the patient about yet?",
+    "social history":
+      "Have you explored lifestyle, occupation, or social factors that could be relevant here?",
+    "review of systems":
+      "Which associated symptoms or review-of-systems areas haven't you checked yet?",
+  };
+
+  const hint =
+    templates[key] ??
+    `What haven't you asked yet to explore the patient's ${key}?`;
+  return { hint, targetTopic: prioritized };
+}
+
+async function generateHintWithLlm(prompt: string): Promise<{
+  rawText: string;
+  model: string;
+}> {
+  const deepseekKey = process.env.DEEPSEEK_API_KEY?.trim();
+  if (deepseekKey) {
+    const config = readDeepSeekConfig({
+      ...process.env,
+      DEEPSEEK_THINKING: "none",
+      DEEPSEEK_TIMEOUT_MS: String(COACH_HINT_TIMEOUT_MS),
+    });
+    const chat = createDeepSeekChat(config, {
+      temperature: 0.4,
+      maxOutputTokens: COACH_HINT_MAX_TOKENS,
+    });
+    const res = await chat.chat([
+      { role: "system", content: COACH_SYSTEM_INSTRUCTION },
+      { role: "user", content: prompt },
+    ]);
+    return { rawText: res.content.trim(), model: config.model };
+  }
+
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  if (geminiKey) {
+    const model = GEMINI_FALLBACK_MODEL;
+    const ai = new GoogleGenAI({ apiKey: geminiKey });
+    const response = await ai.models.generateContent({
+      model,
+      contents: prompt,
+      config: {
+        systemInstruction: COACH_SYSTEM_INSTRUCTION,
+        temperature: 0.4,
+        maxOutputTokens: COACH_HINT_MAX_TOKENS,
+        responseMimeType: "application/json",
+        thinkingConfig: { thinkingBudget: 0 },
+        abortSignal: AbortSignal.timeout(COACH_HINT_TIMEOUT_MS),
+      },
+    });
+    return { rawText: response.text?.trim() ?? "", model };
+  }
+
+  throw new Error("No LLM API key configured for coach hint");
+}
+
 export async function POST(request: Request) {
   let parsedBody: z.infer<typeof CoachHintRequestSchema>;
   try {
@@ -83,87 +168,42 @@ export async function POST(request: Request) {
     );
   }
 
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) {
-    return NextResponse.json(
-      { error: "GEMINI_API_KEY is not configured on the server." },
-      { status: 503 }
-    );
-  }
-
   const topics =
     parsedBody.openTopics && parsedBody.openTopics.length > 0
       ? parsedBody.openTopics
       : [...DEFAULT_CLINICAL_CATEGORIES];
 
-  const recentTurns = parsedBody.transcript.slice(-16);
+  const recentTurns = parsedBody.transcript.slice(-10);
   const formattedTranscript =
     recentTurns.length > 0
       ? recentTurns
           .map(
             (t) =>
-              `${t.speaker === "student" ? "Student" : "Patient"}: ${t.text.trim()}`
+              `${t.speaker === "student" ? "S" : "P"}: ${t.text.trim().slice(0, 300)}`
           )
           .join("\n")
-      : "(Interview has just started; no turns recorded yet.)";
+      : "(Interview just started.)";
 
   const prompt = [
-    `Open clinical history categories to consider: ${topics.join(", ")}`,
-    parsedBody.difficultyLevel
-      ? `Observed patient resistance level (1-10): ${parsedBody.difficultyLevel}`
-      : null,
-    "",
-    "Recent transcript:",
+    `Open areas (priority order): ${topics.slice(0, 8).join(", ")}`,
+    parsedBody.difficultyLevel ? `Difficulty: ${parsedBody.difficultyLevel}/10` : null,
     formattedTranscript,
-    "",
-    'Return JSON {"hint": "<1 Socratic sentence>", "targetTopic": "<one category from the list>"}.',
+    'Return JSON {"hint":"<1 Socratic sentence>","targetTopic":"<area>"}.',
   ]
     .filter(Boolean)
     .join("\n");
 
   const startMs = Date.now();
   try {
-    const ai = new GoogleGenAI({ apiKey });
-    let response;
-    const callModel = () =>
-      ai.models.generateContent({
-        model: COACH_HINT_MODEL,
-        contents: prompt,
-        config: {
-          systemInstruction: COACH_SYSTEM_INSTRUCTION,
-          temperature: 0.4,
-          maxOutputTokens: 256,
-          responseMimeType: "application/json",
-          thinkingConfig: { thinkingBudget: 0 },
-          abortSignal: AbortSignal.timeout(COACH_HINT_TIMEOUT_MS),
-        },
-      });
+    const { rawText, model } = await Promise.race([
+      generateHintWithLlm(prompt),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("Coach hint LLM timeout")), COACH_HINT_TIMEOUT_MS)
+      ),
+    ]);
 
-    try {
-      response = await callModel();
-    } catch (firstErr) {
-      const errName = firstErr instanceof Error ? firstErr.name : "";
-      const msg = firstErr instanceof Error ? firstErr.message : "";
-      const isTimeout =
-        errName === "TimeoutError" ||
-        errName === "AbortError" ||
-        msg.includes("aborted") ||
-        msg.includes("timed out");
-      if (isTimeout) throw firstErr;
-
-      const isTransient =
-        msg.includes("ENETUNREACH") ||
-        msg.includes("fetch failed") ||
-        msg.includes("ECONNRESET") ||
-        msg.includes("ETIMEDOUT");
-      if (!isTransient) throw firstErr;
-      await new Promise((r) => setTimeout(r, 300));
-      response = await callModel();
-    }
-
-    const rawText = response.text?.trim() ?? "";
     const parsed = extractJsonObject(rawText);
-    const fallbackTopic = topics[0] ?? "Clinical History";
+    const fallback = buildDeterministicFallbackHint(topics);
     const cleanedPlainText = rawText
       .replace(/^```json\s*/i, "")
       .replace(/^```\s*/i, "")
@@ -173,35 +213,31 @@ export async function POST(request: Request) {
       parsed?.hint?.trim() ||
       (cleanedPlainText.length > 0 && !cleanedPlainText.startsWith("{")
         ? cleanedPlainText
-        : `What haven't you asked yet about the patient's ${fallbackTopic.toLowerCase()}?`);
+        : fallback.hint);
     const hint = normalizeSingleSentenceHint(candidateHint);
-    const targetTopic = parsed?.targetTopic?.trim() || fallbackTopic;
+    const targetTopic = parsed?.targetTopic?.trim() || fallback.targetTopic;
 
     return NextResponse.json(
       {
         hint,
         targetTopic,
         latencyMs: Date.now() - startMs,
-        model: COACH_HINT_MODEL,
+        model,
       },
       { status: 200, headers: { "Cache-Control": "no-store" } }
     );
   } catch (err) {
-    console.error("[/api/voice/coach-hint] generation failed:", err);
-    const errName = err instanceof Error ? err.name : "";
-    const errMsg = err instanceof Error ? err.message : "";
-    const isTimeout =
-      errName === "TimeoutError" ||
-      errName === "AbortError" ||
-      errMsg.includes("aborted") ||
-      errMsg.includes("timed out");
+    console.warn("[/api/voice/coach-hint] using deterministic fallback:", err instanceof Error ? err.message : err);
+    const fallback = buildDeterministicFallbackHint(topics);
     return NextResponse.json(
       {
-        error: isTimeout
-          ? `Coach hint timed out after ${COACH_HINT_TIMEOUT_MS / 1000}s. Please try again.`
-          : "Failed to generate Socratic coaching hint.",
+        hint: fallback.hint,
+        targetTopic: fallback.targetTopic,
+        latencyMs: Date.now() - startMs,
+        model: "deterministic-fallback",
+        fallback: true,
       },
-      { status: isTimeout ? 504 : 502, headers: { "Cache-Control": "no-store" } }
+      { status: 200, headers: { "Cache-Control": "no-store" } }
     );
   }
 }

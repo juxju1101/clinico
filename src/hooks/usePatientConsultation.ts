@@ -744,12 +744,16 @@ export function usePatientConsultation() {
   const openTopics = useMemo(() => {
     if (facts.length > 0) {
       const revealedSet = new Set(revealedFactIds);
+      const unrevealed = facts
+        .filter((f) => !revealedSet.has(f.id))
+        .sort((a, b) => {
+          const aPriority = a.category === "red_flag" ? 2 : a.isCritical ? 1 : 0;
+          const bPriority = b.category === "red_flag" ? 2 : b.isCritical ? 1 : 0;
+          if (aPriority !== bPriority) return bPriority - aPriority;
+          return (b.points ?? 0) - (a.points ?? 0);
+        });
       const unrevealedCategories = Array.from(
-        new Set(
-          facts
-            .filter((f) => !revealedSet.has(f.id))
-            .map((f) => f.category.replace(/_/g, " "))
-        )
+        new Set(unrevealed.map((f) => f.category.replace(/_/g, " ")))
       );
       if (unrevealedCategories.length > 0) return unrevealedCategories;
     }

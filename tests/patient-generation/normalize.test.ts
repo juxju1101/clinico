@@ -214,4 +214,27 @@ describe("medical ground truth is never modified", () => {
   test("a non-object input is returned unchanged", () => {
     assert.deepEqual(repairModelOutput("text"), { value: "text", repairs: [] });
   });
+
+  test("unknown properties on strict schema objects are stripped and reported", () => {
+    const doc: any = baseCase();
+    doc.medical.clinicalAssessment.notes = "extra model field";
+    doc.medical.facts[0].extraField = true;
+    const { value, repairs } = repairModelOutput(doc) as any;
+    assert.equal("notes" in value.medical.clinicalAssessment, false);
+    assert.equal("extraField" in value.medical.facts[0], false);
+    assert.equal(validatePatientCase(value).ok, true);
+    assert.ok(repairs.some((r: any) => r.path === "/medical/clinicalAssessment/notes"));
+    assert.ok(repairs.some((r: any) => r.path === "/medical/facts/0/extraField"));
+  });
+
+  test("duplicate essentialFactIds and already-valid duplicate topics are deduplicated", () => {
+    const doc: any = baseCase();
+    doc.medical.clinicalAssessment.essentialFactIds = ["fact-a", "fact-a"];
+    doc.medical.facts[0].topics = ["chief_complaint", "chief_complaint"];
+    const { value, repairs } = repairModelOutput(doc) as any;
+    assert.deepEqual(value.medical.clinicalAssessment.essentialFactIds, ["fact-a"]);
+    assert.deepEqual(value.medical.facts[0].topics, ["chief_complaint"]);
+    assert.equal(validatePatientCase(value).ok, true);
+    assert.ok(repairs.some((r: any) => r.path === "/medical/clinicalAssessment/essentialFactIds"));
+  });
 });

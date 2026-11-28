@@ -51,6 +51,7 @@ export function repairModelOutput(input: unknown): RepairResult {
   const doc = structuredClone(input);
 
   removeNulls(doc, "", repairs);
+  stripUnknownProperties(doc, PATIENT_CASE_SCHEMA as Record<string, any>, PATIENT_CASE_SCHEMA as Record<string, any>, "", repairs);
 
   const facts = doc.medical?.facts;
   if (Array.isArray(facts)) {
@@ -108,7 +109,71 @@ export function repairModelOutput(input: unknown): RepairResult {
     }
   }
 
+  dedupeStringArray(doc.medical?.clinicalAssessment, "essentialFactIds", "/medical/clinicalAssessment/essentialFactIds", repairs);
+  dedupeStringArray(doc.medical?.clinicalAssessment, "differentialDiagnoses", "/medical/clinicalAssessment/differentialDiagnoses", repairs);
+
   return { value: doc, repairs };
+}
+
+function resolveSchemaNode(schemaNode: Record<string, any> | undefined, rootSchema: Record<string, any>): Record<string, any> | undefined {
+  if (!schemaNode) return undefined;
+  if (typeof schemaNode.$ref === "string" && schemaNode.$ref.startsWith("#/$defs/")) {
+    const defName = schemaNode.$ref.slice("#/$defs/".length);
+    return rootSchema.$defs?.[defName];
+  }
+  return schemaNode;
+}
+
+function stripUnknownProperties(
+  node: unknown,
+  rawSchemaNode: Record<string, any> | undefined,
+  rootSchema: Record<string, any>,
+  path: string,
+  repairs: Repair[]
+): void {
+  const schemaNode = resolveSchemaNode(rawSchemaNode, rootSchema);
+  if (!schemaNode) return;
+
+  if (Array.isArray(node)) {
+    if (schemaNode.items) {
+      node.forEach((child, i) => stripUnknownProperties(child, schemaNode.items, rootSchema, `${path}/${i}`, repairs));
+    }
+    return;
+  }
+
+  if (!isObject(node)) return;
+  const props = schemaNode.properties as Record<string, any> | undefined;
+  if (schemaNode.additionalProperties === false && props) {
+    for (const key of Object.keys(node)) {
+      if (!(key in props)) {
+        repairs.push({
+          path: `${path}/${key}`,
+          action: "removed unknown property not allowed by schema",
+          from: node[key],
+        });
+        delete node[key];
+      }
+    }
+  }
+
+  if (props) {
+    for (const key of Object.keys(node)) {
+      if (key in props) {
+        stripUnknownProperties(node[key], props[key], rootSchema, `${path}/${key}`, repairs);
+      }
+    }
+  }
+}
+
+function dedupeStringArray(container: unknown, key: string, path: string, repairs: Repair[]): void {
+  if (!isObject(container)) return;
+  const list = container[key];
+  if (!Array.isArray(list)) return;
+  const deduped = [...new Set(list)];
+  if (deduped.length !== list.length) {
+    repairs.push({ path, action: "removed duplicate items", from: list.length, to: deduped.length });
+    container[key] = deduped;
+  }
 }
 
 function removeNulls(node: unknown, path: string, repairs: Repair[]): void {
@@ -170,7 +235,13 @@ function repairTagList(container: Record<string, any>, key: string, path: string
     changed = true;
     return repaired;
   });
-  if (changed) container[key] = [...new Set(fixed)];
+  const deduped = [...new Set(fixed)];
+  if (changed || deduped.length !== fixed.length) {
+    if (!changed && deduped.length !== fixed.length) {
+      repairs.push({ path, action: "removed duplicate tags", from: fixed.length, to: deduped.length });
+    }
+    container[key] = deduped;
+  }
 }
 
 /**
