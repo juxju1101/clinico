@@ -1,13 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  Lock,
-} from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { FactItem } from "@/types/patient";
 
@@ -130,17 +124,12 @@ export function FactSheetPanel({
   };
 
   return (
-    <div
-      className={cn(
-        "flex flex-col gap-3 rounded-none border border-white/[0.08] bg-[#0B0E11] p-4",
-        className
-      )}
-    >
-      <div className="flex items-center justify-between border-b border-white/[0.08] pb-2.5">
+    <div className={cn("flex flex-col", className)}>
+      <div className="flex items-baseline justify-between border-b border-white/[0.08] pb-3">
         <div className="flex items-center gap-2">
           <span className="h-[5px] w-[5px] rounded-full bg-[#C2F038]" />
-          <h3 className="text-xs font-medium uppercase tracking-[0.12em] text-[#F3F5F7]">
-            Clinical Fact Sheet
+          <h3 className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#9BA3AE]">
+            Anamnesis Findings
           </h3>
         </div>
         <span className="font-mono text-xs tabular-nums text-[#C2F038]">
@@ -148,7 +137,7 @@ export function FactSheetPanel({
         </span>
       </div>
 
-      <div className="flex flex-col divide-y divide-white/[0.08] border border-white/[0.08]">
+      <div className="flex flex-col divide-y divide-white/[0.08] border-b border-white/[0.08]">
         {groupedDomains.map(({ domain, facts: domainFacts }) => {
           const isCollapsed = Boolean(collapsedSections[domain.id]);
           const domainRevealedCount = domainFacts.filter((f) =>
@@ -160,13 +149,13 @@ export function FactSheetPanel({
             <section
               key={domain.id}
               aria-label={domain.title}
-              className="bg-[#0B0E11]"
+              className="bg-transparent"
             >
               <button
                 type="button"
                 onClick={() => toggleSection(domain.id)}
                 aria-expanded={!isCollapsed}
-                className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors hover:bg-[#11151A]"
+                className="flex w-full items-center justify-between gap-2 py-3 text-left transition-colors hover:text-[#F3F5F7]"
               >
                 <div className="flex items-center gap-2">
                   {isCollapsed ? (
@@ -200,17 +189,16 @@ export function FactSheetPanel({
                         <li
                           key={fact.id}
                           data-fact-state="locked"
-                          className="flex items-start gap-2.5 bg-[#0B0E11] px-3 py-2.5 text-xs text-[#646D78]"
+                          className="flex items-start gap-3 py-2.5 pl-5 pr-2 text-xs text-[#646D78]"
                         >
-                          <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#646D78]" />
+                          <span className="mt-1.5 h-[4px] w-[4px] shrink-0 rounded-full bg-white/[0.14]" />
                           <div className="flex flex-1 flex-col gap-1.5">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="font-mono text-[11px] text-[#646D78]">
                                 Undiscovered history item — explore via anamnesis
                               </span>
                               {isRedFlag && (
-                                <span className="inline-flex items-center gap-1 rounded-[2px] border border-rose-500/30 px-1.5 py-0.5 font-mono text-[10px] text-rose-400">
-                                  <AlertTriangle className="h-2.5 w-2.5" />
+                                <span className="font-mono text-[10px] uppercase tracking-wider text-rose-400">
                                   Red Flag
                                 </span>
                               )}
@@ -232,19 +220,19 @@ export function FactSheetPanel({
                         <li
                           key={fact.id}
                           data-fact-state="missed"
-                          className="flex items-start gap-2.5 bg-[#11151A] px-3 py-2.5 text-xs text-[#F3F5F7]"
+                          className="flex items-start gap-3 border-l-2 border-l-amber-400/70 bg-[#11151A] py-2.5 pl-4 pr-3 text-xs text-[#F3F5F7]"
                         >
-                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                          <span className="mt-1.5 h-[5px] w-[5px] shrink-0 rounded-full bg-amber-400" />
                           <div className="flex flex-1 flex-col gap-0.5">
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2.5">
                               <span className="font-medium text-[#F3F5F7]">
                                 {fact.label}
                               </span>
-                              <span className="rounded-[2px] border border-amber-500/30 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
+                              <span className="font-mono text-[10px] uppercase tracking-wider text-amber-300">
                                 Missed
                               </span>
                               {isRedFlag && (
-                                <span className="rounded-[2px] border border-rose-500/30 px-1.5 py-0.5 font-mono text-[10px] text-rose-400">
+                                <span className="font-mono text-[10px] uppercase tracking-wider text-rose-400">
                                   Red Flag
                                 </span>
                               )}
@@ -261,16 +249,16 @@ export function FactSheetPanel({
                       <li
                         key={fact.id}
                         data-fact-state="revealed"
-                        className="flex items-start gap-2.5 border-l-2 border-l-[#C2F038] bg-[#11151A] px-3 py-2.5 text-xs text-[#F3F5F7]"
+                        className="flex items-start gap-3 border-l-2 border-l-[#C2F038] bg-[#11151A] py-2.5 pl-4 pr-3 text-xs text-[#F3F5F7]"
                       >
-                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C2F038]" />
+                        <span className="mt-1.5 h-[5px] w-[5px] shrink-0 rounded-full bg-[#C2F038]" />
                         <div className="flex flex-1 flex-col gap-0.5">
-                          <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2.5">
                             <span className="font-medium text-[#F3F5F7]">
                               {fact.label}
                             </span>
                             {isRedFlag && (
-                              <span className="rounded-[2px] border border-rose-500/30 px-1.5 py-0.5 font-mono text-[10px] text-rose-400">
+                              <span className="font-mono text-[10px] uppercase tracking-wider text-rose-400">
                                 Red Flag
                               </span>
                             )}

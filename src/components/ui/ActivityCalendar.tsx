@@ -1,11 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { StoredChatSession } from "@/lib/chat-sessions";
 import { resolveSessionMetrics } from "@/lib/profile-stats";
-import { Panel } from "./Panel";
 
 export interface ActivityCalendarProps {
   sessions: StoredChatSession[];
@@ -98,27 +97,28 @@ export function ActivityCalendar({
   );
 
   return (
-    <Panel
-      variant="elevated"
-      className={cn("space-y-4", compact ? "p-4" : "p-6", className)}
+    <section
+      aria-label="Session calendar"
+      className={cn(
+        "space-y-5 border-t border-white/[0.08]",
+        compact ? "pt-6" : "pt-8",
+        className
+      )}
     >
       {/* Header + Month Navigation */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
-        <div className="flex items-center gap-2">
-          <CalendarDays className="h-4 w-4 text-[#9BA3AE]" />
-          <div>
-            <h2
-              className={cn(
-                "font-medium text-[#F3F5F7]",
-                compact ? "text-xs" : "text-sm"
-              )}
-            >
-              Learning Calendar
-            </h2>
-            <p className="text-[11px] text-[#646D78]">
-              Started &amp; completed consultations by date
-            </p>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+            Cadence Archive
+          </span>
+          <h2
+            className={cn(
+              "mt-0.5 font-normal text-[#F3F5F7]",
+              compact ? "text-xs" : "text-sm"
+            )}
+          >
+            Session calendar
+          </h2>
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -126,18 +126,18 @@ export function ActivityCalendar({
             type="button"
             onClick={() => setMonthOffset((o) => o - 1)}
             aria-label="Previous month"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.12] bg-[#0B0E11] text-[#9BA3AE] transition-colors hover:border-white/[0.28] hover:text-[#F3F5F7]"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.14] bg-transparent text-[#9BA3AE] transition-colors hover:border-white/[0.28] hover:text-[#F3F5F7]"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
           </button>
-          <span className="min-w-[116px] text-center font-mono text-xs font-medium text-[#F3F5F7]">
+          <span className="min-w-[116px] text-center font-mono text-xs font-normal text-[#F3F5F7]">
             {MONTH_NAMES[viewMonth]} {viewYear}
           </span>
           <button
             type="button"
             onClick={() => setMonthOffset((o) => o + 1)}
             aria-label="Next month"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.12] bg-[#0B0E11] text-[#9BA3AE] transition-colors hover:border-white/[0.28] hover:text-[#F3F5F7]"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.14] bg-transparent text-[#9BA3AE] transition-colors hover:border-white/[0.28] hover:text-[#F3F5F7]"
           >
             <ChevronRight className="h-3.5 w-3.5" />
           </button>
@@ -145,7 +145,7 @@ export function ActivityCalendar({
       </div>
 
       {/* Legend */}
-      <div className="flex items-center gap-4 text-[11px] text-[#646D78]">
+      <div className="flex items-center gap-4 font-mono text-[10px] uppercase tracking-[0.1em] text-[#646D78]">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-[5px] w-[5px] rounded-full bg-[#9BA3AE]" />
           Started
@@ -186,13 +186,13 @@ export function ActivityCalendar({
               onClick={() => setSelectedIsoDate(iso)}
               aria-label={`Select ${iso}`}
               className={cn(
-                "flex flex-col items-center justify-center gap-1 rounded-[2px] border transition-colors",
+                "flex flex-col items-center justify-center gap-1 rounded-none border transition-colors",
                 compact ? "h-9 text-[11px]" : "h-10 text-xs",
                 isSelected
-                  ? "border-[#C2F038] bg-[#0B0E11] font-medium text-[#F3F5F7]"
+                  ? "border-[#C2F038] bg-[#11151A] font-medium text-[#F3F5F7]"
                   : isToday
-                    ? "border-white/[0.24] bg-[#0B0E11] text-[#F3F5F7]"
-                    : "border-white/[0.08] bg-[#0B0E11] text-[#646D78] hover:border-white/[0.18] hover:text-[#9BA3AE]"
+                    ? "border-white/[0.24] bg-transparent text-[#F3F5F7]"
+                    : "border-white/[0.08] bg-transparent text-[#646D78] hover:border-white/[0.18] hover:text-[#9BA3AE]"
               )}
             >
               <span className="font-mono tabular-nums">{day}</span>
@@ -209,24 +209,23 @@ export function ActivityCalendar({
         })}
       </div>
 
-      {/* Selected Day Log */}
-      <div className="space-y-2 border-t border-white/[0.08] pt-3">
+      {/* Selected Day Log (Frameless hairline rows) */}
+      <div className="space-y-2.5 pt-1">
         <div className="flex items-center justify-between">
-          <span className="font-mono text-[11px] font-medium tabular-nums text-[#F3F5F7]">
+          <span className="font-mono text-[11px] tabular-nums text-[#F3F5F7]">
             {activeIsoDate}
           </span>
           <span className="font-mono text-[10px] tabular-nums text-[#646D78]">
-            {selectedEvents.length} activity{" "}
-            {selectedEvents.length === 1 ? "entry" : "entries"}
+            {selectedEvents.length} {selectedEvents.length === 1 ? "entry" : "entries"}
           </span>
         </div>
 
         {selectedEvents.length === 0 ? (
-          <p className="text-xs text-[#646D78]">
-            No consultations started or completed on this day.
+          <p className="border-t border-white/[0.08] py-3 text-xs text-[#646D78]">
+            No consultations recorded on this date.
           </p>
         ) : (
-          <ul className="divide-y divide-white/[0.08] border border-white/[0.08] bg-[#0B0E11]">
+          <ul className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
             {selectedEvents.map((evt, idx) => {
               const metrics =
                 evt.kind === "completed"
@@ -235,10 +234,10 @@ export function ActivityCalendar({
               return (
                 <li
                   key={`${evt.session.id}-${evt.kind}-${idx}`}
-                  className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                  className="flex items-center justify-between gap-2 py-2.5 text-xs"
                 >
                   <div className="min-w-0">
-                    <span className="font-medium text-[#F3F5F7]">
+                    <span className="font-normal text-[#F3F5F7]">
                       {evt.session.patientName}
                     </span>
                     <span className="text-[#646D78]">
@@ -265,6 +264,6 @@ export function ActivityCalendar({
           </ul>
         )}
       </div>
-    </Panel>
+    </section>
   );
 }

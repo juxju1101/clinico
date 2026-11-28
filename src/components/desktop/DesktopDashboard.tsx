@@ -1,15 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight, History, Stethoscope } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import {
   getChatSessionsServerSnapshot,
   getChatSessionsSnapshot,
   isUnfinishedSessionStatus,
   subscribeChatSessions,
-  type StoredChatSession,
 } from "@/lib/chat-sessions";
 import {
   PRACTITIONER_ROLES,
@@ -31,20 +30,11 @@ import {
   ChatTranscript,
   DesktopFrame,
   DesktopHeader,
-  Panel,
+  LidarDotMatrix,
   TimerBadge,
-  ViewfinderFrame,
   buttonVariants,
 } from "@/components/ui";
 import { cn } from "@/lib/utils";
-
-type DesktopView = "home" | "past-chats";
-
-function formatScanDuration(seconds: number): string {
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.max(0, Math.floor(seconds % 60));
-  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-}
 
 export function DesktopDashboard() {
   const router = useRouter();
@@ -54,14 +44,13 @@ export function DesktopDashboard() {
     getChatSessionsServerSnapshot
   );
 
-  const [view, setView] = useState<DesktopView>("home");
-  const [selectedRole, setSelectedRole] = useState<PractitionerRole | null>(
-    null
+  const [selectedRole, setSelectedRole] = useState<PractitionerRole>(
+    () => PRACTITIONER_ROLES[0]
   );
   const [customizer, setCustomizer] = useState<CaseCustomizerState>(
     INITIAL_CUSTOMIZER_STATE
   );
-  const [selectedPastChatId, setSelectedPastChatId] = useState<string | null>(
+  const [expandedSessionId, setExpandedSessionId] = useState<string | null>(
     null
   );
   const [availableCases, setAvailableCases] = useState<ProductionCaseEntry[]>(
@@ -79,7 +68,7 @@ export function DesktopDashboard() {
   }, []);
 
   async function handleStartConsultation() {
-    if (!selectedRole || isLaunching) return;
+    if (isLaunching) return;
     setIsLaunching(true);
     setLaunchKind("start");
     try {
@@ -125,7 +114,7 @@ export function DesktopDashboard() {
   }
 
   async function handleSurpriseMe() {
-    if (!selectedRole || isLaunching) return;
+    if (isLaunching) return;
     const surprise = buildSurpriseMeOptions(selectedRole.id);
     setCustomizer((prev) => ({
       ...prev,
@@ -166,362 +155,264 @@ export function DesktopDashboard() {
     [sessions]
   );
 
-  const activePastChat = useMemo<StoredChatSession | undefined>(() => {
-    if (unfinishedSessions.length === 0) return undefined;
-    return (
-      unfinishedSessions.find((s) => s.id === selectedPastChatId) ??
-      unfinishedSessions[0]
-    );
-  }, [unfinishedSessions, selectedPastChatId]);
-
-  const SelectedIcon = selectedRole?.icon;
-
   return (
     <DesktopFrame label="Practitioner desktop dashboard">
-      <DesktopHeader
-        brand="AVELIOS"
-        subtitle={view === "past-chats" ? "Scan Log" : "Clinical Simulation"}
-        backLabel={view === "past-chats" ? "Dashboard" : undefined}
-        onBack={view === "past-chats" ? () => setView("home") : undefined}
-        right={
-          view === "past-chats" ? (
-            <span className="font-mono text-xs tabular-nums text-[#646D78]">
-              {unfinishedSessions.length} active
-            </span>
-          ) : null
-        }
-      />
+      <DesktopHeader brand="AVELIOS" subtitle="Clinical Simulation" />
 
-      {/* VIEW 1: Architectural Role Spec-Rows + Razor-Sharp Configuration Panel */}
-      {view === "home" && (
-        <main className="grid w-full flex-1 grid-cols-1 gap-10 px-6 py-8 sm:px-8 lg:grid-cols-12 lg:gap-12 lg:px-12">
-          {/* Left Column: Practitioner Roles Spec-Row List + Continue */}
-          <div className="flex flex-col justify-between gap-10 lg:col-span-7 xl:col-span-8">
-            <section aria-label="Role selection">
-              <div className="mb-6 flex items-baseline justify-between border-b border-white/[0.08] pb-4">
-                <div>
-                  <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#646D78]">
-                    01 / Clinical Discipline
-                  </span>
-                  <h1 className="mt-1 text-2xl font-light tracking-[-0.02em] text-[#F3F5F7] lg:text-3xl">
-                    Select Role
-                  </h1>
-                </div>
-                <span className="font-mono text-xs tabular-nums text-[#646D78]">
-                  {PRACTITIONER_ROLES.length} specialties
-                </span>
-              </div>
-
-              <ul className="divide-y divide-white/[0.08] border-b border-white/[0.08]">
-                {PRACTITIONER_ROLES.map((role, index) => {
-                  const Icon = role.icon;
-                  const isSelected = selectedRole?.id === role.id;
-                  return (
-                    <li key={role.id}>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedRole(role)}
-                        className={cn(
-                          "group flex w-full items-center justify-between gap-4 px-3 py-4 text-left transition-colors",
-                          isSelected
-                            ? "bg-[#11151A] text-[#F3F5F7]"
-                            : "bg-transparent text-[#9BA3AE] hover:bg-[#11151A]/60 hover:text-[#F3F5F7]"
-                        )}
-                      >
-                        <div className="flex min-w-0 items-center gap-4">
-                          <span className="w-6 shrink-0 font-mono text-[11px] tabular-nums text-[#646D78]">
-                            {String(index + 1).padStart(2, "0")}
-                          </span>
-                          <span
-                            className={cn(
-                              "h-[5px] w-[5px] shrink-0 rounded-full transition-colors",
-                              isSelected
-                                ? "bg-[#C2F038]"
-                                : "bg-white/[0.14] group-hover:bg-white/[0.35]"
-                            )}
-                          />
-                          <Icon
-                            className={cn(
-                              "h-4 w-4 shrink-0 transition-colors",
-                              isSelected ? "text-[#F3F5F7]" : "text-[#646D78]"
-                            )}
-                          />
-                          <div className="min-w-0">
-                            <div className="text-sm font-medium text-[#F3F5F7]">
-                              {role.name}
-                            </div>
-                            <p className="truncate text-xs text-[#646D78]">
-                              {role.subtitle}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex shrink-0 items-center gap-3">
-                          <span className="hidden font-mono text-[11px] uppercase tracking-wider text-[#646D78] sm:inline">
-                            {isSelected ? "Active" : "Select"}
-                          </span>
-                          <ChevronRight
-                            className={cn(
-                              "h-4 w-4 transition-transform group-hover:translate-x-0.5",
-                              isSelected ? "text-[#C2F038]" : "text-[#646D78]"
-                            )}
-                          />
-                        </div>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-
-            {/* Under role selection: "Continue where you started..." -> Past chats Scan-Log */}
-            <section aria-label="Continue where you started" className="pt-2">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#646D78]">
-                  Continue where you started
-                </h2>
-                <span className="font-mono text-[11px] tabular-nums text-[#646D78]">
-                  {unfinishedSessions.length} open
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setView("past-chats")}
-                className="group flex w-full items-center justify-between gap-4 border-y border-white/[0.08] px-3 py-4 text-left transition-colors hover:bg-[#11151A]"
-              >
-                <div className="flex items-center gap-4">
-                  <History className="h-4 w-4 text-[#9BA3AE]" />
-                  <div>
-                    <div className="text-sm font-medium text-[#F3F5F7]">
-                      Past chats
-                    </div>
-                    <p className="text-xs text-[#646D78]">
-                      {unfinishedSessions.length > 0
-                        ? `${unfinishedSessions.length} unfinished consultations in scan log`
-                        : "No unfinished consultations"}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 text-xs text-[#9BA3AE]">
-                  <span className="font-mono text-[11px] uppercase tracking-wider">
-                    Open Log
-                  </span>
-                  <ChevronRight className="h-4 w-4 text-[#646D78] transition-transform group-hover:translate-x-0.5 group-hover:text-[#F3F5F7]" />
-                </div>
-              </button>
-            </section>
-          </div>
-
-          {/* Right Column: Razor-Sharp #11151A Technical Configuration Container */}
-          <aside
-            aria-label="Consultation setup"
-            className="flex flex-col lg:col-span-5 xl:col-span-4"
+      <main className="grid w-full flex-1 grid-cols-1 gap-12 px-6 py-12 sm:px-8 lg:grid-cols-12 lg:items-start lg:gap-14 lg:px-12 lg:py-16">
+        {/* Left Column: Editorial Hero + Specialty Spec-Row List + Frameless Session Log Table */}
+        <div className="flex flex-col lg:col-span-7">
+          <section
+            aria-label="Clinical simulation overview"
+            className="relative overflow-hidden border-b border-white/[0.08] pb-10"
           >
-            <Panel
-              variant="elevated"
-              className="flex flex-1 flex-col justify-between gap-6 p-6 lg:p-7"
-            >
-              {selectedRole ? (
-                <div className="space-y-6">
-                  <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
-                    <div className="flex min-w-0 items-center gap-3.5">
-                      {SelectedIcon && (
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[2px] border border-white/[0.12] bg-[#0B0E11] text-[#F3F5F7]">
-                          <SelectedIcon className="h-4 w-4" />
-                        </div>
-                      )}
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="h-[5px] w-[5px] rounded-full bg-[#C2F038]" />
-                          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#9BA3AE]">
-                            Active Discipline
-                          </span>
-                        </div>
-                        <h2 className="mt-0.5 truncate text-base font-medium text-[#F3F5F7]">
-                          {selectedRole.name}
-                        </h2>
-                        <p className="truncate text-xs text-[#646D78]">
-                          {selectedRole.subtitle}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <CaseCustomizerPanel
-                    idPrefix="desktop"
-                    state={customizer}
-                    onChange={setCustomizer}
-                    availableCases={availableCases}
-                    isLaunching={isLaunching}
-                    launchKind={launchKind}
-                    onStartConsultation={() => void handleStartConsultation()}
-                    onSurpriseMe={() => void handleSurpriseMe()}
-                  />
-                </div>
-              ) : (
-                <ViewfinderFrame className="flex flex-1 flex-col items-center justify-center gap-3 bg-[#0B0E11] p-8 text-center">
-                  <Stethoscope className="h-5 w-5 text-[#646D78]" />
-                  <div className="max-w-xs space-y-1.5">
-                    <h2 className="text-sm font-medium text-[#F3F5F7]">
-                      Choose a Practitioner Role
-                    </h2>
-                    <p className="text-xs leading-relaxed text-[#646D78]">
-                      Select any specialty on the left to configure patient
-                      difficulty and start your consultation.
-                    </p>
-                  </div>
-                </ViewfinderFrame>
-              )}
-            </Panel>
-          </aside>
-        </main>
-      )}
-
-      {/* VIEW 2: Desktop Past Chats Scan-Log Table + Transcript Split */}
-      {view === "past-chats" && (
-        <main className="grid w-full flex-1 grid-cols-1 gap-8 px-6 py-8 sm:px-8 lg:grid-cols-12 lg:gap-10 lg:px-12">
-          <div className="space-y-4 lg:col-span-6 xl:col-span-6">
-            <div className="flex items-baseline justify-between border-b border-white/[0.08] pb-3">
-              <div>
-                <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#646D78]">
-                  Session Archive
-                </span>
-                <h1 className="mt-1 text-2xl font-light tracking-[-0.02em] text-[#F3F5F7]">
-                  Past chats
-                </h1>
+            <LidarDotMatrix variant="radial" className="-inset-x-6 -top-6" />
+            <div className="relative z-10">
+              <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#646D78]">
+                Clinical Simulation // Instrument
               </div>
-              <span className="font-mono text-xs tabular-nums text-[#646D78]">
-                {unfinishedSessions.length} records
+              <h1 className="mt-3 text-4xl font-light leading-[1.08] tracking-[-0.03em] text-[#F3F5F7] xl:text-5xl">
+                Every patient, assessed in real time.
+              </h1>
+              <p className="mt-4 max-w-lg text-sm leading-relaxed text-[#9BA3AE]">
+                Select a specialty, calibrate patient parameters, and run a live
+                voice or text consultation.
+              </p>
+            </div>
+          </section>
+
+          {/* 01 / Specialties Spec-Row List (No cards, no icons) */}
+          <section aria-label="Specialty selection" className="mt-12">
+            <div className="flex items-baseline justify-between border-b border-white/[0.08] pb-3">
+              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+                01 / Specialties
+              </span>
+              <span className="font-mono text-[11px] tabular-nums text-[#646D78]">
+                {String(PRACTITIONER_ROLES.length).padStart(2, "0")}
+              </span>
+            </div>
+
+            <ul className="divide-y divide-white/[0.08] border-b border-white/[0.08]">
+              {PRACTITIONER_ROLES.map((role) => {
+                const isSelected = selectedRole.id === role.id;
+                return (
+                  <li key={role.id}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedRole(role)}
+                      className={cn(
+                        "group flex w-full items-center justify-between gap-4 px-3 py-4 text-left transition-colors",
+                        isSelected
+                          ? "bg-[#11151A] text-[#F3F5F7]"
+                          : "bg-transparent text-[#9BA3AE] hover:bg-[#11151A]/50 hover:text-[#F3F5F7]"
+                      )}
+                    >
+                      <div className="flex min-w-0 items-center gap-3.5">
+                        <span
+                          className={cn(
+                            "h-[5px] w-[5px] shrink-0 rounded-full transition-colors",
+                            isSelected
+                              ? "bg-[#C2F038]"
+                              : "bg-white/[0.14] group-hover:bg-white/[0.35]"
+                          )}
+                        />
+                        <div className="min-w-0">
+                          <div className="text-[15px] font-normal text-[#F3F5F7]">
+                            {role.name}
+                          </div>
+                          <p className="mt-0.5 truncate text-xs text-[#646D78]">
+                            {role.subtitle}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-3">
+                        <span
+                          className={cn(
+                            "font-mono text-[10px] uppercase tracking-[0.12em]",
+                            isSelected ? "text-[#C2F038]" : "text-[#646D78]"
+                          )}
+                        >
+                          {isSelected ? "Active" : "Select"}
+                        </span>
+                        <ChevronRight
+                          className={cn(
+                            "h-4 w-4 transition-transform group-hover:translate-x-0.5",
+                            isSelected ? "text-[#C2F038]" : "text-[#646D78]"
+                          )}
+                        />
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+
+          {/* 02 / Frameless Session Log Table */}
+          <section aria-label="Session log" className="mt-14">
+            <div className="flex items-baseline justify-between border-b border-white/[0.08] pb-3">
+              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+                02 / Session Log
+              </span>
+              <span className="font-mono text-[11px] tabular-nums text-[#646D78]">
+                {unfinishedSessions.length} open
               </span>
             </div>
 
             {unfinishedSessions.length === 0 ? (
-              <div className="border-b border-white/[0.08] py-10 text-center text-xs text-[#646D78]">
-                No unfinished chats right now.
+              <div className="border-b border-white/[0.08] py-8 text-xs text-[#646D78]">
+                No in-progress consultations recorded.
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-left">
                   <thead>
                     <tr className="border-b border-white/[0.08] font-mono text-[10px] uppercase tracking-[0.12em] text-[#646D78]">
-                      <th className="py-2.5 pr-3 font-normal">Patient</th>
-                      <th className="py-2.5 pr-3 font-normal">Department</th>
-                      <th className="py-2.5 pr-3 font-normal">Difficulty</th>
-                      <th className="py-2.5 pr-3 font-normal">Duration</th>
-                      <th className="py-2.5 text-right font-normal">Action</th>
+                      <th className="py-3 pr-3 font-normal">Patient</th>
+                      <th className="py-3 pr-3 font-normal">Department</th>
+                      <th className="py-3 pr-3 font-normal">Level</th>
+                      <th className="py-3 pr-3 font-normal">Turns</th>
+                      <th className="py-3 text-right font-normal">Resume</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-white/[0.08]">
+                  <tbody className="divide-y divide-white/[0.08] border-b border-white/[0.08]">
                     {unfinishedSessions.map((session) => {
-                      const isSelected = activePastChat?.id === session.id;
+                      const isExpanded = expandedSessionId === session.id;
                       return (
-                        <tr
-                          key={session.id}
-                          onClick={() => setSelectedPastChatId(session.id)}
-                          className={cn(
-                            "cursor-pointer transition-colors",
-                            isSelected
-                              ? "bg-[#11151A]"
-                              : "hover:bg-[#11151A]/60"
-                          )}
-                        >
-                          <td className="py-3.5 pr-3">
-                            <div className="flex items-center gap-2.5">
-                              <span
-                                className={cn(
-                                  "h-[5px] w-[5px] shrink-0 rounded-full",
-                                  isSelected
-                                    ? "bg-[#C2F038]"
-                                    : "bg-white/[0.14]"
+                        <Fragment key={session.id}>
+                          <tr
+                            onClick={() =>
+                              setExpandedSessionId(isExpanded ? null : session.id)
+                            }
+                            className={cn(
+                              "cursor-pointer transition-colors",
+                              isExpanded
+                                ? "bg-[#11151A]"
+                                : "hover:bg-[#11151A]/50"
+                            )}
+                          >
+                            <td className="py-3.5 pr-3">
+                              <div className="flex items-center gap-2.5">
+                                <span
+                                  className={cn(
+                                    "h-[5px] w-[5px] shrink-0 rounded-full",
+                                    isExpanded
+                                      ? "bg-[#C2F038]"
+                                      : "bg-white/[0.14]"
+                                  )}
+                                />
+                                <span className="text-xs font-normal text-[#F3F5F7]">
+                                  {session.patientName}
+                                </span>
+                                {isExpanded ? (
+                                  <ChevronDown className="h-3.5 w-3.5 text-[#646D78]" />
+                                ) : (
+                                  <ChevronRight className="h-3.5 w-3.5 text-[#646D78]" />
                                 )}
-                              />
-                              <span className="text-xs font-medium text-[#F3F5F7]">
-                                {session.patientName}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="py-3.5 pr-3 text-xs text-[#9BA3AE]">
-                            {session.roleName}
-                          </td>
-                          <td className="py-3.5 pr-3 font-mono text-xs tabular-nums text-[#9BA3AE]">
-                            Lv.{session.difficulty}
-                          </td>
-                          <td className="py-3.5 pr-3 font-mono text-xs tabular-nums text-[#646D78]">
-                            {formatScanDuration(session.elapsedSeconds)}
-                          </td>
-                          <td className="py-3.5 text-right">
-                            <Link
-                              href={`/patient?sessionId=${encodeURIComponent(session.id)}`}
-                              onClick={(e) => e.stopPropagation()}
-                              className="inline-flex items-center gap-1 rounded-full border border-white/[0.14] px-3 py-1 text-[11px] font-medium text-[#F3F5F7] transition-colors hover:border-[#C2F038] hover:text-[#C2F038]"
-                            >
-                              Resume
-                            </Link>
-                          </td>
-                        </tr>
+                              </div>
+                            </td>
+                            <td className="py-3.5 pr-3 text-xs text-[#9BA3AE]">
+                              {session.roleName}
+                            </td>
+                            <td className="py-3.5 pr-3 font-mono text-xs tabular-nums text-[#9BA3AE]">
+                              Lv.{session.difficulty}
+                            </td>
+                            <td className="py-3.5 pr-3 font-mono text-xs tabular-nums text-[#646D78]">
+                              {session.messages.length}
+                            </td>
+                            <td className="py-3.5 text-right">
+                              <Link
+                                href={`/patient?sessionId=${encodeURIComponent(session.id)}`}
+                                onClick={(e) => e.stopPropagation()}
+                                className="inline-flex items-center rounded-full border border-white/[0.14] px-3 py-1 text-[11px] font-medium text-[#F3F5F7] transition-colors hover:border-[#C2F038] hover:text-[#C2F038]"
+                              >
+                                Resume
+                              </Link>
+                            </td>
+                          </tr>
+
+                          {isExpanded && (
+                            <tr className="bg-[#11151A]">
+                              <td colSpan={5} className="p-0">
+                                <div className="space-y-5 border-t border-white/[0.08] p-6">
+                                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3.5">
+                                    <div>
+                                      <div className="text-sm font-normal text-[#F3F5F7]">
+                                        {session.patientName}
+                                      </div>
+                                      <div className="mt-0.5 text-xs text-[#646D78]">
+                                        {session.roleName} · {session.patientMeta}
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center gap-4">
+                                      <TimerBadge
+                                        seconds={session.elapsedSeconds}
+                                        showLiveDot
+                                      />
+                                      <Link
+                                        href={`/patient?sessionId=${encodeURIComponent(session.id)}`}
+                                        className={buttonVariants({
+                                          variant: "primary",
+                                          size: "sm",
+                                        })}
+                                      >
+                                        Continue consultation
+                                      </Link>
+                                    </div>
+                                  </div>
+
+                                  <ChatTranscript
+                                    messages={session.messages}
+                                    size="md"
+                                    className="max-h-64"
+                                  />
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
                       );
                     })}
                   </tbody>
                 </table>
               </div>
             )}
+          </section>
+        </div>
+
+        {/* Right Column: Razor-Sharp #11151A Parameter Instrument Console */}
+        <aside
+          aria-label="Consultation parameters"
+          className="lg:sticky lg:top-24 lg:col-span-5"
+        >
+          <div className="rounded-none border border-white/[0.08] bg-[#11151A] p-8">
+            <div className="mb-6 border-b border-white/[0.08] pb-6">
+              <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[#9BA3AE]">
+                <span className="h-[5px] w-[5px] rounded-full bg-[#C2F038]" />
+                <span>{selectedRole.name}</span>
+              </div>
+              <h2 className="mt-2.5 text-xl font-light tracking-[-0.02em] text-[#F3F5F7]">
+                Configure clinical parameters.
+              </h2>
+              <p className="mt-1 text-xs text-[#646D78]">
+                {selectedRole.subtitle}
+              </p>
+            </div>
+
+            <CaseCustomizerPanel
+              idPrefix="desktop"
+              state={customizer}
+              onChange={setCustomizer}
+              availableCases={availableCases}
+              isLaunching={isLaunching}
+              launchKind={launchKind}
+              onStartConsultation={() => void handleStartConsultation()}
+              onSurpriseMe={() => void handleSurpriseMe()}
+            />
           </div>
-
-          <div className="flex flex-col lg:col-span-6 xl:col-span-6">
-            {activePastChat ? (
-              <Panel
-                variant="elevated"
-                className="flex h-[calc(100dvh-8.5rem)] min-h-[480px] flex-col overflow-hidden p-6"
-              >
-                <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] pb-3.5">
-                  <div className="min-w-0">
-                    <h2 className="text-base font-medium text-[#F3F5F7]">
-                      {activePastChat.patientName}
-                    </h2>
-                    <p className="truncate text-xs text-[#646D78]">
-                      {activePastChat.roleName} · {activePastChat.patientMeta}
-                    </p>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-2">
-                    <span className="rounded-[2px] border border-white/[0.12] bg-[#0B0E11] px-2 py-0.5 font-mono text-[11px] tabular-nums text-[#9BA3AE]">
-                      Lv.{activePastChat.difficulty}
-                    </span>
-                    <TimerBadge
-                      seconds={activePastChat.elapsedSeconds}
-                      showLiveDot
-                    />
-                  </div>
-                </div>
-
-                <ChatTranscript
-                  messages={activePastChat.messages}
-                  size="lg"
-                  className="my-4"
-                />
-
-                <div className="border-t border-white/[0.08] pt-4">
-                  <Link
-                    href={`/patient?sessionId=${encodeURIComponent(activePastChat.id)}`}
-                    className={buttonVariants({
-                      variant: "primary",
-                      size: "lg",
-                      className: "w-full",
-                    })}
-                  >
-                    Continue Consultation
-                  </Link>
-                </div>
-              </Panel>
-            ) : (
-              <ViewfinderFrame className="flex h-64 items-center justify-center bg-[#0B0E11] p-6 text-xs text-[#646D78]">
-                Select a patient on the left to inspect the conversation.
-              </ViewfinderFrame>
-            )}
-          </div>
-        </main>
-      )}
+        </aside>
+      </main>
     </DesktopFrame>
   );
 }

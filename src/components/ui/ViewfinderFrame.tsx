@@ -10,7 +10,7 @@ export interface ViewfinderFrameProps {
 }
 
 /**
- * Precision Instrument viewfinder frame rendering four 8px x 8px 1px
+ * Precision Instrument viewfinder frame rendering four 10px x 10px 1px
  * L-shaped corner brackets with no full outer box border.
  */
 export function ViewfinderFrame({
@@ -19,7 +19,7 @@ export function ViewfinderFrame({
   bracketClassName,
 }: ViewfinderFrameProps) {
   const bracketBase = cn(
-    "pointer-events-none absolute h-2 w-2 border-[var(--border-bracket)]",
+    "pointer-events-none absolute z-20 h-2.5 w-2.5 border-[var(--border-bracket)]",
     bracketClassName
   );
 

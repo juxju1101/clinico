@@ -23,10 +23,8 @@ export function TimerBadge({
   return (
     <div
       className={cn(
-        "inline-flex items-center gap-2 rounded-[2px] border px-2.5 py-1 font-mono text-xs font-normal tabular-nums",
-        isWarning
-          ? "border-amber-500/40 bg-[#11151A] text-amber-300"
-          : "border-white/[0.1] bg-[#11151A] text-[#F3F5F7]",
+        "inline-flex items-center gap-2 font-mono text-xs font-normal tabular-nums",
+        isWarning ? "text-amber-300" : "text-[#F3F5F7]",
         className
       )}
     >
@@ -38,7 +36,7 @@ export function TimerBadge({
           )}
         />
       ) : (
-        <Clock className="h-3 w-3 text-[#646D78]" />
+        <Clock className="h-3.5 w-3.5 text-[#646D78]" />
       )}
       <span>{formatted}</span>
     </div>

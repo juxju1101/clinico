@@ -4,6 +4,8 @@ import { useRef } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ClinicalAvatarStage } from "@/modules/session";
+import { LeaderCallout } from "@/components/ui/LeaderCallout";
+import { LidarDotMatrix } from "@/components/ui/LidarDotMatrix";
 import { ViewfinderFrame } from "@/components/ui/ViewfinderFrame";
 import type { VoiceEmotion } from "@/modules/voice";
 import type { EmotionState } from "@/types/patient";
@@ -46,6 +48,11 @@ export function AvatarViewport({
   topActions,
   size = "md",
   className,
+  discoveredFactsCount,
+  totalFactsCount,
+  hasNewFinding = false,
+  onOpenChart,
+  turnCount = 0,
   audioBandsRef,
   latestPatientText,
   difficultyLevel,
@@ -67,12 +74,16 @@ export function AvatarViewport({
         : "STANDBY";
 
   const voiceEmotion = EMOTION_TO_VOICE[emotion] ?? "calm";
+  const isLg = size === "lg";
+  const findingsValue =
+    typeof totalFactsCount === "number" && totalFactsCount > 0
+      ? `${discoveredFactsCount ?? 0}/${totalFactsCount} ${totalFactsCount === 1 ? "fact" : "facts"}`
+      : `${turnCount} ${turnCount === 1 ? "turn" : "turns"}`;
 
   return (
     <ViewfinderFrame
       className={cn(
-        "flex flex-col justify-between overflow-hidden bg-[#11151A] text-[#F3F5F7]",
-        size === "lg" ? "min-h-[360px]" : "min-h-[260px]",
+        "flex flex-col overflow-hidden bg-[#0B0E11] text-[#F3F5F7]",
         className
       )}
     >
@@ -80,10 +91,16 @@ export function AvatarViewport({
         aria-label="Patient avatar"
         data-renderer={renderer}
         data-preset={preset}
-        className="relative flex flex-1 flex-col justify-between"
+        className={cn(
+          "relative flex flex-1 flex-col overflow-hidden bg-[#0B0E11]",
+          isLg ? "min-h-[340px] lg:min-h-[420px]" : "min-h-[250px]"
+        )}
       >
+        {/* Subtle LiDAR Spatial Dot-Matrix Backdrop */}
+        <LidarDotMatrix variant="radial" className="z-0" />
+
         {/* 3D TalkingHead Clinical Avatar Stage */}
-        <div className="absolute inset-0 z-0">
+        <div className="absolute inset-0 z-[1]">
           <ClinicalAvatarStage
             audioBandsRef={audioBandsRef ?? fallbackBandsRef}
             latestPatientText={latestPatientText}
@@ -100,16 +117,43 @@ export function AvatarViewport({
           />
         </div>
 
-        {/* Top Telemetry Overlay: EMOTION + Actions / AUDIO */}
-        <div className="relative z-10 flex w-full items-center justify-between gap-2 px-4 pt-3.5">
-          <div className="inline-flex items-center gap-2 rounded-[2px] border border-white/[0.1] bg-[#0B0E11]/90 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.12em]">
-            <span className="text-[#646D78]">EMOTION</span>
-            <span className="text-[#F3F5F7]">{EMOTION_LABELS[emotion]}</span>
-          </div>
+        {/* Technical Leader-Line Telemetry Callouts */}
+        <div className="pointer-events-none absolute left-4 top-4 z-10 sm:left-5 sm:top-5">
+          <LeaderCallout
+            label="Affect / Emotion"
+            value={EMOTION_LABELS[emotion]}
+            direction="down-right"
+            active={emotion !== "neutral"}
+            compact={!isLg}
+          />
+        </div>
 
-          <div className="flex items-center gap-1.5">
+        <div className="pointer-events-none absolute right-4 top-4 z-10 sm:right-5 sm:top-5">
+          <LeaderCallout
+            label="Voice Stream"
+            value={statusText}
+            subvalue={audioEnabled === false ? "Muted" : undefined}
+            direction="down-left"
+            active={isSpeaking || isListening}
+            compact={!isLg}
+          />
+        </div>
+
+        <div className="pointer-events-none absolute bottom-4 left-4 z-10 sm:bottom-5 sm:left-5">
+          <LeaderCallout
+            label="Discovered Findings"
+            value={findingsValue}
+            direction="up-right"
+            active={Boolean(hasNewFinding)}
+            onClick={onOpenChart}
+            compact={!isLg}
+          />
+        </div>
+
+        {/* Bottom-Right Viewport Controls */}
+        {(topActions || onToggleAudio) && (
+          <div className="absolute bottom-4 right-4 z-10 flex items-center gap-1.5 sm:bottom-5 sm:right-5">
             {topActions}
-
             {onToggleAudio && (
               <button
                 type="button"
@@ -117,7 +161,7 @@ export function AvatarViewport({
                 aria-label={
                   audioEnabled ? "Mute patient voice" : "Unmute patient voice"
                 }
-                className="inline-flex h-7 items-center gap-1.5 rounded-full border border-white/[0.14] bg-[#0B0E11]/90 px-2.5 font-mono text-[10px] uppercase tracking-[0.1em] text-[#9BA3AE] transition-colors hover:border-white/[0.3] hover:text-[#F3F5F7]"
+                className="inline-flex h-7 items-center gap-1.5 rounded-full border border-white/[0.14] bg-[#0B0E11]/88 px-2.5 font-mono text-[10px] uppercase tracking-[0.1em] text-[#9BA3AE] transition-colors hover:border-white/[0.3] hover:text-[#F3F5F7]"
               >
                 <span
                   className={cn(
@@ -125,7 +169,7 @@ export function AvatarViewport({
                     audioEnabled ? "bg-[#C2F038]" : "bg-[#646D78]"
                   )}
                 />
-                <span>AUDIO</span>
+                <span>Audio</span>
                 {audioEnabled ? (
                   <Volume2 className="h-3 w-3 text-[#F3F5F7]" />
                 ) : (
@@ -134,38 +178,53 @@ export function AvatarViewport({
               </button>
             )}
           </div>
+        )}
+      </section>
+
+      {/* Flat Bottom Spec-Bar */}
+      <div className="grid grid-cols-2 border-t border-white/[0.08] bg-[#0B0E11] sm:grid-cols-4 [&>*:nth-child(-n+2)]:border-b sm:[&>*:nth-child(-n+2)]:border-b-0 [&>*:nth-child(odd)]:border-r sm:[&>*:not(:last-child)]:border-r [&>*]:border-white/[0.08]">
+        <div className="min-w-0 px-3.5 py-2.5">
+          <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#646D78]">
+            Patient
+          </div>
+          <div className="mt-0.5 truncate text-xs font-normal text-[#F3F5F7]">
+            {patientName ?? "—"}
+          </div>
         </div>
 
-        {/* Bottom Identity & Telemetry Bar (Flat hairline, zero gradient) */}
-        <div className="relative z-10 mt-auto flex w-full items-end justify-between gap-3 border-t border-white/[0.08] bg-[#0B0E11]/90 px-4 py-3">
-          <div className="min-w-0">
-            {patientName && (
-              <h1
-                className={cn(
-                  "truncate font-medium tracking-tight text-[#F3F5F7]",
-                  size === "lg" ? "text-base lg:text-lg" : "text-sm"
-                )}
-              >
-                {patientName}
-              </h1>
-            )}
-            {patientMeta && (
-              <p className="truncate text-xs text-[#9BA3AE]">{patientMeta}</p>
-            )}
+        <div className="min-w-0 px-3.5 py-2.5">
+          <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#646D78]">
+            Age / Sex
           </div>
+          <div className="mt-0.5 truncate text-xs text-[#9BA3AE]">
+            {patientMeta ?? "—"}
+          </div>
+        </div>
 
-          <div className="inline-flex shrink-0 items-center gap-2 rounded-[2px] border border-white/[0.1] bg-[#11151A] px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.12em] text-[#F3F5F7]">
-            <span className="text-[#646D78]">SPEAKER</span>
+        <div className="min-w-0 px-3.5 py-2.5">
+          <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#646D78]">
+            Level
+          </div>
+          <div className="mt-0.5 font-mono text-xs tabular-nums text-[#F3F5F7]">
+            Lv.{difficultyLevel ?? 5}
+          </div>
+        </div>
+
+        <div className="min-w-0 px-3.5 py-2.5">
+          <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#646D78]">
+            Status
+          </div>
+          <div className="mt-0.5 flex items-center gap-1.5 font-mono text-xs uppercase tracking-[0.06em] text-[#F3F5F7]">
             <span
               className={cn(
-                "h-[5px] w-[5px] rounded-full",
-                isSpeaking || isListening ? "bg-[#C2F038]" : "bg-[#646D78]"
+                "h-[5px] w-[5px] shrink-0 rounded-full",
+                isSpeaking || isListening ? "bg-[#C2F038]" : "bg-white/20"
               )}
             />
-            <span>{statusText}</span>
+            <span className="truncate">{statusText}</span>
           </div>
         </div>
-      </section>
+      </div>
     </ViewfinderFrame>
   );
 }

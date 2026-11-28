@@ -36,6 +36,15 @@ export {
   type InteractionMode,
 } from "./InteractionDock";
 export {
+  LeaderCallout,
+  type LeaderCalloutProps,
+  type LeaderDirection,
+} from "./LeaderCallout";
+export {
+  LidarDotMatrix,
+  type LidarDotMatrixProps,
+} from "./LidarDotMatrix";
+export {
   MobileFrame,
   MobileFrameFooter,
   MobileFrameHeader,

@@ -1,16 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import {
-  AlertTriangle,
-  ClipboardList,
-  FileText,
-  HeartPulse,
-  Pill,
-  ShieldCheck,
-  Stethoscope,
-  X,
-} from "lucide-react";
+import { X } from "lucide-react";
 import type { PatientProfile } from "@/lib/clinical-presets";
 import type { FactItem } from "@/types/patient";
 import { Button } from "./Button";
@@ -100,8 +91,8 @@ export function PatientChartModal({
     { label: "BP", value: chart.vitals.bp },
     { label: "HR", value: chart.vitals.hr },
     { label: "RR", value: chart.vitals.rr },
-    { label: "Temp", value: chart.vitals.temp },
-    { label: "SpO₂", value: chart.vitals.spo2 },
+    { label: "TEMP", value: chart.vitals.temp },
+    { label: "SPO2", value: chart.vitals.spo2 },
   ];
 
   return (
@@ -109,39 +100,27 @@ export function PatientChartModal({
       role="dialog"
       aria-modal="true"
       aria-label={`Patient chart for ${profile.patientName}`}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B0E11]/85 p-3 backdrop-blur-sm sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B0E11]/88 p-3 backdrop-blur-sm sm:p-6"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl"
+        className="w-full max-w-3xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-none border border-white/[0.14] bg-[#11151A] text-[#F3F5F7]">
-          {/* Chart Header */}
-          <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] px-5 py-4 sm:px-6">
-            <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[2px] border border-white/[0.12] bg-[#0B0E11] text-[#9BA3AE]">
-                <FileText className="h-4 w-4" />
+        <div className="flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-none border border-white/[0.14] bg-[#0B0E11] text-[#F3F5F7]">
+          {/* EHR Sheet Header */}
+          <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] px-6 py-5">
+            <div className="min-w-0">
+              <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+                EHR SPECIFICATION // {chart.recordId}
+                {typeof difficulty === "number" ? ` · LV.${difficulty}` : ""}
               </div>
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[#9BA3AE]">
-                    Patient Chart
-                  </span>
-                  <span className="rounded-[2px] border border-white/[0.1] bg-[#0B0E11] px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-[#646D78]">
-                    {chart.recordId}
-                  </span>
-                  {typeof difficulty === "number" && (
-                    <span className="rounded-[2px] border border-white/[0.12] bg-[#0B0E11] px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-[#F3F5F7]">
-                      Lv.{difficulty}
-                    </span>
-                  )}
-                </div>
-                <h2 className="mt-1 text-base font-medium tracking-tight text-[#F3F5F7]">
-                  {profile.patientName}
-                </h2>
-                <p className="text-xs text-[#646D78]">{demographicsSubtitle}</p>
-              </div>
+              <h2 className="mt-1.5 text-2xl font-light tracking-[-0.02em] text-[#F3F5F7]">
+                {profile.patientName}
+              </h2>
+              <p className="mt-0.5 text-xs text-[#9BA3AE]">
+                {demographicsSubtitle}
+              </p>
             </div>
 
             <button
@@ -154,128 +133,109 @@ export function PatientChartModal({
             </button>
           </div>
 
-          {/* Scrollable Clinical Sections */}
-          <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4 sm:px-6">
-            {/* Section 1: EHR Intake ("On File at Triage") */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
-                <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#9BA3AE]">
-                  <ShieldCheck className="h-3.5 w-3.5 text-[#646D78]" />
-                  <span>EHR Intake · On File at Triage</span>
-                </div>
-                <span className="font-mono text-[10px] text-[#646D78]">
-                  Triage &amp; Insurance
-                </span>
-              </div>
-
-              {/* Setting & Chief Complaint */}
-              <div className="rounded-none border border-white/[0.08] bg-[#0B0E11] p-3.5">
-                <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-[#646D78]">
-                  <Stethoscope className="h-3.5 w-3.5" />
-                  <span>{chart.setting}</span>
-                </div>
-                <p className="mt-1.5 text-xs font-medium text-[#F3F5F7] sm:text-sm">
-                  Chief Complaint: {chart.chiefComplaint}
-                </p>
-                <p className="mt-1 text-xs leading-relaxed text-[#9BA3AE]">
-                  {chart.triageNote}
-                </p>
-              </div>
-
-              {/* Vital Signs */}
-              <section aria-label="Vital signs" className="space-y-2">
-                <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-[#9BA3AE]">
-                  <HeartPulse className="h-3.5 w-3.5 text-[#646D78]" />
-                  <span>Vital Signs (Triage)</span>
-                </div>
-                <div className="grid grid-cols-2 divide-y divide-white/[0.08] border border-white/[0.08] bg-[#0B0E11] sm:grid-cols-5 sm:divide-x sm:divide-y-0">
-                  {vitalsList.map((item) => (
-                    <div key={item.label} className="px-3 py-2.5">
-                      <div className="font-mono text-[10px] uppercase tracking-wider text-[#646D78]">
-                        {item.label}
-                      </div>
-                      <div className="mt-0.5 font-mono text-xs font-medium tabular-nums text-[#F3F5F7]">
-                        {item.value}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-
-              {/* Allergies */}
-              <section
-                aria-label="Allergies"
-                className="flex items-start gap-2.5 rounded-none border border-white/[0.08] bg-[#0B0E11] p-3.5"
-              >
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#9BA3AE]" />
-                <div>
-                  <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#9BA3AE]">
-                    Allergies
+          {/* Scrollable Specification Body */}
+          <div className="flex-1 overflow-y-auto">
+            {/* Top Intake Vitals Spec-Table */}
+            <section
+              aria-label="Vital signs"
+              className="grid grid-cols-2 divide-y divide-white/[0.08] border-b border-white/[0.08] bg-[#11151A] sm:grid-cols-5 sm:divide-x sm:divide-y-0"
+            >
+              {vitalsList.map((item) => (
+                <div key={item.label} className="px-4 py-3.5">
+                  <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+                    {item.label}
                   </div>
-                  <p className="mt-0.5 text-xs text-[#F3F5F7]">
-                    {chart.allergies}
+                  <div className="mt-1 font-mono text-xs font-normal tabular-nums text-[#F3F5F7]">
+                    {item.value}
+                  </div>
+                </div>
+              ))}
+            </section>
+
+            {/* Hairline Intake Spec-Rows */}
+            <div className="divide-y divide-white/[0.08] border-b border-white/[0.08] px-6">
+              <div className="grid grid-cols-1 gap-2 py-4 sm:grid-cols-12 sm:gap-6">
+                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78] sm:col-span-4">
+                  Setting &amp; Complaint
+                </div>
+                <div className="space-y-1 sm:col-span-8">
+                  <div className="text-xs font-medium text-[#F3F5F7]">
+                    {chart.chiefComplaint}
+                  </div>
+                  <div className="font-mono text-[11px] text-[#646D78]">
+                    {chart.setting}
+                  </div>
+                  <p className="pt-1 text-xs leading-relaxed text-[#9BA3AE]">
+                    {chart.triageNote}
                   </p>
                 </div>
+              </div>
+
+              <section
+                aria-label="Allergies"
+                className="grid grid-cols-1 gap-2 py-4 sm:grid-cols-12 sm:gap-6"
+              >
+                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78] sm:col-span-4">
+                  Allergies
+                </div>
+                <p className="text-xs text-[#F3F5F7] sm:col-span-8">
+                  {chart.allergies}
+                </p>
               </section>
 
-              {/* Prior History & Medications on File */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <section
-                  aria-label="Prior history on file"
-                  className="rounded-none border border-white/[0.08] bg-[#0B0E11] p-3.5"
-                >
-                  <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-[#9BA3AE]">
-                    <ClipboardList className="h-3.5 w-3.5 text-[#646D78]" />
-                    <span>Prior Medical History</span>
-                  </div>
-                  <ul className="mt-2 space-y-1.5">
-                    {chart.priorHistory.map((entry) => (
-                      <li
-                        key={entry}
-                        className="flex items-start gap-2 text-xs leading-relaxed text-[#9BA3AE]"
-                      >
-                        <span className="mt-1.5 h-[3px] w-[3px] shrink-0 rounded-full bg-[#646D78]" />
-                        <span>{entry}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
+              <section
+                aria-label="Prior history on file"
+                className="grid grid-cols-1 gap-2 py-4 sm:grid-cols-12 sm:gap-6"
+              >
+                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78] sm:col-span-4">
+                  Prior Medical History
+                </div>
+                <ul className="space-y-1.5 sm:col-span-8">
+                  {chart.priorHistory.map((entry) => (
+                    <li
+                      key={entry}
+                      className="flex items-start gap-2.5 text-xs leading-relaxed text-[#9BA3AE]"
+                    >
+                      <span className="mt-1.5 h-[3px] w-[3px] shrink-0 rounded-full bg-[#646D78]" />
+                      <span>{entry}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
 
-                <section
-                  aria-label="Medications on file"
-                  className="rounded-none border border-white/[0.08] bg-[#0B0E11] p-3.5"
-                >
-                  <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-[#9BA3AE]">
-                    <Pill className="h-3.5 w-3.5 text-[#646D78]" />
-                    <span>Medications on File</span>
-                  </div>
-                  <ul className="mt-2 space-y-1.5">
-                    {chart.medicationsOnFile.map((med) => (
-                      <li
-                        key={med}
-                        className="flex items-start gap-2 text-xs leading-relaxed text-[#9BA3AE]"
-                      >
-                        <span className="mt-1.5 h-[3px] w-[3px] shrink-0 rounded-full bg-[#646D78]" />
-                        <span>{med}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              </div>
+              <section
+                aria-label="Medications on file"
+                className="grid grid-cols-1 gap-2 py-4 sm:grid-cols-12 sm:gap-6"
+              >
+                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78] sm:col-span-4">
+                  Medications on File
+                </div>
+                <ul className="space-y-1.5 sm:col-span-8">
+                  {chart.medicationsOnFile.map((med) => (
+                    <li
+                      key={med}
+                      className="flex items-start gap-2.5 text-xs leading-relaxed text-[#9BA3AE]"
+                    >
+                      <span className="mt-1.5 h-[3px] w-[3px] shrink-0 rounded-full bg-[#646D78]" />
+                      <span>{med}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
 
               {onFileFacts.length > 0 && (
                 <section
                   aria-label="Additional EHR baseline notes"
-                  className="rounded-none border border-white/[0.08] bg-[#0B0E11] p-3.5"
+                  className="grid grid-cols-1 gap-2 py-4 sm:grid-cols-12 sm:gap-6"
                 >
-                  <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#9BA3AE]">
+                  <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78] sm:col-span-4">
                     EHR Baseline Notes
                   </div>
-                  <ul className="mt-2 space-y-1.5">
+                  <ul className="space-y-1.5 sm:col-span-8">
                     {onFileFacts.map((fact) => (
                       <li
                         key={fact.id}
-                        className="flex items-start gap-2 text-xs leading-relaxed text-[#9BA3AE]"
+                        className="flex items-start gap-2.5 text-xs leading-relaxed text-[#9BA3AE]"
                       >
                         <span className="mt-1.5 h-[3px] w-[3px] shrink-0 rounded-full bg-[#646D78]" />
                         <span>{fact.label}</span>
@@ -286,12 +246,12 @@ export function PatientChartModal({
               )}
             </div>
 
-            {/* Section 2: Anamnesis Findings to Discover (Fog of War) */}
+            {/* Section 2: Collapsible Anamnesis Domain Rows (Fog of War) */}
             {anamnesisFacts.length > 0 && (
-              <div className="space-y-3 border-t border-white/[0.08] pt-4">
+              <div className="space-y-3 px-6 py-5">
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#9BA3AE]">
-                    Anamnesis Findings to Discover
+                  <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+                    Anamnesis Domains
                   </span>
                   <span className="font-mono text-[10px] text-[#646D78]">
                     {showAllFacts
@@ -309,12 +269,12 @@ export function PatientChartModal({
           </div>
 
           {/* Footer */}
-          <div className="flex items-center justify-between border-t border-white/[0.08] px-5 py-3 sm:px-6">
-            <span className="font-mono text-[10px] text-[#646D78]">
-              {profile.roleName} · EHR Intake Record
+          <div className="flex items-center justify-between border-t border-white/[0.08] px-6 py-3.5">
+            <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#646D78]">
+              {profile.roleName} · Intake Specification
             </span>
             <Button variant="primary" size="sm" onClick={onClose}>
-              Close Chart
+              Close chart
             </Button>
           </div>
         </div>

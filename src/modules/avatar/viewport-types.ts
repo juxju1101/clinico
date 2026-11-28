@@ -29,6 +29,12 @@ export interface AvatarViewportProps {
   topActions?: ReactNode;
   size?: "md" | "lg";
   className?: string;
+  /** Live clinical finding telemetry for HUD callouts */
+  discoveredFactsCount?: number;
+  totalFactsCount?: number;
+  hasNewFinding?: boolean;
+  onOpenChart?: () => void;
+  turnCount?: number;
   /** Optional live clinical session passthrough props for ClinicalAvatarStage */
   audioBandsRef?: RefObject<LipSyncBands>;
   latestPatientText?: string;

@@ -22,7 +22,7 @@ export function ChatTranscript({
   messages,
   interimText,
   isThinking = false,
-  thinkingLabel = "Patient is thinking…",
+  thinkingLabel = "Formulating response…",
   size = "md",
   className,
 }: ChatTranscriptProps) {
@@ -40,60 +40,77 @@ export function ChatTranscript({
       ref={scrollRef}
       aria-label="Consultation transcript"
       className={cn(
-        "flex-1 overflow-y-auto px-0.5 py-1",
-        isLg ? "space-y-3" : "space-y-2.5",
+        "flex-1 overflow-y-auto divide-y divide-white/[0.06]",
         className
       )}
     >
-      {messages.map((msg) => (
-        <div
-          key={msg.id}
-          className={cn(
-            "flex",
-            msg.speaker === "doctor" ? "justify-end" : "justify-start"
-          )}
-        >
+      {messages.map((msg, index) => {
+        const isDoctor = msg.speaker === "doctor";
+        return (
           <div
-            className={cn(
-              "rounded-[2px] border leading-relaxed",
-              isLg
-                ? "max-w-[78%] px-4 py-3 text-sm"
-                : "max-w-[85%] px-3.5 py-2 text-xs",
-              msg.speaker === "doctor"
-                ? "border-white/[0.14] bg-[#0B0E11] text-[#F3F5F7]"
-                : "border-white/[0.08] bg-[#11151A] text-[#F3F5F7]"
-            )}
+            key={msg.id}
+            className={cn(isLg ? "py-4" : "py-3")}
           >
-            {msg.text}
+            <div className="mb-1.5 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em]">
+              <span className="tabular-nums text-[#646D78]">
+                {String(index + 1).padStart(2, "0")}
+              </span>
+              <span
+                className={cn(
+                  "h-[5px] w-[5px] rounded-full",
+                  isDoctor ? "bg-[#C2F038]" : "bg-white/25"
+                )}
+              />
+              <span className={isDoctor ? "text-[#F3F5F7]" : "text-[#9BA3AE]"}>
+                {isDoctor ? "Clinician" : "Patient"}
+              </span>
+            </div>
+            <p
+              className={cn(
+                "leading-relaxed",
+                isLg ? "text-sm" : "text-xs",
+                isDoctor
+                  ? "border-l-2 border-[#C2F038]/55 pl-3.5 text-[#F3F5F7]"
+                  : "text-[#D6DCE3]"
+              )}
+            >
+              {msg.text}
+            </p>
           </div>
-        </div>
-      ))}
+        );
+      })}
 
       {interimText && (
-        <div className="flex justify-end">
-          <div
+        <div className={cn(isLg ? "py-4" : "py-3")}>
+          <div className="mb-1.5 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em]">
+            <span className="h-[5px] w-[5px] rounded-full bg-[#C2F038]" />
+            <span className="text-[#C2F038]">Clinician · Live</span>
+          </div>
+          <p
             className={cn(
-              "rounded-[2px] border border-[#C2F038]/40 bg-[#0B0E11] italic text-[#9BA3AE]",
-              isLg
-                ? "max-w-[78%] px-4 py-3 text-sm"
-                : "max-w-[85%] px-3.5 py-2 text-xs"
+              "border-l-2 border-[#C2F038]/55 pl-3.5 italic leading-relaxed text-[#9BA3AE]",
+              isLg ? "text-sm" : "text-xs"
             )}
           >
             {interimText}…
-          </div>
+          </p>
         </div>
       )}
 
       {isThinking && (
-        <div className="flex justify-start">
-          <div
+        <div className={cn(isLg ? "py-4" : "py-3")}>
+          <div className="mb-1.5 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em]">
+            <span className="h-[5px] w-[5px] rounded-full bg-white/25" />
+            <span className="text-[#9BA3AE]">Patient</span>
+          </div>
+          <p
             className={cn(
-              "rounded-[2px] border border-white/[0.08] bg-[#11151A] text-[#646D78]",
-              isLg ? "px-4 py-3 text-sm" : "px-3.5 py-2 text-xs"
+              "leading-relaxed text-[#646D78]",
+              isLg ? "text-sm" : "text-xs"
             )}
           >
             {thinkingLabel}
-          </div>
+          </p>
         </div>
       )}
     </div>

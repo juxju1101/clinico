@@ -1,15 +1,18 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, RotateCcw } from "lucide-react";
 import { useResultSession } from "@/hooks/useResultSession";
+import { cn } from "@/lib/utils";
 import {
+  ChatTranscript,
+  FactSheetPanel,
+  LidarDotMatrix,
   MobileFrame,
   MobileFrameFooter,
   MobileFrameHeader,
-  Panel,
   ProgressBar,
-  StatCard,
   TimerBadge,
   ViewfinderFrame,
   buttonVariants,
@@ -18,97 +21,230 @@ import {
 export function MobileResultsView() {
   const { session, metrics, tier, redoHref } = useResultSession();
 
+  const durationMinutes = Math.floor(session.elapsedSeconds / 60);
+  const durationSeconds = session.elapsedSeconds % 60;
+  const formattedDuration = `${String(durationMinutes).padStart(2, "0")}:${String(durationSeconds).padStart(2, "0")}`;
+
+  const anamnesisFacts = useMemo(
+    () => (session.patientCase?.facts ?? []).filter((f) => !f.onFile),
+    [session.patientCase?.facts]
+  );
+
+  const discoveredFactsCount = useMemo(() => {
+    const revealedSet = new Set(session.revealedFactIds ?? []);
+    return anamnesisFacts.filter((f) => revealedSet.has(f.id)).length;
+  }, [anamnesisFacts, session.revealedFactIds]);
+
+  const [reviewTab, setReviewTab] = useState<"facts" | "transcript">(
+    anamnesisFacts.length > 0 ? "facts" : "transcript"
+  );
+  const activeTab = anamnesisFacts.length > 0 ? reviewTab : "transcript";
+
   return (
     <MobileFrame label="Consultation results">
       <MobileFrameHeader
         backLabel="Dashboard"
         backHref="/"
         center={
-          <span className="text-xs font-medium text-[#F3F5F7]">Results</span>
+          <span className="text-xs font-normal text-[#F3F5F7]">
+            Assessment Record
+          </span>
         }
         right={<TimerBadge seconds={session.elapsedSeconds} />}
       />
 
-      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
-        {/* Performance Label Hero */}
-        <ViewfinderFrame className="space-y-3 bg-[#11151A] p-4">
-          <div className="flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#C2F038]">
+      <div className="flex-1 space-y-7 overflow-y-auto px-5 py-6">
+        {/* Editorial Header */}
+        <header className="space-y-2 border-b border-white/[0.08] pb-5">
+          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.14em]">
+            <span className="inline-flex items-center gap-1.5 text-[#C2F038]">
               <span className="h-[5px] w-[5px] rounded-full bg-[#C2F038]" />
               {tier.label}
             </span>
-            <span className="font-mono text-[11px] tabular-nums text-[#646D78]">
+            <span className="tabular-nums text-[#646D78]">
               {session.roleName} · Lv.{session.difficulty}
             </span>
           </div>
 
-          <h1 className="text-lg font-light tracking-[-0.02em] text-[#F3F5F7]">
+          <h1 className="text-2xl font-light leading-[1.1] tracking-[-0.03em] text-[#F3F5F7]">
             {session.patientName}
           </h1>
           <p className="text-xs leading-relaxed text-[#9BA3AE]">
             {tier.subtitle}
           </p>
+        </header>
+
+        {/* Hero Telemetry Strip */}
+        <ViewfinderFrame className="relative overflow-hidden bg-[#0B0E11] px-4 py-5">
+          <LidarDotMatrix variant="grid" />
+
+          <div className="relative z-10 grid grid-cols-2 [&>*:nth-child(-n+2)]:border-b [&>*:nth-child(odd)]:border-r [&>*]:border-white/[0.08]">
+            <div className="pb-4 pr-3">
+              <div className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#646D78]">
+                Overall score
+              </div>
+              <div className="mt-1.5 flex items-baseline gap-1">
+                <span className="text-4xl font-light leading-none tracking-[-0.03em] tabular-nums text-[#F3F5F7]">
+                  {metrics.overallPct}
+                </span>
+                <span className="text-xs text-[#646D78]">%</span>
+              </div>
+            </div>
+
+            <div className="pb-4 pl-3">
+              <div className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#646D78]">
+                Duration
+              </div>
+              <div className="mt-1.5 flex items-baseline gap-1">
+                <span className="text-4xl font-light leading-none tracking-[-0.03em] tabular-nums text-[#F3F5F7]">
+                  {formattedDuration}
+                </span>
+                <span className="text-xs text-[#646D78]">min</span>
+              </div>
+            </div>
+
+            <div className="pr-3 pt-4">
+              <div className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#646D78]">
+                Difficulty
+              </div>
+              <div className="mt-1.5 flex items-baseline gap-1">
+                <span className="text-4xl font-light leading-none tracking-[-0.03em] tabular-nums text-[#F3F5F7]">
+                  Lv.{session.difficulty}
+                </span>
+                <span className="text-xs text-[#646D78]">/10</span>
+              </div>
+            </div>
+
+            <div className="pl-3 pt-4">
+              {anamnesisFacts.length > 0 ? (
+                <>
+                  <div className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#646D78]">
+                    Findings
+                  </div>
+                  <div className="mt-1.5 flex items-baseline gap-1">
+                    <span className="text-4xl font-light leading-none tracking-[-0.03em] tabular-nums text-[#F3F5F7]">
+                      {discoveredFactsCount}/{anamnesisFacts.length}
+                    </span>
+                    <span className="text-xs text-[#646D78]">facts</span>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#646D78]">
+                    Exchange
+                  </div>
+                  <div className="mt-1.5 flex items-baseline gap-1">
+                    <span className="text-4xl font-light leading-none tracking-[-0.03em] tabular-nums text-[#F3F5F7]">
+                      {session.messages.length}
+                    </span>
+                    <span className="text-xs text-[#646D78]">turns</span>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
         </ViewfinderFrame>
 
-        {/* Overall & Turns */}
-        <div className="grid grid-cols-2 gap-3">
-          <StatCard
-            label="Overall Score"
-            value={metrics.overallPct}
-            unit="%"
-            className="p-4"
-          />
-          <StatCard
-            label="Turns"
-            value={session.messages.length}
-            unit="turns"
-            hint={`Lv.${session.difficulty}`}
-            className="p-4"
-          />
-        </div>
-
-        {/* Breakdown Percentages */}
-        <Panel variant="elevated" className="space-y-3.5 p-4">
-          <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
-            <span className="text-xs font-medium text-[#F3F5F7]">
-              Skill Breakdown
+        {/* Frameless Competency Spec-Rows */}
+        <section aria-label="Clinical competencies">
+          <div className="flex items-baseline justify-between border-b border-white/[0.08] pb-2">
+            <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+              01 / Competencies
             </span>
             <Link
               href="/profile"
               className="font-mono text-[10px] text-[#9BA3AE] hover:text-[#C2F038]"
             >
-              Profile →
+              Archive →
             </Link>
           </div>
 
-          <ProgressBar
-            label="History Completeness"
-            percentage={metrics.historyCompletenessPct}
-            size="sm"
-          />
-          <ProgressBar
-            label="Rapport & Empathy"
-            percentage={metrics.rapportEmpathyPct}
-            size="sm"
-          />
-          <ProgressBar
-            label="Question Structure"
-            percentage={metrics.questionStructurePct}
-            tone="secondary"
-            size="sm"
-          />
-          <ProgressBar
-            label="Red Flag Recognition"
-            percentage={metrics.redFlagRecognitionPct}
-            size="sm"
-          />
-          <ProgressBar
-            label="Next-Step Management"
-            percentage={metrics.nextStepManagementPct}
-            tone="secondary"
-            size="sm"
-          />
-        </Panel>
+          <div className="divide-y divide-white/[0.08] border-b border-white/[0.08]">
+            <div className="py-3">
+              <ProgressBar
+                label="History Completeness"
+                percentage={metrics.historyCompletenessPct}
+                size="sm"
+              />
+            </div>
+            <div className="py-3">
+              <ProgressBar
+                label="Rapport & Empathy"
+                percentage={metrics.rapportEmpathyPct}
+                size="sm"
+              />
+            </div>
+            <div className="py-3">
+              <ProgressBar
+                label="Question Structure"
+                percentage={metrics.questionStructurePct}
+                tone="secondary"
+                size="sm"
+              />
+            </div>
+            <div className="py-3">
+              <ProgressBar
+                label="Red Flag Recognition"
+                percentage={metrics.redFlagRecognitionPct}
+                size="sm"
+              />
+            </div>
+            <div className="py-3">
+              <ProgressBar
+                label="Next-Step Management"
+                percentage={metrics.nextStepManagementPct}
+                tone="secondary"
+                size="sm"
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Sharp Session Review Readout */}
+        <div className="rounded-none border border-white/[0.08] bg-[#11151A] p-4">
+          <div className="mb-4 flex items-center gap-5 border-b border-white/[0.08] pb-3">
+            {anamnesisFacts.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setReviewTab("facts")}
+                className={cn(
+                  "-mb-[13px] border-b-2 pb-3 text-xs font-normal transition-colors",
+                  activeTab === "facts"
+                    ? "border-[#C2F038] text-[#F3F5F7]"
+                    : "border-transparent text-[#646D78]"
+                )}
+              >
+                Fact sheet ({discoveredFactsCount}/{anamnesisFacts.length})
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setReviewTab("transcript")}
+              className={cn(
+                "-mb-[13px] border-b-2 pb-3 text-xs font-normal transition-colors",
+                activeTab === "transcript"
+                  ? "border-[#C2F038] text-[#F3F5F7]"
+                  : "border-transparent text-[#646D78]"
+              )}
+            >
+              Transcript ({session.messages.length})
+            </button>
+          </div>
+
+          {activeTab === "facts" && anamnesisFacts.length > 0 ? (
+            <FactSheetPanel
+              facts={anamnesisFacts}
+              revealedFactIds={session.revealedFactIds ?? []}
+              revealAll
+            />
+          ) : (
+            <ChatTranscript
+              messages={session.messages}
+              size="md"
+              className="max-h-72"
+            />
+          )}
+        </div>
       </div>
 
       <MobileFrameFooter>
@@ -132,7 +268,7 @@ export function MobileResultsView() {
               className: "w-full",
             })}
           >
-            <span>New Patient</span>
+            <span>New consultation</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>

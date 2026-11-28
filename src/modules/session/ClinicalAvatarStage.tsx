@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { AvatarStage } from "@/modules/avatar";
 import type { AvatarController } from "@/modules/avatar/types";
+import { cn } from "@/lib/utils";
 import { DEFAULT_AVATAR_URL, mapVoiceEmotionToAvatar } from "./adapters";
 import type { ClinicalAvatarStageProps } from "./types";
 
@@ -75,21 +76,26 @@ export function ClinicalAvatarStage({
         data-speaking={isSpeaking ? "true" : "false"}
         data-emotion={emotion}
         data-avatar-mode="audio_only"
-        className={`relative flex h-full w-full items-center justify-center overflow-hidden ${className}`}
-        style={{ backgroundColor: "var(--av-surface-subtle)" }}
+        className={cn(
+          "relative flex h-full w-full items-center justify-center overflow-hidden bg-transparent",
+          className
+        )}
       >
-        <div className="flex flex-col items-center gap-3 text-center">
+        <div className="flex flex-col items-center gap-3 px-6 text-center">
           <div
             aria-hidden
-            className={`h-24 w-24 rounded-full border-2 transition-transform duration-150 ${isSpeaking ? "scale-110" : "scale-100"}`}
-            style={{
-              borderColor: isSpeaking ? "var(--av-mint)" : "var(--av-border)",
-              backgroundColor: "var(--av-surface)",
-            }}
+            className={cn(
+              "h-20 w-20 rounded-full border transition-transform duration-150",
+              isSpeaking
+                ? "scale-110 border-[#C2F038] bg-[#11151A]"
+                : "scale-100 border-white/15 bg-[#0B0E11]/80"
+            )}
           />
-          <p className="text-sm font-semibold">Audio-only session</p>
-          <p className="max-w-xs text-xs" style={{ color: "var(--av-text-muted)" }}>
-            No avatar matches this speaker, so none is shown. Voice and emotion are unchanged.
+          <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#F3F5F7]">
+            Audio-only consultation
+          </p>
+          <p className="max-w-xs text-xs leading-relaxed text-[#646D78]">
+            No visual avatar assigned for this speaker. Live voice and emotion telemetry remain active.
           </p>
         </div>
         {children}
@@ -102,7 +108,7 @@ export function ClinicalAvatarStage({
       data-speaking={isSpeaking ? "true" : "false"}
       data-emotion={emotion}
       data-avatar-mode="avatar"
-      className={`relative h-full w-full overflow-hidden ${className}`}
+      className={cn("relative h-full w-full overflow-hidden bg-transparent", className)}
     >
       <AvatarStage
         avatarUrl={avatarUrl}
@@ -116,7 +122,7 @@ export function ClinicalAvatarStage({
         isSpeaking={isSpeaking}
         cueText={latestPatientText}
         onReady={handleReady}
-        className="h-full w-full rounded-none border-0"
+        className="h-full w-full rounded-none border-0 bg-transparent"
       >
         {children}
       </AvatarStage>

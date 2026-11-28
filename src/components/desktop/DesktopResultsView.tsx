@@ -1,14 +1,17 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, RotateCcw } from "lucide-react";
 import { useResultSession } from "@/hooks/useResultSession";
+import { cn } from "@/lib/utils";
 import {
+  ChatTranscript,
   DesktopFrame,
   DesktopHeader,
-  Panel,
+  FactSheetPanel,
+  LidarDotMatrix,
   ProgressBar,
-  StatCard,
   TimerBadge,
   ViewfinderFrame,
   buttonVariants,
@@ -21,140 +24,323 @@ export function DesktopResultsView() {
   const durationSeconds = session.elapsedSeconds % 60;
   const formattedDuration = `${String(durationMinutes).padStart(2, "0")}:${String(durationSeconds).padStart(2, "0")}`;
 
+  const anamnesisFacts = useMemo(
+    () => (session.patientCase?.facts ?? []).filter((f) => !f.onFile),
+    [session.patientCase?.facts]
+  );
+
+  const discoveredFactsCount = useMemo(() => {
+    const revealedSet = new Set(session.revealedFactIds ?? []);
+    return anamnesisFacts.filter((f) => revealedSet.has(f.id)).length;
+  }, [anamnesisFacts, session.revealedFactIds]);
+
+  const [reviewTab, setReviewTab] = useState<"facts" | "transcript">(
+    anamnesisFacts.length > 0 ? "facts" : "transcript"
+  );
+
+  const activeTab =
+    anamnesisFacts.length > 0 ? reviewTab : "transcript";
+
   return (
     <DesktopFrame label="Consultation results summary">
       <DesktopHeader
         brand="AVELIOS"
-        subtitle="Consultation Results"
+        subtitle="Assessment Record"
         backLabel="Dashboard"
         backHref="/"
         right={<TimerBadge seconds={session.elapsedSeconds} />}
       />
 
-      <main className="flex w-full flex-1 flex-col gap-8 px-6 py-8 sm:px-8 lg:px-12">
-        {/* Top Hero: Viewfinder Telemetry Header + Redo / New Patient Actions */}
-        <ViewfinderFrame className="bg-[#11151A] p-6 lg:p-8">
-          <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-[#C2F038]">
-                  <span className="h-[5px] w-[5px] rounded-full bg-[#C2F038]" />
-                  {tier.label}
-                </span>
-                <span className="font-mono text-xs tabular-nums text-[#646D78]">
-                  {session.roleName} · Lv.{session.difficulty}
-                </span>
-              </div>
+      <main className="flex w-full flex-1 flex-col gap-14 px-6 py-12 sm:px-8 lg:px-12 lg:py-16">
+        {/* Editorial Header */}
+        <header className="flex flex-col justify-between gap-6 border-b border-white/[0.08] pb-8 lg:flex-row lg:items-end">
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-3 font-mono text-[10px] uppercase tracking-[0.16em]">
+              <span className="inline-flex items-center gap-2 text-[#C2F038]">
+                <span className="h-[5px] w-[5px] rounded-full bg-[#C2F038]" />
+                {tier.label}
+              </span>
+              <span className="text-[#646D78]">
+                {session.roleName} · Lv.{session.difficulty}
+              </span>
+            </div>
 
-              <div className="flex flex-wrap items-baseline gap-4">
-                <h1 className="text-2xl font-light tracking-[-0.02em] text-[#F3F5F7] lg:text-3xl">
-                  {session.patientName}
-                </h1>
-                <div className="flex items-baseline gap-1">
-                  <span className="text-[48px] font-light leading-none tracking-[-0.03em] tabular-nums text-[#F3F5F7]">
+            <h1 className="text-4xl font-light leading-[1.08] tracking-[-0.03em] text-[#F3F5F7] lg:text-5xl">
+              {session.patientName}
+            </h1>
+
+            <p className="max-w-2xl text-sm leading-relaxed text-[#9BA3AE]">
+              {tier.subtitle}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 lg:shrink-0">
+            <Link
+              href={redoHref}
+              className={buttonVariants({
+                variant: "outline",
+                size: "lg",
+              })}
+            >
+              <RotateCcw className="h-4 w-4 text-[#9BA3AE]" />
+              Redo
+            </Link>
+            <Link
+              href="/"
+              className={buttonVariants({
+                variant: "primary",
+                size: "lg",
+              })}
+            >
+              <span>New consultation</span>
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+        </header>
+
+        {/* Hero Telemetry Strip */}
+        <section aria-label="Consultation telemetry summary">
+          <ViewfinderFrame className="relative overflow-hidden bg-[#0B0E11] px-8 py-8 lg:px-10 lg:py-10">
+            <LidarDotMatrix variant="grid" />
+
+            <div className="relative z-10 grid grid-cols-2 lg:grid-cols-4 [&>*:nth-child(-n+2)]:border-b lg:[&>*:nth-child(-n+2)]:border-b-0 [&>*:nth-child(odd)]:border-r lg:[&>*:not(:last-child)]:border-r [&>*]:border-white/[0.08]">
+              <div className="pb-6 pr-6 lg:pb-0">
+                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+                  Overall score
+                </div>
+                <div className="mt-3 flex items-baseline gap-1.5">
+                  <span className="text-[52px] font-light leading-none tracking-[-0.03em] tabular-nums text-[#F3F5F7] xl:text-[64px]">
                     {metrics.overallPct}
                   </span>
-                  <span className="text-base text-[#646D78]">%</span>
+                  <span className="text-base font-normal text-[#646D78]">
+                    %
+                  </span>
                 </div>
               </div>
 
-              <p className="max-w-2xl text-sm text-[#9BA3AE]">{tier.subtitle}</p>
-            </div>
+              <div className="pb-6 pl-6 pr-6 lg:pb-0">
+                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+                  Duration
+                </div>
+                <div className="mt-3 flex items-baseline gap-1.5">
+                  <span className="text-[52px] font-light leading-none tracking-[-0.03em] tabular-nums text-[#F3F5F7] xl:text-[64px]">
+                    {formattedDuration}
+                  </span>
+                  <span className="text-base font-normal text-[#646D78]">
+                    min
+                  </span>
+                </div>
+              </div>
 
-            <div className="flex flex-wrap items-center gap-3 lg:shrink-0">
-              <Link
-                href={redoHref}
-                className={buttonVariants({
-                  variant: "outline",
-                  size: "lg",
-                })}
-              >
-                <RotateCcw className="h-4 w-4 text-[#9BA3AE]" />
-                Redo
-              </Link>
-              <Link
-                href="/"
-                className={buttonVariants({
-                  variant: "primary",
-                  size: "lg",
-                })}
-              >
-                <span>New Patient</span>
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-            </div>
-          </div>
-        </ViewfinderFrame>
+              <div className="pr-6 pt-6 lg:pl-6 lg:pt-0">
+                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+                  Difficulty
+                </div>
+                <div className="mt-3 flex items-baseline gap-1.5">
+                  <span className="text-[52px] font-light leading-none tracking-[-0.03em] tabular-nums text-[#F3F5F7] xl:text-[64px]">
+                    Lv.{session.difficulty}
+                  </span>
+                  <span className="text-base font-normal text-[#646D78]">
+                    /10
+                  </span>
+                </div>
+              </div>
 
-        {/* Viewfinder Telemetry KPI Blocks */}
-        <section
-          aria-label="Consultation summary metrics"
-          className="grid grid-cols-1 gap-4 sm:grid-cols-3"
-        >
-          <StatCard
-            label="Overall Score"
-            value={metrics.overallPct}
-            unit="%"
-            hint={`Rating: ${tier.label}`}
-          />
-          <StatCard
-            label="Consultation Duration"
-            value={formattedDuration}
-            unit="min"
-            hint={session.patientMeta}
-          />
-          <StatCard
-            label="Conversation Turns"
-            value={session.messages.length}
-            unit="turns"
-            hint={`Difficulty Lv.${session.difficulty}`}
-          />
+              <div className="pl-6 pt-6 lg:pt-0">
+                {anamnesisFacts.length > 0 ? (
+                  <>
+                    <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+                      Findings
+                    </div>
+                    <div className="mt-3 flex items-baseline gap-1.5">
+                      <span className="text-[52px] font-light leading-none tracking-[-0.03em] tabular-nums text-[#F3F5F7] xl:text-[64px]">
+                        {discoveredFactsCount}/{anamnesisFacts.length}
+                      </span>
+                      <span className="text-base font-normal text-[#646D78]">
+                        facts
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+                      Exchange
+                    </div>
+                    <div className="mt-3 flex items-baseline gap-1.5">
+                      <span className="text-[52px] font-light leading-none tracking-[-0.03em] tabular-nums text-[#F3F5F7] xl:text-[64px]">
+                        {session.messages.length}
+                      </span>
+                      <span className="text-base font-normal text-[#646D78]">
+                        turns
+                      </span>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </ViewfinderFrame>
         </section>
 
-        {/* Detailed 5-Dimension Percentage Breakdown (2px razor-sharp lines) */}
-        <Panel variant="elevated" className="space-y-6 p-6 lg:p-8">
-          <div className="flex items-center justify-between border-b border-white/[0.08] pb-4">
+        {/* Asymmetric 40% / 60% Split: Competency Spec-Rows (Left) + Sharp Session Review Readout (Right) */}
+        <section
+          aria-label="Clinical competency breakdown and session review"
+          className="grid grid-cols-1 gap-12 lg:grid-cols-12"
+        >
+          {/* Left (40%): Frameless 5-Dimension Clinical Competency Spec-Rows */}
+          <div className="space-y-8 lg:col-span-5">
             <div>
-              <h2 className="text-base font-medium text-[#F3F5F7]">
-                Consultation Breakdown
-              </h2>
-              <p className="text-xs text-[#646D78]">
-                Individual clinical percentages saved to your profile.
-              </p>
+              <div className="flex items-baseline justify-between border-b border-white/[0.08] pb-3">
+                <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+                  01 / Clinical Competencies
+                </span>
+                <Link
+                  href="/profile"
+                  className="font-mono text-[11px] text-[#9BA3AE] transition-colors hover:text-[#C2F038]"
+                >
+                  View in archive →
+                </Link>
+              </div>
+
+              <div className="divide-y divide-white/[0.08] border-b border-white/[0.08]">
+                <div className="py-4">
+                  <ProgressBar
+                    label="History Completeness"
+                    percentage={metrics.historyCompletenessPct}
+                  />
+                </div>
+                <div className="py-4">
+                  <ProgressBar
+                    label="Rapport & Empathy"
+                    percentage={metrics.rapportEmpathyPct}
+                  />
+                </div>
+                <div className="py-4">
+                  <ProgressBar
+                    label="Question Structure"
+                    percentage={metrics.questionStructurePct}
+                    tone="secondary"
+                  />
+                </div>
+                <div className="py-4">
+                  <ProgressBar
+                    label="Red Flag Recognition"
+                    percentage={metrics.redFlagRecognitionPct}
+                  />
+                </div>
+                <div className="py-4">
+                  <ProgressBar
+                    label="Next-Step Management"
+                    percentage={metrics.nextStepManagementPct}
+                    tone="secondary"
+                  />
+                </div>
+              </div>
             </div>
-            <Link
-              href="/profile"
-              className="font-mono text-xs text-[#9BA3AE] transition-colors hover:text-[#C2F038]"
-            >
-              View in Profile →
-            </Link>
+
+            {session.evaluationSummary && (
+              <div className="space-y-3 border-b border-white/[0.08] pb-6">
+                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+                  02 / Assessment Note
+                </div>
+                <p className="text-xs leading-relaxed text-[#9BA3AE]">
+                  {session.evaluationSummary}
+                </p>
+              </div>
+            )}
+
+            {session.strengths && session.strengths.length > 0 && (
+              <div className="space-y-2.5 border-b border-white/[0.08] pb-6">
+                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+                  Observed Strengths
+                </div>
+                <ul className="space-y-1.5">
+                  {session.strengths.map((item) => (
+                    <li
+                      key={item}
+                      className="flex items-start gap-2.5 text-xs leading-relaxed text-[#9BA3AE]"
+                    >
+                      <span className="mt-1.5 h-[4px] w-[4px] shrink-0 rounded-full bg-[#C2F038]" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {session.improvements && session.improvements.length > 0 && (
+              <div className="space-y-2.5 border-b border-white/[0.08] pb-6">
+                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+                  Focus Areas
+                </div>
+                <ul className="space-y-1.5">
+                  {session.improvements.map((item) => (
+                    <li
+                      key={item}
+                      className="flex items-start gap-2.5 text-xs leading-relaxed text-[#9BA3AE]"
+                    >
+                      <span className="mt-1.5 h-[4px] w-[4px] shrink-0 rounded-full bg-white/30" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
 
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-            <ProgressBar
-              label="History Completeness"
-              percentage={metrics.historyCompletenessPct}
-            />
-            <ProgressBar
-              label="Rapport & Empathy"
-              percentage={metrics.rapportEmpathyPct}
-            />
-            <ProgressBar
-              label="Question Structure"
-              percentage={metrics.questionStructurePct}
-              tone="secondary"
-            />
-            <ProgressBar
-              label="Red Flag Recognition"
-              percentage={metrics.redFlagRecognitionPct}
-            />
-            <ProgressBar
-              label="Next-Step Management"
-              percentage={metrics.nextStepManagementPct}
-              tone="secondary"
-            />
+          {/* Right (60%): Sharp 0px Session Review Readout */}
+          <div className="lg:col-span-7">
+            <div className="rounded-none border border-white/[0.08] bg-[#11151A] p-7">
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] pb-4">
+                <div className="flex items-center gap-6">
+                  {anamnesisFacts.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setReviewTab("facts")}
+                      className={cn(
+                        "-mb-[17px] border-b-2 pb-4 text-xs font-normal transition-colors",
+                        activeTab === "facts"
+                          ? "border-[#C2F038] text-[#F3F5F7]"
+                          : "border-transparent text-[#646D78] hover:text-[#9BA3AE]"
+                      )}
+                    >
+                      Fact sheet ({discoveredFactsCount}/{anamnesisFacts.length})
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setReviewTab("transcript")}
+                    className={cn(
+                      "-mb-[17px] border-b-2 pb-4 text-xs font-normal transition-colors",
+                      activeTab === "transcript"
+                        ? "border-[#C2F038] text-[#F3F5F7]"
+                        : "border-transparent text-[#646D78] hover:text-[#9BA3AE]"
+                    )}
+                  >
+                    Transcript ({session.messages.length})
+                  </button>
+                </div>
+
+                <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#646D78]">
+                  {session.patientMeta}
+                </span>
+              </div>
+
+              {activeTab === "facts" && anamnesisFacts.length > 0 ? (
+                <FactSheetPanel
+                  facts={anamnesisFacts}
+                  revealedFactIds={session.revealedFactIds ?? []}
+                  revealAll
+                />
+              ) : (
+                <ChatTranscript
+                  messages={session.messages}
+                  size="md"
+                  className="max-h-[520px]"
+                />
+              )}
+            </div>
           </div>
-        </Panel>
+        </section>
       </main>
     </DesktopFrame>
   );
