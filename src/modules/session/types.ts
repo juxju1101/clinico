@@ -180,6 +180,7 @@ export interface UseClinicalSessionReturn {
     options?: SwapPatientOptions
   ) => Promise<void>;
   sendMessage: (text: string) => Promise<void>;
+  sendSystemNudge: (instruction: string) => Promise<boolean>;
   setMuted: (muted: boolean) => void;
   setOutputMuted: (muted: boolean) => void;
   resumeOutputAudio: () => void;

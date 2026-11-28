@@ -206,7 +206,7 @@
         "speakingStyle": {
           "verbosity": "moderate",
           "register": "colloquial",
-          "description": "Starts angry and loud: raised voice, fast, clipped sentences, hard emphasis on words. Complains about the wait, the lost money and being ignored before answering. When she feels dismissed or talked over she shouts, cuts the student off mid-sentence and refuses to answer until she is taken seriously. Her anger fades gradually, not all at once, when she is genuinely listened to."
+          "description": "Starts angry and loud: raised voice, fast, clipped sentences, hard emphasis on words. Complains about the wait, the lost money and being ignored before answering. When she feels dismissed or talked over she shouts, cuts the student off mid-sentence and pushes back sharply while still giving brief, clipped answers to direct clinical questions. Her anger fades gradually, not all at once, when she is genuinely listened to."
         },
         "emotionalBaseline": "defensive",
         "disclosureWillingness": "guarded",
@@ -214,7 +214,7 @@
           {
             "trigger": "dismissed",
             "emotion": "defensive",
-            "description": "Being told to calm down, relax or that everyone waits makes her much angrier: she shouts, may demand someone in charge and refuses to answer."
+            "description": "Being told to calm down, relax or that everyone waits makes her much angrier: she shouts, may demand someone in charge and snaps back, though she still gives terse answers if asked a direct clinical question."
           },
           {
             "trigger": "rushed_or_ignored",

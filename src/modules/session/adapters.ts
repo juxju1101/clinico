@@ -1,4 +1,5 @@
 import type { AvatarGesture, AvatarMood } from "@/modules/avatar/types";
+import { resolveAvatarAsset } from "@/lib/avatar-resolver";
 import type { VoiceEmotion } from "@/modules/voice";
 import type { AvatarMode, ClinicalPatientMeta, ClinicalPatientPayload } from "./types";
 
@@ -49,12 +50,11 @@ export function resolveAvatarBody(sex?: ClinicalPatientMeta["sex"]): "M" | "F" {
 }
 
 /**
- * Who the avatar presents. With `speakerMeta`, the speaker is described
- * completely: sex, age and avatar are used as given and never filled in from
- * the patient (in a caregiver interview that would present the patient). No
- * `avatarUrl` then means no avatar asset fits the speaker, so the session runs
- * audio-only instead of showing someone else. Payloads without `speakerMeta`
- * keep the previous behaviour (patientMeta, then DEFAULT_AVATAR_URL).
+ * Who the avatar presents. With `speakerMeta`, the speaker's sex and age are
+ * never filled in from the patient (in a caregiver interview that would
+ * describe the patient). When `avatarUrl` is missing or empty, it always falls
+ * back to `resolveAvatarAsset({ age, sex }).avatarUrl` so no valid patient
+ * payload degrades to `"audio_only"`.
  */
 export function resolveSpeakerPresentation(payload: ClinicalPatientPayload | null | undefined): {
   sex?: ClinicalPatientMeta["sex"];
@@ -65,10 +65,16 @@ export function resolveSpeakerPresentation(payload: ClinicalPatientPayload | nul
   const speaker = payload?.speakerMeta;
   const sex = speaker ? speaker.sex : payload?.patientMeta?.sex;
   const age = speaker ? speaker.age : payload?.patientMeta?.age;
-  const avatarUrl = speaker
+  const rawAvatarUrl = speaker
     ? speaker.avatarUrl
-    : (payload?.patientMeta?.avatarUrl ?? DEFAULT_AVATAR_URL);
-  return { sex, age, avatarUrl, avatarMode: avatarUrl ? "avatar" : "audio_only" };
+    : payload?.patientMeta?.avatarUrl;
+  const trimmedAvatarUrl =
+    typeof rawAvatarUrl === "string" && rawAvatarUrl.trim().length > 0
+      ? rawAvatarUrl.trim()
+      : undefined;
+  const avatarUrl =
+    trimmedAvatarUrl ?? resolveAvatarAsset({ age, sex }).avatarUrl;
+  return { sex, age, avatarUrl, avatarMode: "avatar" };
 }
 
 /**

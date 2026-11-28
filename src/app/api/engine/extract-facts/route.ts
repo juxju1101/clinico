@@ -4,10 +4,20 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { cases } from "@/db/schema";
 import {
+  hasWrongPatientPronouns,
+  resolvePatientPronouns,
+} from "@/lib/coach-hint";
+import {
+  buildConsultationExchanges,
   extractDiscoveredFactsFromTranscript,
   hasSubstantiveClinicianInquiry,
+  inquiryExplicitlyNamesFactTopic,
+  isAbsentDiscoveryFact,
   isQuoteFromPreInquiryOnly,
-  isQuoteVerifiedInPostInquiryTurn,
+  isQuoteVerifiedInExchange,
+  patientHasClinicalAnchorForFact,
+  verifyFactDiscoveryInExchange,
+  type ConsultationExchange,
   type DiscoveryFactCandidate,
 } from "@/lib/fact-discovery";
 import {
@@ -39,6 +49,7 @@ const FallbackFactSchema = z.object({
   isCritical: z.boolean().optional().default(false),
   onFile: z.boolean().optional(),
   finding: z.enum(["present", "absent"]).optional(),
+  awareness: z.enum(["knows", "unknown_to_patient"]).optional(),
   topics: z.array(z.string()).optional(),
   tags: z.array(z.string()).optional(),
 });
@@ -59,7 +70,9 @@ const LlmExtractionOutputSchema = z.object({
       label: z.string().optional().default(""),
       category: z.string().optional().default(""),
       isCritical: z.boolean().optional().default(false),
+      exchangeIndex: z.number().int().nonnegative().optional(),
       evidenceQuote: z.string(),
+      confidence: z.number().min(0).max(1).optional().default(0.8),
     })
   ),
   isStuck: z.boolean().optional().default(false),
@@ -76,6 +89,8 @@ const LlmExtractionOutputSchema = z.object({
 interface TruthFact extends DiscoveryFactCandidate {
   finding?: "present" | "absent";
   topics?: string[];
+  tags?: string[];
+  awareness?: "knows" | "unknown_to_patient";
 }
 
 const FACT_EXTRACTION_LLM_SCHEMA: Record<string, unknown> = {
@@ -91,14 +106,18 @@ const FACT_EXTRACTION_LLM_SCHEMA: Record<string, unknown> = {
           "label",
           "category",
           "isCritical",
+          "exchangeIndex",
           "evidenceQuote",
+          "confidence",
         ],
         properties: {
           factId: { type: "string" },
           label: { type: "string" },
           category: { type: "string" },
           isCritical: { type: "boolean" },
+          exchangeIndex: { type: "integer" },
           evidenceQuote: { type: "string" },
+          confidence: { type: "number" },
         },
       },
     },
@@ -133,14 +152,18 @@ const FACT_EXTRACTION_OPENAI_SCHEMA = {
           "label",
           "category",
           "isCritical",
+          "exchangeIndex",
           "evidenceQuote",
+          "confidence",
         ],
         properties: {
           factId: { type: "string" },
           label: { type: "string" },
           category: { type: "string" },
           isCritical: { type: "boolean" },
+          exchangeIndex: { type: "integer" },
           evidenceQuote: { type: "string" },
+          confidence: { type: "number" },
         },
       },
     },
@@ -184,6 +207,8 @@ function mapFallbackFacts(
       layDescription: f.layDescription ?? f.detail ?? f.label,
       isCritical: Boolean(f.isCritical),
       ...(f.finding ? { finding: f.finding } : {}),
+      ...(f.awareness ? { awareness: f.awareness } : {}),
+      ...(f.tags?.length ? { tags: f.tags } : {}),
       ...(f.topics?.length
         ? { topics: f.topics }
         : f.tags?.length
@@ -323,6 +348,8 @@ export async function POST(request: Request) {
   let resolvedCaseId = caseId ?? caseKey ?? "unknown";
   let department = "GP";
   let recommendedDurationSec = 420;
+  let patientSex: string | undefined;
+  let intervieweeRelationship: string | undefined;
 
   const sharedToken = parseSharedToken(caseKey);
   if (sharedToken) {
@@ -344,6 +371,14 @@ export async function POST(request: Request) {
         : shared.loadedCase.facts;
       resolvedCaseId = doc?.metadata.id ?? shared.loadedCase.caseId;
       department = doc?.metadata.department ?? shared.loadedCase.department;
+      patientSex =
+        doc?.profile.sex ??
+        shared.patientSex ??
+        shared.loadedCase.payload.patientMeta?.sex ??
+        undefined;
+      intervieweeRelationship =
+        doc?.interviewee?.relationship ??
+        shared.loadedCase.intervieweeRelationship;
       const v1FactMap = new Map(
         (doc?.medical.facts ?? []).map((f) => [f.id, f])
       );
@@ -351,14 +386,20 @@ export async function POST(request: Request) {
         .filter((f) => !f.onFile)
         .map((f) => {
           const v1 = v1FactMap.get(f.id);
+          const category =
+            f.category === "red_flag"
+              ? "red_flag"
+              : (v1?.category ?? f.category);
           return {
             id: f.id,
-            category: f.category,
+            category,
             label: f.label,
             layDescription: f.detail,
             isCritical: Boolean(f.isCritical),
             finding: v1?.groundTruth.finding ?? f.finding,
+            awareness: v1?.awareness,
             topics: v1 ? [...v1.topics] : f.tags,
+            tags: v1 ? [v1.category, ...v1.topics] : f.tags,
           };
         });
     } catch (err) {
@@ -378,19 +419,27 @@ export async function POST(request: Request) {
     if (doc && engineFacts) {
       resolvedCaseId = doc.metadata.id;
       department = doc.metadata.department;
+      patientSex = doc.profile.sex;
+      intervieweeRelationship = doc.interviewee?.relationship;
       const v1FactMap = new Map(doc.medical.facts.map((f) => [f.id, f]));
       truthFacts = engineFacts
         .filter((f) => !f.onFile)
         .map((f) => {
           const v1 = v1FactMap.get(f.id);
+          const category =
+            f.category === "red_flag"
+              ? "red_flag"
+              : (v1?.category ?? f.category);
           return {
             id: f.id,
-            category: f.category,
+            category,
             label: f.label,
             layDescription: f.detail,
             isCritical: Boolean(f.isCritical),
             finding: v1?.groundTruth.finding ?? f.finding,
+            awareness: v1?.awareness,
             topics: v1 ? [...v1.topics] : f.tags,
+            tags: v1 ? [v1.category, ...v1.topics] : f.tags,
           };
         });
     } else if (fallbackFacts && fallbackFacts.length > 0) {
@@ -416,12 +465,15 @@ export async function POST(request: Request) {
         resolvedCaseId = found.id;
         department = found.department;
         recommendedDurationSec = found.recommendedDurationSec;
+        patientSex = found.persona.sex;
         truthFacts = found.medicalTruth.facts
           .filter((f) => !(f as { onFile?: boolean }).onFile)
           .map((f) => {
             const extra = f as {
               finding?: "present" | "absent";
               topics?: string[];
+              tags?: string[];
+              awareness?: "knows" | "unknown_to_patient";
             };
             return {
               id: f.id,
@@ -430,7 +482,9 @@ export async function POST(request: Request) {
               layDescription: f.layDescription,
               isCritical: f.isCritical,
               ...(extra.finding ? { finding: extra.finding } : {}),
+              ...(extra.awareness ? { awareness: extra.awareness } : {}),
               ...(extra.topics ? { topics: extra.topics } : {}),
+              ...(extra.tags ? { tags: extra.tags } : {}),
             };
           });
       }
@@ -472,6 +526,16 @@ export async function POST(request: Request) {
     });
   }
 
+  const exchanges = buildConsultationExchanges(transcript);
+  if (exchanges.length === 0) {
+    return NextResponse.json({
+      newlyRevealedFacts: [],
+      allRevealedFactIds: revealedFactIds,
+      isStuck: false,
+      hint: null,
+    });
+  }
+
   const alreadyRevealedSet = new Set(revealedFactIds);
   const unrevealedFacts = truthFacts.filter((f) => !alreadyRevealedSet.has(f.id));
 
@@ -484,18 +548,24 @@ export async function POST(request: Request) {
     });
   }
 
-  const formattedTranscript = transcript
-    .map((t, i) => `[${i + 1}] ${t.speaker.toUpperCase()}: ${t.text}`)
+  const formattedExchanges = exchanges
+    .map(
+      (ex) =>
+        `[${ex.exchangeIndex}] Clinician: ${ex.inquiryText}\n    Patient: ${ex.patientText}`
+    )
     .join("\n");
 
   const systemPrompt = [
     "You are a strict clinical simulation fact-tracker.",
-    "Analyze the interview transcript between a medical student and a simulated patient (or their caregiver).",
-    "1) Identify ONLY facts from UNREVEALED_FACTS that were clearly and unambiguously disclosed in a post-inquiry patient turn in direct response to a relevant student question.",
-    "   - Match each revealed fact to its exact factId, label, category, and isCritical flag.",
-    "   - Provide an exact verbatim evidenceQuote copied directly from the patient's post-inquiry words.",
-    "   - NEVER mark a fact as revealed from a turn-0 greeting, generic small talk, unprompted background chatter, or filler responses like 'I'm fine' / 'nothing like that' when the student did not ask about that specific topic.",
-    "   - For facts with finding = 'absent' (pertinent negatives), ONLY mark them revealed if the student asked about that topic/symptom AND the patient explicitly negated or denied it.",
+    "Analyze the numbered clinician-patient exchanges between a medical student and a simulated patient (or their caregiver).",
+    "1) Identify ONLY facts from UNREVEALED_FACTS that were clearly and unambiguously disclosed in that exchange's Patient reply in direct response to that exchange's Clinician question.",
+    "   - Return { factId, label, category, isCritical, exchangeIndex, evidenceQuote, confidence } for each match.",
+    "   - exchangeIndex MUST be the exact integer [N] of the exchange where the fact was disclosed.",
+    "   - Provide an exact verbatim evidenceQuote copied directly from that exchange's Patient words.",
+    "   - confidence must be a number 0.0-1.0 (only emit matches you are >= 0.7 confident about).",
+    "   - NEVER mark a fact as revealed from generic filler responses like 'I'm fine' / 'nothing like that' when the clinician did not ask about that specific topic.",
+    "   - For facts with finding = 'absent' (pertinent negatives), ONLY mark them revealed if the clinician asked about that specific topic AND the patient explicitly negated or denied it.",
+    "   - For family_history facts, ONLY mark them revealed if the clinician specifically asked about family history.",
     "   - Do NOT mark a fact as revealed if the patient only hinted vaguely or has not clearly stated it.",
     "2) Determine if the student is stuck (isStuck = true) — e.g. repeating similar questions or missing critical history areas after >= 4 student turns.",
     "3) If isStuck is true, provide a concise coaching hint pointing toward an unrevealed critical area WITHOUT giving away the diagnosis or exact answer. Otherwise set hint to null.",
@@ -511,12 +581,13 @@ export async function POST(request: Request) {
       factId: f.id,
       category: f.category,
       finding: f.finding ?? "present",
+      awareness: f.awareness ?? "knows",
       topics: f.topics ?? [],
       label: f.label,
       layDescription: f.layDescription,
       isCritical: f.isCritical,
     })),
-    transcript: formattedTranscript,
+    exchanges: formattedExchanges,
   });
 
   const extracted = await runExtractionCascade(systemPrompt, userPrompt);
@@ -537,38 +608,117 @@ export async function POST(request: Request) {
 
   const validFactMap = new Map(truthFacts.map((f) => [f.id, f]));
   const seenNewIds = new Set<string>();
-  const filteredNew = extracted.newlyRevealedFacts
-    .filter((item) => {
-      if (!validFactMap.has(item.factId)) return false;
-      if (alreadyRevealedSet.has(item.factId)) return false;
-      if (seenNewIds.has(item.factId)) return false;
-      if (item.evidenceQuote.trim().length === 0) return false;
-      if (isQuoteFromPreInquiryOnly(item.evidenceQuote, transcript)) return false;
-      if (!isQuoteVerifiedInPostInquiryTurn(item.evidenceQuote, transcript)) {
-        return false;
+  const genericDenialTopicsByExchange = new Map<number, Set<string>>();
+
+  const filteredNew: Array<{
+    factId: string;
+    label: string;
+    category: string;
+    isCritical: boolean;
+    evidenceQuote: string;
+  }> = [];
+
+  for (const item of extracted.newlyRevealedFacts) {
+    const truthFact = validFactMap.get(item.factId);
+    if (!truthFact) continue;
+    if (alreadyRevealedSet.has(item.factId)) continue;
+    if (seenNewIds.has(item.factId)) continue;
+    if ((item.confidence ?? 0.8) < 0.7) continue;
+    if (item.evidenceQuote.trim().length === 0) continue;
+    if (isQuoteFromPreInquiryOnly(item.evidenceQuote, transcript)) continue;
+
+    let matchedExchange: ConsultationExchange | undefined;
+    if (typeof item.exchangeIndex === "number") {
+      const targetEx = exchanges[item.exchangeIndex];
+      if (
+        targetEx &&
+        isQuoteVerifiedInExchange(item.evidenceQuote, targetEx.patientText) &&
+        verifyFactDiscoveryInExchange(truthFact, targetEx, item.evidenceQuote)
+      ) {
+        matchedExchange = targetEx;
       }
-      seenNewIds.add(item.factId);
-      return true;
-    })
-    .map((item) => {
-      const truthFact = validFactMap.get(item.factId)!;
-      return {
-        factId: truthFact.id,
-        label: truthFact.label,
-        category: truthFact.category,
-        isCritical: truthFact.isCritical,
-        evidenceQuote: item.evidenceQuote,
-      };
+    } else {
+      matchedExchange = exchanges.find(
+        (ex) =>
+          isQuoteVerifiedInExchange(item.evidenceQuote, ex.patientText) &&
+          verifyFactDiscoveryInExchange(truthFact, ex, item.evidenceQuote)
+      );
+    }
+
+    if (!matchedExchange) continue;
+
+    // Anti-cascade one-quote guard: a generic denial without patient clinical anchor tokens
+    // cannot unlock more than 1 absent fact unless inquiryText explicitly names each distinct fact's topic.
+    if (
+      isAbsentDiscoveryFact(truthFact) &&
+      !patientHasClinicalAnchorForFact(truthFact, matchedExchange.patientText)
+    ) {
+      if (!inquiryExplicitlyNamesFactTopic(truthFact, matchedExchange.inquiryText)) {
+        continue;
+      }
+      const inquiryLower = matchedExchange.inquiryText.toLowerCase();
+      const factTokens = Array.from(
+        new Set([
+          ...(truthFact.topics ?? []),
+          ...truthFact.label.toLowerCase().split(/\W+/),
+        ])
+      ).filter(
+        (t) =>
+          t.length >= 3 &&
+          !["no", "not", "none", "denies", "never", "without", "history", "prior", "previous"].includes(t) &&
+          new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i").test(inquiryLower)
+      );
+
+      const claimedTokens = genericDenialTopicsByExchange.get(
+        matchedExchange.exchangeIndex
+      );
+      if (claimedTokens) {
+        const hasDistinctNamedTopic = factTokens.some(
+          (tok) => !claimedTokens.has(tok)
+        );
+        if (!hasDistinctNamedTopic) {
+          continue;
+        }
+        for (const tok of factTokens) claimedTokens.add(tok);
+      } else {
+        genericDenialTopicsByExchange.set(
+          matchedExchange.exchangeIndex,
+          new Set(factTokens)
+        );
+      }
+    }
+
+    seenNewIds.add(truthFact.id);
+    filteredNew.push({
+      factId: truthFact.id,
+      label: truthFact.label,
+      category: truthFact.category,
+      isCritical: truthFact.isCritical,
+      evidenceQuote: item.evidenceQuote,
     });
+  }
 
   const allRevealedFactIds = Array.from(
     new Set([...revealedFactIds, ...filteredNew.map((f) => f.factId)])
   );
 
+  // Guard unvalidated LLM hints so missing patientSex or wrong pronouns never leak
+  let safeHint = extracted.isStuck ? (extracted.hint ?? null) : null;
+  if (safeHint) {
+    if (!patientSex) {
+      safeHint = null;
+    } else {
+      const pronouns = resolvePatientPronouns(patientSex, intervieweeRelationship);
+      if (hasWrongPatientPronouns(safeHint.message, pronouns)) {
+        safeHint = null;
+      }
+    }
+  }
+
   return NextResponse.json({
     newlyRevealedFacts: filteredNew,
     allRevealedFactIds,
     isStuck: extracted.isStuck,
-    hint: extracted.isStuck ? (extracted.hint ?? null) : null,
+    hint: safeHint,
   });
 }

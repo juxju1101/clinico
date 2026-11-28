@@ -377,7 +377,7 @@ export function MobileProfileContent({
                         <RotateCcw className="h-3 w-3" />
                       </button>
                       {archiveConfirmDeleteId === session.id ? (
-                        <div className="inline-flex h-6 items-center gap-1 rounded-full border border-rose-500/60 bg-[var(--bg-canvas)] px-2">
+                        <div className="inline-flex h-6 items-center gap-1 rounded-full border border-rose-600/50 bg-[var(--bg-canvas)] px-2 dark:border-rose-500/50">
                           <button
                             type="button"
                             onClick={() => {
@@ -387,7 +387,7 @@ export function MobileProfileContent({
                                 setExpandedSessionId(null);
                               }
                             }}
-                            className="font-mono text-[10px] font-medium text-rose-400"
+                            className="font-mono text-[10px] font-medium text-rose-700 hover:text-rose-800 dark:text-rose-400 dark:hover:text-rose-300"
                           >
                             Delete?
                           </button>
@@ -406,7 +406,7 @@ export function MobileProfileContent({
                           onClick={() => setArchiveConfirmDeleteId(session.id)}
                           title="Delete session"
                           aria-label={`Delete ${session.patientName}`}
-                          className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border-input)] text-[var(--text-secondary)] transition-colors hover:border-rose-500/60 hover:text-rose-400"
+                          className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border-input)] text-[var(--text-secondary)] transition-colors hover:border-rose-600/50 hover:text-rose-700 dark:hover:border-rose-500/50 dark:hover:text-rose-400"
                         >
                           <Trash2 className="h-3 w-3" />
                         </button>
@@ -522,7 +522,7 @@ export function MobileProfileContent({
                           <RotateCcw className="h-3 w-3" />
                         </button>
                         {confirmDeleteId === session.id ? (
-                          <div className="inline-flex h-6 items-center gap-1 rounded-full border border-rose-500/60 bg-[var(--bg-canvas)] px-2">
+                          <div className="inline-flex h-6 items-center gap-1 rounded-full border border-rose-600/50 bg-[var(--bg-canvas)] px-2 dark:border-rose-500/50">
                             <button
                               type="button"
                               onClick={() => {
@@ -532,7 +532,7 @@ export function MobileProfileContent({
                                   setExpandedSessionId(null);
                                 }
                               }}
-                              className="font-mono text-[10px] font-medium text-rose-400"
+                              className="font-mono text-[10px] font-medium text-rose-700 hover:text-rose-800 dark:text-rose-400 dark:hover:text-rose-300"
                             >
                               Delete?
                             </button>
@@ -551,7 +551,7 @@ export function MobileProfileContent({
                             onClick={() => setConfirmDeleteId(session.id)}
                             title="Delete session"
                             aria-label={`Delete ${session.patientName}`}
-                            className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border-input)] text-[var(--text-secondary)] transition-colors hover:border-rose-500/60 hover:text-rose-400"
+                            className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border-input)] text-[var(--text-secondary)] transition-colors hover:border-rose-600/50 hover:text-rose-700 dark:hover:border-rose-500/50 dark:hover:text-rose-400"
                           >
                             <Trash2 className="h-3 w-3" />
                           </button>

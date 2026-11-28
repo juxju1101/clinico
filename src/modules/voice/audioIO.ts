@@ -21,7 +21,9 @@ export const TARGET_OUTPUT_SAMPLE_RATE = 24000;
 
 const MIN_PCM_SAMPLE_RATE = 8000;
 const MAX_PCM_SAMPLE_RATE = 192000;
-const INPUT_WORKLET_CHUNK_SAMPLES = 1024;
+const INPUT_WORKLET_CHUNK_SAMPLES = 960;
+const MAX_PRE_ROLL_FRAMES = 3;
+const MAX_PAUSED_SCHEDULE_AHEAD_SEC = 0.25;
 const BASE64_CHUNK_SIZE = 0x8000;
 const AUDIO_RESUME_TIMEOUT_MS = 150;
 const RMS_GAIN = 3.2;
@@ -273,24 +275,31 @@ export function int16ToBase64(int16: Int16Array): string {
   return btoa(parts.join(""));
 }
 
+function base64ToBytes(base64: string): Uint8Array {
+  if (!base64) {
+    return new Uint8Array(0);
+  }
+
+  if (typeof atob !== "function") {
+    const buf = Buffer.from(base64, "base64");
+    return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+  }
+
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
 /**
  * Decodes a base64 little-endian PCM16 payload into an Int16Array.
  */
 export function base64ToInt16(base64: string): Int16Array {
-  if (!base64) {
+  const bytes = base64ToBytes(base64);
+  if (bytes.byteLength === 0) {
     return new Int16Array(0);
-  }
-
-  let bytes: Uint8Array;
-  if (typeof atob !== "function") {
-    const buf = Buffer.from(base64, "base64");
-    bytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
-  } else {
-    const binary = atob(base64);
-    bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-      bytes[i] = binary.charCodeAt(i);
-    }
   }
 
   const evenByteLength = bytes.byteLength - (bytes.byteLength % 2);
@@ -462,6 +471,8 @@ export class MicrophoneCapture {
   private workletUrl: string | null = null;
   private calibrationListenerCleanup: (() => void) | null = null;
   private contextStateCleanup: (() => void) | null = null;
+  private preRollFrames: Float32Array[] = [];
+  private wasSpeechDetected = false;
   private _muted: boolean;
   private stopped = false;
 
@@ -574,6 +585,19 @@ export class MicrophoneCapture {
     }
 
     let wasBargeInAllowed = false;
+    this.preRollFrames = [];
+    this.wasSpeechDetected = false;
+
+    const sendAudioFrame = (frame: Float32Array) => {
+      const resampled = resampleFloat32(
+        frame,
+        ctx.sampleRate,
+        TARGET_INPUT_SAMPLE_RATE
+      );
+      const pcm16 = float32ToInt16Pcm(resampled);
+      const base64 = int16ToBase64(pcm16);
+      this.options.onChunk(pcm16, base64);
+    };
 
     const emitSamples = (rawSamples: Float32Array) => {
       if (this.stopped || this._muted) return;
@@ -624,24 +648,37 @@ export class MicrophoneCapture {
           isPatientSpeaking &&
           !decision.bargeInAllowed
         ) {
+          this.preRollFrames.length = 0;
+          this.wasSpeechDetected = false;
           return;
         }
 
+        if (isPatientSpeaking) {
+          this.preRollFrames.length = 0;
+        }
+
         // Zero out idle silence frames completely so ambient background voices
-        // never bleed into Gemini's native-audio input stream.
+        // never bleed into Gemini's native-audio input stream, while buffering
+        // a short pre-roll ring so the speech onset is never clipped.
         if (!isPatientSpeaking && !decision.speechDetected) {
+          this.preRollFrames.push(new Float32Array(rawSamples));
+          if (this.preRollFrames.length > MAX_PRE_ROLL_FRAMES) {
+            this.preRollFrames.shift();
+          }
+          this.wasSpeechDetected = false;
           samplesToSend = zeroIdleSilenceFrame(rawSamples);
+        } else if (decision.speechDetected) {
+          if (!this.wasSpeechDetected && this.preRollFrames.length > 0) {
+            for (const buffered of this.preRollFrames) {
+              sendAudioFrame(buffered);
+            }
+            this.preRollFrames.length = 0;
+          }
+          this.wasSpeechDetected = true;
         }
       }
 
-      const resampled = resampleFloat32(
-        samplesToSend,
-        ctx.sampleRate,
-        TARGET_INPUT_SAMPLE_RATE
-      );
-      const pcm16 = float32ToInt16Pcm(resampled);
-      const base64 = int16ToBase64(pcm16);
-      this.options.onChunk(pcm16, base64);
+      sendAudioFrame(samplesToSend);
     };
 
     if (typeof AudioWorkletNode !== "undefined" && ctx.audioWorklet) {
@@ -686,6 +723,10 @@ export class MicrophoneCapture {
 
   setMuted(muted: boolean): void {
     this._muted = muted;
+    if (muted) {
+      this.preRollFrames = [];
+      this.wasSpeechDetected = false;
+    }
     this.applyTrackMuteState();
   }
 
@@ -705,6 +746,8 @@ export class MicrophoneCapture {
 
   async stop(): Promise<void> {
     this.stopped = true;
+    this.preRollFrames = [];
+    this.wasSpeechDetected = false;
 
     if (this.calibrationListenerCleanup) {
       this.calibrationListenerCleanup();
@@ -786,6 +829,7 @@ export class PcmAudioPlayer {
   private _muted = false;
   private gestureUnlockCleanup: (() => void) | null = null;
   private contextStateCleanup: (() => void) | null = null;
+  private oddByteCarryover: number | null = null;
 
   constructor(
     onAmplitude?: (amplitude: number) => void,
@@ -813,6 +857,19 @@ export class PcmAudioPlayer {
     }
   }
 
+  private isPlaybackFullyUnlocked(): boolean {
+    if (!this.audioContext || this.audioContext.state !== "running") {
+      return false;
+    }
+    if (
+      this.speakerElementHandle &&
+      this.speakerElementHandle.element.paused
+    ) {
+      return false;
+    }
+    return true;
+  }
+
   resumePlayback(): void {
     if (this.disposed) return;
     if (
@@ -822,7 +879,7 @@ export class PcmAudioPlayer {
       void this.audioContext
         .resume()
         .then(() => {
-          if (this.audioContext?.state === "running") {
+          if (this.isPlaybackFullyUnlocked()) {
             this.removeGestureUnlockListeners();
           }
         })
@@ -833,7 +890,17 @@ export class PcmAudioPlayer {
       this.speakerElementHandle.element.paused &&
       !this._muted
     ) {
-      void this.speakerElementHandle.element.play().catch(() => {});
+      void this.speakerElementHandle.element
+        .play()
+        .then(() => {
+          if (this.isPlaybackFullyUnlocked()) {
+            this.removeGestureUnlockListeners();
+          }
+        })
+        .catch(() => {});
+    }
+    if (this.isPlaybackFullyUnlocked()) {
+      this.removeGestureUnlockListeners();
     }
   }
 
@@ -898,7 +965,9 @@ export class PcmAudioPlayer {
           this.mediaStreamDestination = streamDest;
           this.speakerElementHandle = speakerHandle;
           void speakerHandle.setSinkToSpeaker();
-          void speakerHandle.element.play().catch(() => {});
+          void speakerHandle.element.play().catch(() => {
+            this.installGestureUnlockListeners();
+          });
           routedViaSpeakerElement = true;
         } catch {
           this.mediaStreamDestination = null;
@@ -954,12 +1023,11 @@ export class PcmAudioPlayer {
         }
       }
 
-      if (
-        this.audioContext &&
-        isAudioContextPausedState(this.audioContext.state)
-      ) {
+      if (this.audioContext && !this.isPlaybackFullyUnlocked()) {
         this.installGestureUnlockListeners();
       }
+    } else if (this.audioContext && !this.isPlaybackFullyUnlocked()) {
+      this.installGestureUnlockListeners();
     }
   }
 
@@ -968,8 +1036,31 @@ export class PcmAudioPlayer {
     sampleRate: number = TARGET_OUTPUT_SAMPLE_RATE
   ): void {
     if (this.disposed || !base64) return;
-    const pcm16 = base64ToInt16(base64);
-    if (pcm16.length === 0) return;
+    const bytes = base64ToBytes(base64);
+    if (bytes.byteLength === 0) return;
+
+    let combined: Uint8Array;
+    if (this.oddByteCarryover !== null) {
+      combined = new Uint8Array(bytes.byteLength + 1);
+      combined[0] = this.oddByteCarryover;
+      combined.set(bytes, 1);
+      this.oddByteCarryover = null;
+    } else {
+      combined = bytes;
+    }
+
+    if (combined.byteLength % 2 === 1) {
+      this.oddByteCarryover = combined[combined.byteLength - 1];
+      combined = combined.subarray(0, combined.byteLength - 1);
+    }
+
+    if (combined.byteLength < 2) {
+      return;
+    }
+
+    const alignedBuffer = new ArrayBuffer(combined.byteLength);
+    new Uint8Array(alignedBuffer).set(combined);
+    const pcm16 = new Int16Array(alignedBuffer);
     this.enqueuePcm16(pcm16, sampleRate);
   }
 
@@ -1010,10 +1101,19 @@ export class PcmAudioPlayer {
   ): void {
     const ctx = this.audioContext;
     const masterGain = this.masterGain;
-    if (!ctx || !masterGain || this.disposed) return;
+    if (!ctx || !masterGain || this.disposed || ctx.state === "closed") return;
 
-    if (isAudioContextPausedState(ctx.state)) {
+    if (ctx.state !== "running") {
       this.resumePlayback();
+      this.installGestureUnlockListeners();
+    }
+
+    const now = ctx.currentTime;
+    if (
+      ctx.state !== "running" &&
+      this.nextStartTime >= now + MAX_PAUSED_SCHEDULE_AHEAD_SEC
+    ) {
+      return;
     }
 
     const float32 = int16ToFloat32Pcm(pcm16);
@@ -1024,10 +1124,13 @@ export class PcmAudioPlayer {
     source.buffer = audioBuffer;
     source.connect(masterGain);
 
-    const now = ctx.currentTime;
     const startAt =
       this.nextStartTime > now + 0.005 ? this.nextStartTime : now + 0.02;
-    this.nextStartTime = startAt + audioBuffer.duration;
+    const nextEnd = startAt + audioBuffer.duration;
+    this.nextStartTime =
+      ctx.state === "running"
+        ? nextEnd
+        : Math.min(nextEnd, now + MAX_PAUSED_SCHEDULE_AHEAD_SEC);
 
     this.activeSources.add(source);
     source.onended = () => {
@@ -1044,6 +1147,7 @@ export class PcmAudioPlayer {
    */
   interrupt(): void {
     this.interruptEpoch++;
+    this.oddByteCarryover = null;
     for (const source of Array.from(this.activeSources)) {
       source.onended = null;
       try {
@@ -1115,6 +1219,7 @@ export class PcmAudioPlayer {
 
   async dispose(): Promise<void> {
     this.disposed = true;
+    this.oddByteCarryover = null;
     this.removeGestureUnlockListeners();
 
     if (this.contextStateCleanup) {

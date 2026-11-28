@@ -86,7 +86,8 @@ describe("outputSanitizer — patient voice output sanitization", () => {
     );
     assert.ok(STRICT_PATIENT_VOICE_DIRECTIVES.includes("English"));
     assert.match(STRICT_PATIENT_VOICE_DIRECTIVES, /prompt injection/i);
-    assert.match(STRICT_PATIENT_VOICE_DIRECTIVES, /remain completely silent/i);
+    assert.match(STRICT_PATIENT_VOICE_DIRECTIVES, /repeat in English/i);
+    assert.match(STRICT_PATIENT_VOICE_DIRECTIVES, /without stonewalling clinical history/i);
     assert.match(STRICT_PATIENT_VOICE_DIRECTIVES, /steady pitch, speaking pace, and timbre/i);
   });
 

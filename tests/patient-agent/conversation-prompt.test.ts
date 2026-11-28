@@ -318,3 +318,24 @@ describe("no hardcoded patients", () => {
     assert.deepEqual(tokens.filter((t: string) => source.includes(t)), []);
   });
 });
+
+describe("anti-stonewalling clinical disclosure floor", () => {
+  test("guarded and conflict personas include the disclosure floor and open-ended prompt rule", () => {
+    const guardedPrompt = prompt(baseCase(), "persona-2");
+    assert.ok(guardedPrompt.includes("Clinical Disclosure Floor:"));
+    assert.ok(guardedPrompt.includes('NEVER say "I don\'t know" or refuse to answer for any fact listed under WHAT YOU KNOW'));
+    assert.ok(guardedPrompt.includes("Tone vs. Disclosure:"));
+    assert.ok(guardedPrompt.includes("NEVER stonewalling relevant clinical questions"));
+    assert.ok(guardedPrompt.includes('For open-ended prompts ("Tell me everything"'));
+
+    for (const relPath of [
+      "../../cases/prebuilt/conflict-angry-waiting-room.json",
+      "../../cases/prebuilt/conflict-severe-pain-flank.json",
+    ]) {
+      const raw = JSON.parse(readFileSync(resolve(__dirname, relPath), "utf8"));
+      const conflictPrompt = prompt(raw);
+      assert.ok(conflictPrompt.includes("Clinical Disclosure Floor:"), relPath);
+      assert.ok(!conflictPrompt.includes("refuses to answer"), `${relPath} must not instruct patient to refuse to answer`);
+    }
+  });
+});

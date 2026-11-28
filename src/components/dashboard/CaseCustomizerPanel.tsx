@@ -62,7 +62,7 @@ const SPECIALTY_BADGE = "rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px
 /** Conflict cases (specialty "Conflict · …" in the case file) get a red badge. */
 function specialtyBadgeClass(entry: ProductionCaseEntry): string {
   return /^conflict\b/i.test(entry.specialty?.trim() ?? "")
-    ? `${SPECIALTY_BADGE} border-red-500/50 bg-red-500/10 text-red-400`
+    ? `${SPECIALTY_BADGE} border-red-600/50 bg-red-500/10 text-red-700 dark:border-red-500/50 dark:text-red-400`
     : `${SPECIALTY_BADGE} border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]`;
 }
 

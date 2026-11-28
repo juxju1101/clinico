@@ -102,6 +102,7 @@ export function useCoachHint(options: UseCoachHintOptions): UseCoachHintReturn {
     generationRef.current += 1;
     abortRef.current?.abort();
     abortRef.current = null;
+    shownTopicsRef.current = [];
     setHint(null);
     setTargetTopic(null);
     setError(null);

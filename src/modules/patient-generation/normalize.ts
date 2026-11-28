@@ -61,6 +61,45 @@ export function repairModelOutput(input: unknown): RepairResult {
       repairDisclosure(fact.disclosure, `${base}/disclosure`, repairs);
       repairTagList(fact, "topics", `${base}/topics`, TOPIC_TAG, repairs);
     });
+
+    if (facts.every(isObject)) {
+      const assessment = isObject(doc.medical?.clinicalAssessment)
+        ? doc.medical.clinicalAssessment
+        : undefined;
+      const deduped = deduplicateFacts(facts, {
+        essentialFactIds: Array.isArray(assessment?.essentialFactIds)
+          ? assessment.essentialFactIds
+          : undefined,
+        redFlags: Array.isArray(assessment?.redFlags)
+          ? assessment.redFlags
+          : undefined,
+      });
+      if (deduped.removedCount > 0) {
+        doc.medical.facts = deduped.facts;
+        if (assessment) {
+          if (Array.isArray(assessment.essentialFactIds)) {
+            assessment.essentialFactIds = deduped.essentialFactIds;
+          }
+          if (Array.isArray(assessment.redFlags)) {
+            assessment.redFlags = deduped.redFlags;
+          }
+        }
+        if (Array.isArray(doc.personalities)) {
+          for (const p of doc.personalities) {
+            if (!isObject(p) || !Array.isArray(p.disclosureOverrides)) continue;
+            const seenOverrideIds = new Set<string>();
+            p.disclosureOverrides = p.disclosureOverrides.filter((o: unknown) => {
+              if (!isObject(o) || typeof o.factId !== "string") return true;
+              const mappedId = deduped.idMap[o.factId] ?? o.factId;
+              o.factId = mappedId;
+              if (seenOverrideIds.has(mappedId)) return false;
+              seenOverrideIds.add(mappedId);
+              return true;
+            });
+          }
+        }
+      }
+    }
   }
 
   const personalities = doc.personalities;
@@ -333,4 +372,243 @@ export function tagFix(value: unknown, pattern: string): string | undefined {
 function maxTagLength(pattern: string): number | undefined {
   const match = /\{\d+,(\d+)\}\$$/.exec(pattern);
   return match ? Number(match[1]) + 1 : undefined;
+}
+
+const FACT_DEDUPE_STOPWORDS = new Set([
+  "the",
+  "and",
+  "for",
+  "with",
+  "that",
+  "this",
+  "from",
+  "have",
+  "has",
+  "had",
+  "been",
+  "were",
+  "was",
+  "are",
+  "not",
+  "but",
+  "into",
+  "about",
+  "patient",
+  "reports",
+  "report",
+  "denies",
+  "deny",
+  "history",
+  "present",
+  "absent",
+  "symptom",
+  "symptoms",
+  "since",
+  "ago",
+]);
+
+function extractFactLabelText(fact: Record<string, any>): string {
+  if (typeof fact.groundTruth?.description === "string") {
+    return fact.groundTruth.description;
+  }
+  if (typeof fact.label === "string") {
+    return fact.label;
+  }
+  return "";
+}
+
+function extractFactFinding(fact: Record<string, any>): string | undefined {
+  if (typeof fact.groundTruth?.finding === "string") {
+    return fact.groundTruth.finding;
+  }
+  if (typeof fact.finding === "string") {
+    return fact.finding;
+  }
+  return undefined;
+}
+
+function normalizeFactLabel(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9äöüß\s]/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function meaningfulFactTokens(text: string): Set<string> {
+  const words = text
+    .toLowerCase()
+    .replace(/[_-]+/g, " ")
+    .replace(/[^a-z0-9äöüß\s]/gi, " ")
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !FACT_DEDUPE_STOPWORDS.has(w));
+  return new Set(words);
+}
+
+function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0;
+  let intersection = 0;
+  for (const tok of a) {
+    if (b.has(tok)) intersection += 1;
+  }
+  const union = a.size + b.size - intersection;
+  return union === 0 ? 0 : intersection / union;
+}
+
+export interface DeduplicateFactsOptions {
+  essentialFactIds?: readonly string[];
+  redFlags?: readonly { factId: string; rationale: string }[];
+}
+
+export interface DeduplicateFactsResult<T> {
+  facts: T[];
+  idMap: Record<string, string>;
+  essentialFactIds: string[];
+  redFlags: Array<{ factId: string; rationale: string }>;
+  removedCount: number;
+}
+
+/**
+ * Deduplicates near-identical facts within the same category (exact normalized
+ * label match or Jaccard meaningful-token similarity >= 0.75), merging `topics`,
+ * keeping the canonical first ID, and rewiring `essentialFactIds`, `redFlags`,
+ * and `afterFactIds` references cleanly.
+ */
+export function deduplicateFacts<T extends Record<string, any>>(
+  facts: readonly T[],
+  options: DeduplicateFactsOptions = {}
+): DeduplicateFactsResult<T> {
+  const cloned = structuredClone(facts) as T[];
+  const kept: T[] = [];
+  const keptMeta: Array<{
+    category: string;
+    finding: string | undefined;
+    normLabel: string;
+    tokens: Set<string>;
+  }> = [];
+  const idMap: Record<string, string> = {};
+  let removedCount = 0;
+
+  for (const fact of cloned) {
+    const category = typeof fact.category === "string" ? fact.category.toLowerCase() : "";
+    const finding = extractFactFinding(fact);
+    const rawLabel = extractFactLabelText(fact);
+    const normLabel = normalizeFactLabel(rawLabel);
+    const tokens = meaningfulFactTokens(rawLabel);
+
+    let matchIndex = -1;
+    for (let i = 0; i < kept.length; i++) {
+      const candidate = keptMeta[i];
+      if (candidate.category !== category) continue;
+      if (
+        finding !== undefined &&
+        candidate.finding !== undefined &&
+        finding !== candidate.finding
+      ) {
+        continue;
+      }
+
+      const sameLabel = normLabel.length > 0 && normLabel === candidate.normLabel;
+      const sim = jaccardSimilarity(tokens, candidate.tokens);
+      if (sameLabel || sim >= 0.75) {
+        matchIndex = i;
+        break;
+      }
+    }
+
+    if (matchIndex === -1) {
+      if (typeof fact.id === "string") {
+        idMap[fact.id] = fact.id;
+      }
+      kept.push(fact);
+      keptMeta.push({ category, finding, normLabel, tokens });
+      continue;
+    }
+
+    removedCount += 1;
+    const canonical = kept[matchIndex];
+    if (typeof fact.id === "string" && typeof canonical.id === "string") {
+      idMap[fact.id] = canonical.id;
+    }
+
+    if (Array.isArray(fact.topics)) {
+      const mergedTopics = [
+        ...new Set([
+          ...(Array.isArray(canonical.topics) ? canonical.topics : []),
+          ...fact.topics,
+        ]),
+      ];
+      (canonical as Record<string, any>).topics = mergedTopics;
+    }
+    if (Array.isArray(fact.tags)) {
+      const mergedTags = [
+        ...new Set([
+          ...(Array.isArray(canonical.tags) ? canonical.tags : []),
+          ...fact.tags,
+        ]),
+      ];
+      (canonical as Record<string, any>).tags = mergedTags;
+    }
+    if (Array.isArray(fact.disclosure?.topics)) {
+      const existingDiscTopics = Array.isArray(canonical.disclosure?.topics)
+        ? canonical.disclosure.topics
+        : [];
+      if (isObject(canonical.disclosure)) {
+        canonical.disclosure.topics = [
+          ...new Set([...existingDiscTopics, ...fact.disclosure.topics]),
+        ];
+      }
+    }
+    if (Array.isArray(fact.disclosure?.afterFactIds) && isObject(canonical.disclosure)) {
+      const existingAfter = Array.isArray(canonical.disclosure.afterFactIds)
+        ? canonical.disclosure.afterFactIds
+        : [];
+      canonical.disclosure.afterFactIds = [
+        ...new Set([...existingAfter, ...fact.disclosure.afterFactIds]),
+      ];
+    }
+  }
+
+  // Rewire afterFactIds across all kept facts
+  for (const fact of kept) {
+    if (Array.isArray(fact.disclosure?.afterFactIds)) {
+      const rewired = [
+        ...new Set(
+          fact.disclosure.afterFactIds
+            .map((id: unknown) =>
+              typeof id === "string" ? (idMap[id] ?? id) : id
+            )
+            .filter((id: unknown) => id !== fact.id)
+        ),
+      ];
+      if (rewired.length > 0) {
+        fact.disclosure.afterFactIds = rewired;
+      } else {
+        delete fact.disclosure.afterFactIds;
+      }
+    }
+  }
+
+  const essentialFactIds = [
+    ...new Set(
+      (options.essentialFactIds ?? []).map((id) => idMap[id] ?? id)
+    ),
+  ];
+
+  const redFlagSeen = new Set<string>();
+  const redFlags: Array<{ factId: string; rationale: string }> = [];
+  for (const rf of options.redFlags ?? []) {
+    const mappedId = idMap[rf.factId] ?? rf.factId;
+    if (redFlagSeen.has(mappedId)) continue;
+    redFlagSeen.add(mappedId);
+    redFlags.push({ factId: mappedId, rationale: rf.rationale });
+  }
+
+  return {
+    facts: kept,
+    idMap,
+    essentialFactIds,
+    redFlags,
+    removedCount,
+  };
 }

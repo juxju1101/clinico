@@ -20,7 +20,14 @@
   "difficulty": 2,
   "studentBrief": {
     "setting": "Emergency Department, minor injuries cubicle",
-    "referralReason": "Walked in after twisting her ankle on the stairs."
+    "referralReason": "Walked in after twisting her ankle on the stairs.",
+    "vitals": {
+      "bp": "118/74",
+      "hr": 78,
+      "rr": 16,
+      "tempC": 36.6,
+      "spo2": 99
+    }
   },
   "learningObjectives": [
     {

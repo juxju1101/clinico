@@ -22,7 +22,7 @@
   "studentBrief": {
     "setting": "GP surgery, follow-up appointment",
     "referralReason": "Mum asks for a review because he has been coughing at night.",
-    "vitals": { "hr": 98, "rr": 22, "spo2": 97 }
+    "vitals": { "bp": "102/66", "hr": 98, "rr": 22, "tempC": 36.7, "spo2": 97 }
   },
   "learningObjectives": [
     {

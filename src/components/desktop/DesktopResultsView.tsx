@@ -58,7 +58,12 @@ function formatDomainLabel(domain?: string): string | null {
   }
 }
 
-export type DesktopResultsContentProps = ReturnType<typeof useResultSession>;
+export type DesktopResultsContentProps = Omit<
+  ReturnType<typeof useResultSession>,
+  "isAuthLoading"
+> & {
+  isAuthLoading?: boolean;
+};
 
 export function DesktopResultsView() {
   const state = useResultSession();
@@ -73,9 +78,11 @@ export function DesktopResultsContent({
   evaluation,
   isEvaluating,
   evaluationError,
+  isAuthLoading: isResultAuthLoading,
   reEvaluate,
 }: DesktopResultsContentProps) {
-  const { user, isLoading: isAuthLoading, openAuthModal } = useAuth();
+  const { user, isLoading: isAuthContextLoading, openAuthModal } = useAuth();
+  const isAuthLoading = isResultAuthLoading ?? isAuthContextLoading;
   const {
     isSharing,
     isModalOpen: isShareModalOpen,
@@ -110,6 +117,25 @@ export function DesktopResultsContent({
     anamnesisFacts.length > 0 ? (reviewTab ?? "facts") : "transcript";
 
   if (!session || !metrics || !tier) {
+    if (isAuthLoading) {
+      return (
+        <DesktopFrame label="Consultation results summary">
+          <DesktopHeader
+            brand="Clinico"
+            subtitle="Assessment Record"
+            backLabel="Overview"
+            backHref="/"
+          />
+          <main className="flex flex-1 items-center justify-center px-6 py-16">
+            <div className="flex items-center gap-3 font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
+              <RefreshCw className="h-4 w-4 animate-spin text-[var(--accent-primary)]" />
+              <span>Loading assessment record…</span>
+            </div>
+          </main>
+        </DesktopFrame>
+      );
+    }
+
     return (
       <DesktopFrame label="Consultation results summary">
         <DesktopHeader
@@ -163,9 +189,9 @@ export function DesktopResultsContent({
   const currentSession = session;
 
   function handleShareSessionPatient() {
-    const blueprint = currentSession.caseKey
-      ? currentSession.patientCase
-      : buildLoadedCaseBlueprintFromSession(currentSession);
+    const blueprint =
+      currentSession.patientCase ??
+      buildLoadedCaseBlueprintFromSession(currentSession);
     void sharePatient({
       ...(blueprint ? { loadedCase: blueprint } : {}),
       roleId: currentSession.roleId,
@@ -325,9 +351,9 @@ export function DesktopResultsContent({
         )}
 
         {evaluationError && !showEvaluationSkeleton && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-none border border-rose-500/40 bg-[var(--bg-surface-elevated)] px-5 py-3.5 text-xs text-[var(--text-secondary)]">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-none border border-rose-600/40 bg-[var(--bg-surface-elevated)] px-5 py-3.5 text-xs text-[var(--text-secondary)] dark:border-rose-500/40">
             <div className="flex items-center gap-2.5">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
+              <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
               <span>Semantic evaluation note: {evaluationError}</span>
             </div>
             <Button
@@ -496,8 +522,8 @@ export function DesktopResultsContent({
                       className={cn(
                         "inline-flex shrink-0 items-center gap-1 rounded-[2px] border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.06em]",
                         wrapUpEval.prematureClosure.severity === "critical"
-                          ? "border-rose-500/60 bg-rose-500/10 text-rose-400"
-                          : "border-amber-500/60 bg-amber-500/10 text-amber-400"
+                          ? "border-rose-600/50 bg-rose-500/10 text-rose-800 dark:border-rose-500/60 dark:text-rose-400"
+                          : "border-amber-600/50 bg-amber-500/10 text-amber-800 dark:border-amber-500/60 dark:text-amber-400"
                       )}
                     >
                       <AlertTriangle className="h-2.5 w-2.5" />
@@ -514,8 +540,8 @@ export function DesktopResultsContent({
                       className={cn(
                         "rounded-[2px] border-l-2 px-2.5 py-2 text-[11px] leading-snug",
                         wrapUpEval.prematureClosure.severity === "critical"
-                          ? "border-l-rose-500 bg-rose-500/10 text-rose-200"
-                          : "border-l-amber-500 bg-amber-500/10 text-[var(--text-secondary)]"
+                          ? "border-l-rose-600 bg-rose-500/10 text-rose-950 dark:border-l-rose-500 dark:text-rose-200"
+                          : "border-l-amber-600 bg-amber-500/10 text-amber-950 dark:border-l-amber-500 dark:text-[var(--text-secondary)]"
                       )}
                     >
                       <div className="font-mono text-[9px] uppercase tracking-[0.1em] text-[var(--text-primary)]">
@@ -780,7 +806,7 @@ export function DesktopResultsContent({
                               className={cn(
                                 "rounded-none border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.06em]",
                                 item.priority === "high"
-                                  ? "border-rose-500/50 text-rose-400"
+                                  ? "border-rose-600/50 text-rose-700 dark:border-rose-500/50 dark:text-rose-400"
                                   : item.priority === "medium"
                                     ? "border-[var(--accent-secondary)]/50 text-[var(--accent-secondary)]"
                                     : "border-[var(--border-hairline)] text-[var(--text-muted)]"

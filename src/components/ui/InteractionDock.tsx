@@ -65,70 +65,86 @@ export function InteractionDock({
   const micMuted = Boolean(isMuted) || !isListening;
 
   const [isCalibrating, setIsCalibrating] = useState(false);
-  const [calibrationStatus, setCalibrationStatus] = useState<string | null>(
-    null
-  );
-  const statusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dockRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const shouldRestoreFocusRef = useRef(false);
+  const prevModeRef = useRef<InteractionMode>(mode);
   const wasBusyRef = useRef(isBusy);
 
-  useEffect(() => {
-    if (wasBusyRef.current && !isBusy && mode === "write") {
-      requestAnimationFrame(() => inputRef.current?.focus());
+  const focusInputSafely = useCallback(() => {
+    if (typeof document === "undefined") return;
+    if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+    const active = document.activeElement;
+    if (
+      active &&
+      active !== document.body &&
+      !dockRef.current?.contains(active)
+    ) {
+      return;
     }
+    const input = inputRef.current;
+    if (!input) return;
+    if (document.activeElement !== input) {
+      input.focus({ preventScroll: true });
+    }
+  }, []);
+
+  useEffect(() => {
+    const switchedToWrite =
+      prevModeRef.current === "talk" && mode === "write";
+    prevModeRef.current = mode;
+
+    const finishedBusyAfterSubmit =
+      wasBusyRef.current &&
+      !isBusy &&
+      mode === "write" &&
+      shouldRestoreFocusRef.current;
+
     wasBusyRef.current = isBusy;
-  }, [isBusy, mode]);
+
+    if (switchedToWrite || finishedBusyAfterSubmit) {
+      if (finishedBusyAfterSubmit) {
+        shouldRestoreFocusRef.current = false;
+      }
+      const rafId = requestAnimationFrame(() => {
+        focusInputSafely();
+      });
+      return () => cancelAnimationFrame(rafId);
+    }
+  }, [isBusy, mode, focusInputSafely]);
 
   const handleTextSubmit = useCallback(
     (e: React.FormEvent) => {
       e.preventDefault();
+      if (isBusy || !draftText.trim()) return;
+      shouldRestoreFocusRef.current = true;
       onSendText();
-      requestAnimationFrame(() => inputRef.current?.focus());
+      requestAnimationFrame(() => focusInputSafely());
     },
-    [onSendText]
+    [isBusy, draftText, onSendText, focusInputSafely]
   );
-
-  useEffect(() => {
-    return () => {
-      if (statusTimerRef.current !== null) {
-        clearTimeout(statusTimerRef.current);
-      }
-    };
-  }, []);
 
   const handleCalibrate = useCallback(async () => {
     if (isCalibrating) return;
-    if (statusTimerRef.current !== null) {
-      clearTimeout(statusTimerRef.current);
-      statusTimerRef.current = null;
-    }
     setIsCalibrating(true);
-    setCalibrationStatus(null);
     try {
-      const profile = onCalibrateMic
-        ? await onCalibrateMic()
-        : await calibrateAmbientMic();
-
-      if (profile && typeof profile.noiseFloorDb === "number") {
-        setCalibrationStatus(
-          `Calibrated · ${Math.round(profile.noiseFloorDb)} dB floor`
-        );
+      if (onCalibrateMic) {
+        await onCalibrateMic();
       } else {
-        setCalibrationStatus("Mic calibrated");
+        await calibrateAmbientMic();
       }
     } catch {
-      setCalibrationStatus("Mic unavailable");
+      // Non-fatal: microphone remains usable with default thresholds
     } finally {
       setIsCalibrating(false);
-      statusTimerRef.current = setTimeout(() => {
-        statusTimerRef.current = null;
-        setCalibrationStatus(null);
-      }, 4500);
     }
   }, [isCalibrating, onCalibrateMic]);
 
   return (
-    <div className={cn("flex flex-col", isLg ? "gap-4" : "gap-3", className)}>
+    <div
+      ref={dockRef}
+      className={cn("flex flex-col", isLg ? "gap-4" : "gap-3", className)}
+    >
       <div className="flex items-center justify-between gap-3">
         {/* Talk | Write Pill Switcher */}
         <div
@@ -198,8 +214,8 @@ export function InteractionDock({
                 isConnecting
                   ? "border-[var(--border-input)] bg-[var(--bg-surface-elevated)] text-[var(--text-secondary)]"
                   : micMuted
-                    ? "border-rose-500/60 bg-rose-500/15 text-rose-400 hover:border-rose-500/80"
-                    : "border-emerald-500/50 bg-emerald-500/12 text-emerald-400 hover:border-emerald-500/80"
+                    ? "border-rose-600/50 bg-rose-500/12 text-rose-700 hover:border-rose-600/80 dark:border-rose-500/60 dark:bg-rose-500/15 dark:text-rose-400 dark:hover:border-rose-500/80"
+                    : "border-emerald-600/50 bg-emerald-500/12 text-emerald-700 hover:border-emerald-600/80 dark:border-emerald-500/50 dark:bg-emerald-500/12 dark:text-emerald-400 dark:hover:border-emerald-500/80"
               )}
             >
               {isConnecting ? (
@@ -234,7 +250,7 @@ export function InteractionDock({
                   isLg ? "md:h-10 md:px-3.5 md:text-xs" : "md:h-9 md:px-3 md:text-xs",
                   audioEnabled
                     ? "border-[var(--border-input)] bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] hover:border-[var(--border-bracket)]"
-                    : "border-rose-500/50 bg-rose-500/15 text-rose-400 hover:border-rose-500/75"
+                    : "border-rose-600/50 bg-rose-500/12 text-rose-700 hover:border-rose-600/80 dark:border-rose-500/60 dark:bg-rose-500/15 dark:text-rose-400 dark:hover:border-rose-500/80"
                 )}
               >
                 {audioEnabled ? (
@@ -306,9 +322,9 @@ export function InteractionDock({
               value={draftText}
               onChange={(e) => onDraftChange(e.target.value)}
               placeholder={placeholder}
-              disabled={isBusy}
+              aria-busy={isBusy}
               className={cn(
-                "flex-1 rounded-[2px] border border-[var(--border-input)] bg-[var(--bg-canvas)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none disabled:opacity-50",
+                "flex-1 rounded-[2px] border border-[var(--border-input)] bg-[var(--bg-canvas)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none",
                 isLg ? "px-4 py-2.5 text-sm" : "px-3 py-2 text-[13px]"
               )}
             />
@@ -316,6 +332,7 @@ export function InteractionDock({
               type="submit"
               size={isLg ? "md" : "icon"}
               disabled={!draftText.trim() || isBusy}
+              onMouseDown={(e) => e.preventDefault()}
               aria-label="Send message"
               className={isLg ? "px-5" : undefined}
             >
@@ -328,6 +345,16 @@ export function InteractionDock({
               {rightActions}
             </div>
           )}
+        </div>
+      )}
+
+      {voiceHint && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="font-mono text-[11px] leading-snug text-rose-700 dark:text-rose-400"
+        >
+          {voiceHint}
         </div>
       )}
     </div>

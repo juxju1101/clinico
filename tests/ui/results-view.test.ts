@@ -213,17 +213,19 @@ describe("Results views decluttered layout", () => {
     );
 
     const expandedMatches = html.match(/aria-expanded="true"/g) ?? [];
-    assert.ok(expandedMatches.length >= 5);
-    assert.doesNotMatch(html, /aria-expanded="false"/);
+    assert.equal(expandedMatches.length, 5);
     assert.match(html, /Diagnosis Accuracy/);
     assert.match(html, /Empathy &amp; Validation/);
     assert.match(html, /Asked an open-ended chief complaint question\./);
     assert.match(html, /Screen associated autonomic symptoms/);
-    assert.match(html, /Substernal chest pressure radiating to left arm/);
+    assert.match(html, /Anamnesis Findings/);
+    assert.match(html, /History of Present Illness \(HPI\)/);
+    assert.match(html, /Red Flags &amp; Associated Symptoms/);
+    assert.match(html, /1\/2 discovered/);
     assert.doesNotMatch(html, /02 \/ Fact Coverage/);
   });
 
-  test("DesktopResultsContent renders 4 evaluation cards expanded in a 4-column row, omits 02 / Fact & Red-Flag Coverage, and keeps Fact sheet expanded", () => {
+  test("DesktopResultsContent renders 4 evaluation cards expanded in a 4-column row, omits 02 / Fact & Red-Flag Coverage, and keeps Fact sheet tab active with collapsed domain toggles", () => {
     const props = createMockProps();
     const html = renderToStaticMarkup(
       React.createElement(DesktopResultsContent, props)
@@ -245,9 +247,13 @@ describe("Results views decluttered layout", () => {
     assert.match(html, /01 \/ Clinical Domains/);
     assert.doesNotMatch(html, /02 \/ Fact &amp; Red-Flag Coverage/);
 
-    // Right-hand Fact sheet is expanded by default
+    // Right-hand Fact sheet tab is active with collapsed domain toggles by default
     assert.match(html, /Fact sheet \(1\/2\)/);
-    assert.match(html, /Substernal chest pressure radiating to left arm/);
+    assert.match(html, /Anamnesis Findings/);
+    assert.match(html, /History of Present Illness \(HPI\)/);
+    assert.match(html, /Red Flags &amp; Associated Symptoms/);
+    assert.match(html, /1\/2 discovered/);
+    assert.match(html, /aria-expanded="false"/);
   });
 
   test("DesktopResultsContent and MobileResultsContent render zero-number LiDAR skeleton loader while evaluating", () => {

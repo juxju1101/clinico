@@ -95,15 +95,16 @@ const RECONNECT_DELAYS_MS = [500, 1500, 3000] as const;
  * Long-pause tolerance during clinical anamnesis (~1.4-2.0s) so natural
  * thinking pauses between clinician questions do not prematurely cut off turns.
  */
-const ANAMNESIS_SILENCE_DURATION_MS = 1650;
-const MIN_ANAMNESIS_SILENCE_MS = 1500;
-const MAX_ANAMNESIS_SILENCE_MS = 1900;
+const ANAMNESIS_SILENCE_DURATION_MS = 1200;
+const MIN_ANAMNESIS_SILENCE_MS = 1000;
+const MAX_ANAMNESIS_SILENCE_MS = 1400;
 const VAD_PREFIX_PADDING_MS = 260;
 const ENGLISH_LANGUAGE_CODE = "en-US";
 const SETUP_COMPLETE_TIMEOUT_MS = 3000;
 const SEND_TEXT_READY_TIMEOUT_MS = 8000;
 const TEXT_TURN_MIC_QUIET_MS = 180;
 const GEMINI_LIVE_TEMPERATURE = 0.5;
+const REJECTED_TURN_SUPPRESSION_TTL_MS = 2000;
 
 /**
  * Computes a deterministic 31-bit positive integer seed from session context
@@ -170,6 +171,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
   private serverModelTurnActive = false;
   private suppressInterruptedTurnAudio = false;
   private suppressRejectedTurnResponse = false;
+  private suppressRejectedTurnUntilMs = 0;
 
   private pendingUserTranscriptId: string | null = null;
   private pendingUserTranscriptText = "";
@@ -177,6 +179,26 @@ export class GeminiLiveAdapter implements VoiceAdapter {
   private pendingAssistantTranscriptId: string | null = null;
   private pendingAssistantTranscriptText = "";
   private readonly deps: GeminiLiveAdapterDeps;
+
+  private activateRejectedTurnSuppression(): void {
+    this.suppressRejectedTurnResponse = true;
+    this.suppressRejectedTurnUntilMs =
+      performance.now() + REJECTED_TURN_SUPPRESSION_TTL_MS;
+  }
+
+  private clearRejectedTurnSuppression(): void {
+    this.suppressRejectedTurnResponse = false;
+    this.suppressRejectedTurnUntilMs = 0;
+  }
+
+  private isRejectedTurnSuppressed(): boolean {
+    if (!this.suppressRejectedTurnResponse) return false;
+    if (performance.now() > this.suppressRejectedTurnUntilMs) {
+      this.clearRejectedTurnSuppression();
+      return false;
+    }
+    return true;
+  }
 
   constructor(
     callbacks?: VoiceAdapterCallbacks,
@@ -248,7 +270,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     this.ttfaRecordedForTurn = false;
     this.connectStartedAtMs = performance.now();
     this.reconnectStartedAtMs = null;
-    this.suppressRejectedTurnResponse = false;
+    this.clearRejectedTurnSuppression();
     this.onTelemetryEvent?.({
       type: "session_connect_start",
       provider: this.provider,
@@ -328,6 +350,16 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     options: { isReconnect: boolean; includeHistoryFallback?: boolean }
   ): Promise<void> {
     let errorReportedForSession = false;
+
+    this.clearRejectedTurnSuppression();
+    this.suppressInterruptedTurnAudio = false;
+    this.serverModelTurnActive = false;
+    this.turnInFlight = false;
+    this.pendingUserTranscriptId = null;
+    this.pendingUserTranscriptText = "";
+    this.pendingUserTranscriptEmitted = false;
+    this.pendingAssistantTranscriptId = null;
+    this.pendingAssistantTranscriptText = "";
 
     try {
       if (isMobileBrowser() && this._isMuted) {
@@ -418,14 +450,11 @@ export class GeminiLiveAdapter implements VoiceAdapter {
 
       const buildLiveConfig = (includeExtendedConfig: boolean) => ({
         responseModalities: [Modality.AUDIO],
+        temperature: GEMINI_LIVE_TEMPERATURE,
         ...(includeExtendedConfig
           ? {
-              temperature: GEMINI_LIVE_TEMPERATURE,
               seed: sessionSeed,
               enableAffectiveDialog: false,
-              proactivity: {
-                proactiveAudio: true,
-              },
               contextWindowCompression: {
                 slidingWindow: {},
               },
@@ -444,7 +473,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         },
         realtimeInputConfig: {
           automaticActivityDetection: {
-            startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_LOW,
+            startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_HIGH,
             endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_LOW,
             prefixPaddingMs: VAD_PREFIX_PADDING_MS,
             silenceDurationMs,
@@ -738,6 +767,16 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       return;
     }
 
+    this.clearRejectedTurnSuppression();
+    this.suppressInterruptedTurnAudio = false;
+    this.serverModelTurnActive = false;
+    this.turnInFlight = false;
+    this.pendingUserTranscriptId = null;
+    this.pendingUserTranscriptText = "";
+    this.pendingUserTranscriptEmitted = false;
+    this.pendingAssistantTranscriptId = null;
+    this.pendingAssistantTranscriptText = "";
+
     const attempt = this.reconnectAttempts;
     const delayMs = RECONNECT_DELAYS_MS[attempt] ?? 3000;
     this.reconnectAttempts = attempt + 1;
@@ -859,7 +898,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
 
     this.flushPendingUserTranscript();
     this.flushPendingAssistantTranscript();
-    this.suppressRejectedTurnResponse = false;
+    this.clearRejectedTurnSuppression();
     this.emotionEmittedThisTurn = null;
     this.turnInFlight = false;
     this.pushHistoryTurn("student", trimmed);
@@ -890,7 +929,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     if (!trimmed || !this.session || this._status !== "connected") {
       return;
     }
-    this.suppressRejectedTurnResponse = false;
+    this.clearRejectedTurnSuppression();
     this.emotionEmittedThisTurn = null;
     const nowMs = performance.now();
     this.pendingLatencyStartMs = nowMs;
@@ -1147,8 +1186,11 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       if (wasInterrupted) {
         const interruptStartMs = performance.now();
         this.audioPlayer?.interrupt();
+        if (this.pendingUserTranscriptId) {
+          this.flushPendingUserTranscript();
+        }
         this.suppressInterruptedTurnAudio = false;
-        this.suppressRejectedTurnResponse = false;
+        this.clearRejectedTurnSuppression();
         this.serverModelTurnActive = false;
         this.onTelemetryEvent?.({
           type: "barge_in",
@@ -1189,7 +1231,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
           filteredInput.accepted &&
           !isPlaceholderTranscriptText(filteredInput.text)
         ) {
-          this.suppressRejectedTurnResponse = false;
+          this.clearRejectedTurnSuppression();
           if (finished) {
             this.pushHistoryTurn("student", filteredInput.text);
           }
@@ -1218,7 +1260,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         if (finished) {
           if (!filteredInput.accepted) {
             if (trimmedInput.length > 0) {
-              this.suppressRejectedTurnResponse = true;
+              this.activateRejectedTurnSuppression();
               this.audioPlayer?.interrupt();
               this.discardPendingAssistantTurn();
             }
@@ -1236,14 +1278,13 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       }
 
       if (serverContent.outputTranscription) {
-        this.flushPendingUserTranscript();
+        const rejectedSuppressed = this.isRejectedTurnSuppressed();
         const dropStaleOutput =
-          (this.suppressInterruptedTurnAudio ||
-            this.suppressRejectedTurnResponse) &&
+          (this.suppressInterruptedTurnAudio || rejectedSuppressed) &&
           !wasInterrupted &&
           !isTurnComplete;
 
-        if (!dropStaleOutput && !this.suppressRejectedTurnResponse) {
+        if (!dropStaleOutput && !rejectedSuppressed) {
           this.recordFirstOutputLatency();
           if (!wasInterrupted && !isTurnComplete) {
             this.serverModelTurnActive = true;
@@ -1308,8 +1349,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
             part.inlineData?.data &&
             part.inlineData.mimeType?.startsWith("audio/")
           ) {
-            this.flushPendingUserTranscript();
-            if (this.suppressRejectedTurnResponse) {
+            if (this.isRejectedTurnSuppressed()) {
               continue;
             }
             if (!isTurnComplete) {
@@ -1341,9 +1381,9 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         this.suppressInterruptedTurnAudio = false;
         this.serverModelTurnActive = false;
         this.flushPendingUserTranscript();
-        if (this.suppressRejectedTurnResponse) {
+        if (this.isRejectedTurnSuppressed()) {
           this.discardPendingAssistantTurn();
-          this.suppressRejectedTurnResponse = false;
+          this.clearRejectedTurnSuppression();
         } else {
           this.flushPendingAssistantTranscript();
         }
@@ -1382,7 +1422,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
           if (isVoiceEmotion(rawEmotion)) {
             const isDuplicate =
               this.emotionEmittedThisTurn !== null ||
-              this.suppressRejectedTurnResponse;
+              this.isRejectedTurnSuppressed();
             if (!isDuplicate) {
               this.emotionEmittedThisTurn = rawEmotion;
               this.onEmotion?.({
@@ -1470,7 +1510,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
 
     const filtered = filterUserTranscript(rawText);
     if (filtered.accepted && !isPlaceholderTranscriptText(filtered.text)) {
-      this.suppressRejectedTurnResponse = false;
+      this.clearRejectedTurnSuppression();
       this.pushHistoryTurn("student", filtered.text);
       this.onTranscript?.({
         id,
@@ -1489,7 +1529,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         });
       }
       if (rawText.length > 0) {
-        this.suppressRejectedTurnResponse = true;
+        this.activateRejectedTurnSuppression();
         this.audioPlayer?.interrupt();
         this.discardPendingAssistantTurn();
         this.onTelemetryEvent?.({
@@ -1549,7 +1589,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     this.suppressMicUntilMs = 0;
     this.serverModelTurnActive = false;
     this.suppressInterruptedTurnAudio = false;
-    this.suppressRejectedTurnResponse = false;
+    this.clearRejectedTurnSuppression();
     this.pendingUserTranscriptEmitted = false;
 
     if (this.session) {
