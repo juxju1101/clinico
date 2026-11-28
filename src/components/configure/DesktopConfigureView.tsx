@@ -95,14 +95,20 @@ export function DesktopConfigureView() {
               onProgress: setGenerationProgress,
             });
 
+      if (!loaded) {
+        setLaunchError(
+          customizer.mode === "prebuilt" && resolvedCaseKey
+            ? "Could not load the selected case. Choose another case or try again."
+            : "Could not generate the requested patient. Try again or choose a prebuilt case."
+        );
+        return;
+      }
       const params = new URLSearchParams({
         role: selectedRole.id,
-        difficulty: String(loaded?.difficulty ?? customizer.difficulty ?? 5),
+        difficulty: String(loaded.difficulty),
+        caseKey: loaded.key,
+        personalityId: loaded.personalityId,
       });
-      if (loaded) {
-        params.set("caseKey", loaded.key);
-        params.set("personalityId", loaded.personalityId);
-      }
       navigated = true;
       router.push(`/patient?${params.toString()}`);
     } catch {
@@ -135,14 +141,16 @@ export function DesktopConfigureView() {
         ...surprise,
         onProgress: setGenerationProgress,
       });
+      if (!loaded) {
+        setLaunchError("Could not generate a patient. Try again or choose a prebuilt case.");
+        return;
+      }
       const params = new URLSearchParams({
         role: selectedRole.id,
-        difficulty: String(loaded?.difficulty ?? surprise.difficulty ?? 5),
+        difficulty: String(loaded.difficulty),
+        caseKey: loaded.key,
+        personalityId: loaded.personalityId,
       });
-      if (loaded) {
-        params.set("caseKey", loaded.key);
-        params.set("personalityId", loaded.personalityId);
-      }
       navigated = true;
       router.push(`/patient?${params.toString()}`);
     } catch {
