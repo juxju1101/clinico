@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { cn } from "@/lib/utils";
 
 export interface DifficultySliderProps {
@@ -58,8 +58,10 @@ export function DifficultySlider({
   label = "Difficulty",
   className,
 }: DifficultySliderProps) {
-  const isAuto = value === null;
-  const numericValue = value ?? 5;
+  const [dragValue, setDragValue] = useState<number | null>(null);
+
+  const isAuto = value === null && dragValue === null;
+  const numericValue = dragValue ?? value ?? 5;
   const pct = Math.max(
     0,
     Math.min(100, ((numericValue - min) / (max - min)) * 100)
@@ -122,7 +124,7 @@ export function DifficultySlider({
       <div className="relative flex h-5 items-center" style={sliderStyle}>
         <div className="h-[2px] w-full bg-[var(--border-input)]">
           <div
-            className="h-full transition-[width,background-color,box-shadow] duration-150"
+            className="h-full transition-none"
             style={{
               width: `${pct}%`,
               backgroundColor: accentColor,
@@ -136,9 +138,27 @@ export function DifficultySlider({
           max={max}
           step={1}
           value={numericValue}
-          onChange={(e) => onChange(Number(e.target.value))}
+          onPointerDown={() => {
+            setDragValue(numericValue);
+          }}
+          onInput={(e) => {
+            const next = Number((e.target as HTMLInputElement).value);
+            setDragValue(next);
+            onChange(next);
+          }}
+          onChange={(e) => {
+            const next = Number(e.target.value);
+            setDragValue(next);
+            onChange(next);
+          }}
+          onPointerUp={() => {
+            setDragValue(null);
+          }}
+          onBlur={() => {
+            setDragValue(null);
+          }}
           aria-label={label}
-          className="absolute inset-0 h-full w-full cursor-pointer appearance-none bg-transparent [&::-moz-range-thumb]:h-3 [&::-moz-range-thumb]:w-3 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-[var(--slider-accent)] [&::-moz-range-thumb]:transition-colors [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[var(--slider-accent)] [&::-webkit-slider-thumb]:transition-colors"
+          className="absolute inset-0 h-full w-full cursor-pointer appearance-none bg-transparent focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-primary)] [&::-moz-range-thumb]:h-3 [&::-moz-range-thumb]:w-3 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-[var(--slider-accent)] [&::-moz-range-thumb]:transition-none [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[var(--slider-accent)] [&::-webkit-slider-thumb]:transition-none"
         />
       </div>
 

@@ -1,6 +1,7 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { ChevronDown } from "lucide-react";
 import {
   type CustomizerSex,
   type ProductionCaseEntry,
@@ -40,6 +41,17 @@ const SEX_OPTIONS: { value: CustomizerSex; label: string }[] = [
   { value: "male", label: "Male" },
 ];
 
+function formatSexShort(sex: string): string {
+  const lower = sex.trim().toLowerCase();
+  if (lower.startsWith("f")) return "F";
+  if (lower.startsWith("m")) return "M";
+  return sex.slice(0, 1).toUpperCase() || "?";
+}
+
+function formatSpecialtyLabel(entry: ProductionCaseEntry): string {
+  return entry.specialty?.trim() || entry.department;
+}
+
 export interface CaseCustomizerPanelProps {
   idPrefix: string;
   state: CaseCustomizerState;
@@ -67,6 +79,12 @@ export function CaseCustomizerPanel({
   error,
   compact = false,
 }: CaseCustomizerPanelProps) {
+  const [isCasePickerOpen, setIsCasePickerOpen] = useState(false);
+  const [activeCaseIndex, setActiveCaseIndex] = useState(0);
+  const [dragAge, setDragAge] = useState<number | null>(null);
+  const pickerRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+
   const selectedCaseEntry = availableCases.find(
     (c) => c.key === state.selectedCaseKey
   );
@@ -77,9 +95,84 @@ export function CaseCustomizerPanel({
       : (availableCases[0]?.key ?? "");
   const effectiveCaseEntry =
     selectedCaseEntry ?? availableCases[0] ?? undefined;
+  const selectedCaseIndex = Math.max(
+    0,
+    availableCases.findIndex((c) => c.key === effectiveCaseKey)
+  );
 
-  const isAgeAny = state.age === null;
-  const numericAge = state.age ?? AGE_DEFAULT_PREVIEW;
+  useEffect(() => {
+    if (!isCasePickerOpen) return;
+    function handlePointerDown(e: PointerEvent) {
+      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
+        setIsCasePickerOpen(false);
+      }
+    }
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setIsCasePickerOpen(false);
+        triggerRef.current?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isCasePickerOpen]);
+
+  const selectCaseEntry = (entry: ProductionCaseEntry) => {
+    onChange((prev) => ({
+      ...prev,
+      selectedCaseKey: entry.key,
+      selectedPersonalityId: entry.defaultPersonalityId ?? "",
+    }));
+    setIsCasePickerOpen(false);
+  };
+
+  const handleCasePickerKeyDown = (e: React.KeyboardEvent) => {
+    if (availableCases.length === 0) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (!isCasePickerOpen) {
+        setActiveCaseIndex(selectedCaseIndex);
+        setIsCasePickerOpen(true);
+      } else {
+        setActiveCaseIndex((prev) => (prev + 1) % availableCases.length);
+      }
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!isCasePickerOpen) {
+        setActiveCaseIndex(selectedCaseIndex);
+        setIsCasePickerOpen(true);
+      } else {
+        setActiveCaseIndex(
+          (prev) => (prev - 1 + availableCases.length) % availableCases.length
+        );
+      }
+    } else if (e.key === "Home" && isCasePickerOpen) {
+      e.preventDefault();
+      setActiveCaseIndex(0);
+    } else if (e.key === "End" && isCasePickerOpen) {
+      e.preventDefault();
+      setActiveCaseIndex(availableCases.length - 1);
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      if (!isCasePickerOpen) {
+        setActiveCaseIndex(selectedCaseIndex);
+        setIsCasePickerOpen(true);
+      } else {
+        const entry = availableCases[activeCaseIndex];
+        if (entry) {
+          selectCaseEntry(entry);
+          triggerRef.current?.focus();
+        }
+      }
+    }
+  };
+
+  const isAgeAny = state.age === null && dragAge === null;
+  const numericAge = dragAge ?? state.age ?? AGE_DEFAULT_PREVIEW;
   const agePct = Math.max(
     0,
     Math.min(100, ((numericAge - AGE_MIN) / (AGE_MAX - AGE_MIN)) * 100)
@@ -166,33 +259,134 @@ export function CaseCustomizerPanel({
             </div>
           ) : (
             <>
-              <div className="space-y-1.5">
-                <label
-                  htmlFor={`${idPrefix}-case-select`}
+              <div className="space-y-1.5" ref={pickerRef}>
+                <span
+                  id={`${idPrefix}-case-label`}
                   className="block font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]"
                 >
                   Pre-built Case
-                </label>
-                <select
-                  id={`${idPrefix}-case-select`}
-                  value={effectiveCaseKey}
-                  onChange={(e) => {
-                    const nextKey = e.target.value;
-                    const match = availableCases.find((c) => c.key === nextKey);
-                    onChange((prev) => ({
-                      ...prev,
-                      selectedCaseKey: nextKey,
-                      selectedPersonalityId: match?.defaultPersonalityId ?? "",
-                    }));
-                  }}
-                  className="w-full rounded-[2px] border border-[var(--border-input)] bg-[var(--bg-canvas)] px-3 py-2 text-[13px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
-                >
-                  {availableCases.map((entry) => (
-                    <option key={entry.key} value={entry.key}>
-                      {entry.label}
-                    </option>
-                  ))}
-                </select>
+                </span>
+                <div className="relative">
+                  <button
+                    ref={triggerRef}
+                    id={`${idPrefix}-case-select`}
+                    type="button"
+                    role="combobox"
+                    aria-labelledby={`${idPrefix}-case-label`}
+                    aria-haspopup="listbox"
+                    aria-expanded={isCasePickerOpen}
+                    aria-controls={`${idPrefix}-case-listbox`}
+                    aria-activedescendant={
+                      isCasePickerOpen && availableCases[activeCaseIndex]
+                        ? `${idPrefix}-case-opt-${activeCaseIndex}`
+                        : undefined
+                    }
+                    onClick={() => {
+                      setActiveCaseIndex(selectedCaseIndex);
+                      setIsCasePickerOpen((prev) => !prev);
+                    }}
+                    onKeyDown={handleCasePickerKeyDown}
+                    className="flex w-full items-center justify-between gap-2 rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-3 py-2 text-left text-[13px] text-[var(--text-primary)] shadow-none transition-colors hover:border-[var(--border-bracket)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-primary)]"
+                  >
+                    {effectiveCaseEntry ? (
+                      <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className="truncate font-medium text-[var(--text-primary)]">
+                            {effectiveCaseEntry.patientName}
+                          </span>
+                          <span className="shrink-0 font-mono text-xs tabular-nums text-[var(--text-muted)]">
+                            {effectiveCaseEntry.age}
+                            {formatSexShort(effectiveCaseEntry.sex)}
+                          </span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1.5">
+                          <span className="rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-secondary)]">
+                            {formatSpecialtyLabel(effectiveCaseEntry)}
+                          </span>
+                          <span className="font-mono text-xs font-medium tabular-nums text-[var(--accent-primary)]">
+                            Lv.{effectiveCaseEntry.difficulty}
+                          </span>
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="text-[var(--text-muted)]">
+                        Select a case…
+                      </span>
+                    )}
+                    <ChevronDown
+                      className={cn(
+                        "h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-transform duration-150",
+                        isCasePickerOpen && "rotate-180"
+                      )}
+                    />
+                  </button>
+
+                  {isCasePickerOpen && (
+                    <ul
+                      id={`${idPrefix}-case-listbox`}
+                      role="listbox"
+                      aria-labelledby={`${idPrefix}-case-label`}
+                      className="absolute left-0 right-0 top-full z-40 mt-1 max-h-72 divide-y divide-[var(--border-hairline)] overflow-y-auto rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] shadow-none"
+                    >
+                      {availableCases.map((entry, idx) => {
+                        const isSelected = entry.key === effectiveCaseKey;
+                        const isActive = idx === activeCaseIndex;
+                        return (
+                          <li
+                            key={entry.key}
+                            id={`${idPrefix}-case-opt-${idx}`}
+                            role="option"
+                            aria-selected={isSelected}
+                            onMouseEnter={() => setActiveCaseIndex(idx)}
+                            onClick={() => {
+                              selectCaseEntry(entry);
+                              triggerRef.current?.focus();
+                            }}
+                            className={cn(
+                              "flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-[13px] transition-colors",
+                              isSelected || isActive
+                                ? "bg-[var(--accent-primary-soft)]"
+                                : "hover:bg-[var(--accent-primary-soft)]"
+                            )}
+                          >
+                            <span className="flex min-w-0 items-center gap-2">
+                              <span
+                                className={cn(
+                                  "h-1.5 w-1.5 shrink-0 rounded-full",
+                                  isSelected
+                                    ? "bg-[var(--accent-primary)]"
+                                    : "bg-transparent"
+                                )}
+                              />
+                              <span
+                                className={cn(
+                                  "truncate",
+                                  isSelected
+                                    ? "font-medium text-[var(--text-primary)]"
+                                    : "text-[var(--text-primary)]"
+                                )}
+                              >
+                                {entry.patientName}
+                              </span>
+                              <span className="shrink-0 font-mono text-xs tabular-nums text-[var(--text-muted)]">
+                                {entry.age}
+                                {formatSexShort(entry.sex)}
+                              </span>
+                            </span>
+                            <span className="flex shrink-0 items-center gap-1.5">
+                              <span className="rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-secondary)]">
+                                {formatSpecialtyLabel(entry)}
+                              </span>
+                              <span className="font-mono text-xs font-medium tabular-nums text-[var(--accent-primary)]">
+                                Lv.{entry.difficulty}
+                              </span>
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
               </div>
 
               {effectiveCaseEntry && (
@@ -302,7 +496,7 @@ export function CaseCustomizerPanel({
               <div className="h-[2px] w-full bg-[var(--border-input)]">
                 <div
                   className={cn(
-                    "h-full transition-[width,background-color] duration-150",
+                    "h-full transition-none",
                     isAgeAny
                       ? "bg-[var(--text-muted)] opacity-50"
                       : "bg-[var(--accent-primary)]"
@@ -317,14 +511,27 @@ export function CaseCustomizerPanel({
                 max={AGE_MAX}
                 step={1}
                 value={numericAge}
-                onChange={(e) =>
-                  onChange((prev) => ({
-                    ...prev,
-                    age: Number(e.target.value),
-                  }))
-                }
+                onPointerDown={() => {
+                  setDragAge(numericAge);
+                }}
+                onInput={(e) => {
+                  const next = Number((e.target as HTMLInputElement).value);
+                  setDragAge(next);
+                  onChange((prev) => ({ ...prev, age: next }));
+                }}
+                onChange={(e) => {
+                  const next = Number(e.target.value);
+                  setDragAge(next);
+                  onChange((prev) => ({ ...prev, age: next }));
+                }}
+                onPointerUp={() => {
+                  setDragAge(null);
+                }}
+                onBlur={() => {
+                  setDragAge(null);
+                }}
                 aria-label="Patient age"
-                className="absolute inset-0 h-full w-full cursor-pointer appearance-none bg-transparent [&::-moz-range-thumb]:h-3 [&::-moz-range-thumb]:w-3 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-[var(--age-accent)] [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[var(--age-accent)]"
+                className="absolute inset-0 h-full w-full cursor-pointer appearance-none bg-transparent focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-primary)] [&::-moz-range-thumb]:h-3 [&::-moz-range-thumb]:w-3 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-[var(--age-accent)] [&::-moz-range-thumb]:transition-none [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[var(--age-accent)] [&::-webkit-slider-thumb]:transition-none"
               />
             </div>
 

@@ -85,7 +85,7 @@ export function DesktopPatientSessionView() {
   }, [discoveredFactsCount, hasNewFinding, sessionId]);
 
   return (
-    <DesktopFrame label="Patient consultation desktop workspace">
+    <DesktopFrame label="Patient consultation desktop workspace" lockedViewport>
       <DesktopHeader
         brand="Clinico"
         subtitle="Consultation"
@@ -153,9 +153,9 @@ export function DesktopPatientSessionView() {
       />
 
       {/* Persistent Asymmetric 2-Column Workspace (40% / 60% split) */}
-      <main className="grid w-full flex-1 grid-cols-1 gap-10 px-6 py-6 sm:px-8 lg:h-[calc(100dvh-4rem)] lg:grid-cols-12 lg:gap-12 lg:px-12">
+      <main className="grid min-h-0 w-full flex-1 grid-cols-1 gap-6 overflow-hidden px-6 py-5 sm:px-8 lg:grid-cols-12 lg:gap-12 lg:px-12 lg:py-6">
         {/* Left: ViewfinderFrame 3D Avatar Viewport + Concise Chief Presentation */}
-        <div className="flex min-h-0 flex-col gap-4 lg:col-span-5">
+        <div className="flex min-h-0 flex-col gap-4 overflow-hidden lg:col-span-5">
           <AvatarViewport
             patientName={profile.patientName}
             patientMeta={profile.patientMeta}
@@ -184,7 +184,7 @@ export function DesktopPatientSessionView() {
             className="min-h-0 flex-1"
           />
 
-          <div className="border-b border-[var(--border-hairline)] pb-3.5">
+          <div className="shrink-0 border-b border-[var(--border-hairline)] pb-3.5">
             <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
               Chief Presentation
             </div>
@@ -192,19 +192,14 @@ export function DesktopPatientSessionView() {
               {profile.summary}
             </p>
           </div>
-
-          <VoiceDevInspector
-            connectionState={voiceStatus}
-            provider={voiceProvider}
-          />
         </div>
 
         {/* Right: Calm Unboxed Consultation Transcript Stream + Interaction Dock */}
         <section
           aria-label="Consultation transcript and controls"
-          className="flex min-h-0 flex-col lg:col-span-7 lg:border-l lg:border-[var(--border-hairline)] lg:pl-10"
+          className="flex min-h-0 flex-col overflow-hidden lg:col-span-7 lg:border-l lg:border-[var(--border-hairline)] lg:pl-10"
         >
-          <div className="flex items-baseline justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
+          <div className="flex shrink-0 items-baseline justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
             <div className="min-w-0">
               <h2 className="text-lg font-semibold leading-[1.05] tracking-[-0.03em] text-[var(--text-primary)]">
                 Consultation transcript
@@ -224,7 +219,7 @@ export function DesktopPatientSessionView() {
           {recoveryNotice && (
             <div
               role="status"
-              className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] border-l-2 border-l-amber-500/75 bg-[var(--bg-surface-elevated)] px-4 py-2.5 text-[13px] leading-relaxed text-[var(--text-secondary)]"
+              className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-hairline)] border-l-2 border-l-amber-500/75 bg-[var(--bg-surface-elevated)] px-4 py-2.5 text-[13px] leading-relaxed text-[var(--text-secondary)]"
             >
               <span>{recoveryNotice}</span>
               <button
@@ -240,7 +235,7 @@ export function DesktopPatientSessionView() {
 
           {/* Top Hairline Coach Hint Annotation Bar */}
           {(coachHint.hint || coachHint.error) && (
-            <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] border-l-2 border-l-[var(--accent-primary)] bg-[var(--bg-surface-elevated)] px-4 py-3 text-[13px] text-[var(--text-primary)]">
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border-hairline)] border-l-2 border-l-[var(--accent-primary)] bg-[var(--bg-surface-elevated)] px-4 py-3 text-[13px] text-[var(--text-primary)]">
               <div className="flex items-start gap-2.5">
                 <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
                 <div>
@@ -270,22 +265,29 @@ export function DesktopPatientSessionView() {
             interimText={interimVoiceText}
             isThinking={isThinking}
             size="lg"
-            className="min-h-0 flex-1 py-2"
+            className="min-h-0 flex-1 overflow-y-auto py-2"
           />
 
-          <InteractionDock
-            mode={mode}
-            onModeChange={handleModeChange}
-            draftText={draftText}
-            onDraftChange={setDraftText}
-            onSendText={() => void sendMessage(draftText, "write")}
-            isListening={isListening}
-            onToggleListening={toggleVoiceRecording}
-            isBusy={isThinking}
-            voiceHint={voiceError}
-            size="lg"
-            className="border-t border-[var(--border-hairline)] pt-5"
-          />
+          <div className="relative shrink-0">
+            <VoiceDevInspector
+              connectionState={voiceStatus}
+              provider={voiceProvider}
+              className="absolute bottom-full right-0 z-40 mb-2"
+            />
+            <InteractionDock
+              mode={mode}
+              onModeChange={handleModeChange}
+              draftText={draftText}
+              onDraftChange={setDraftText}
+              onSendText={() => void sendMessage(draftText, "write")}
+              isListening={isListening}
+              onToggleListening={toggleVoiceRecording}
+              isBusy={isThinking}
+              voiceHint={voiceError}
+              size="lg"
+              className="border-t border-[var(--border-hairline)] pt-5"
+            />
+          </div>
         </section>
       </main>
 
