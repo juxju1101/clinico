@@ -11,7 +11,6 @@ import {
 } from "lucide-react";
 import { usePatientConsultation } from "@/hooks/usePatientConsultation";
 import { AvatarViewport } from "@/modules/avatar";
-import { VoiceDevInspector } from "@/components/patient/VoiceDevInspector";
 import {
   Button,
   ChatTranscript,
@@ -33,11 +32,6 @@ export function DesktopPatientSessionView() {
     avatarStageProps,
     cameraView,
     setCameraView,
-    voiceStatus,
-    voiceProvider,
-    resolvedVoiceName,
-    voiceOverride,
-    handleVoiceOverrideChange,
     coachHint,
     difficulty,
     mode,
@@ -356,14 +350,6 @@ export function DesktopPatientSessionView() {
           />
 
           <div className="relative shrink-0">
-            <VoiceDevInspector
-              resolvedVoiceName={resolvedVoiceName}
-              voiceOverride={voiceOverride}
-              onVoiceOverrideChange={handleVoiceOverrideChange}
-              connectionState={voiceStatus}
-              provider={voiceProvider}
-              className="absolute bottom-full right-0 z-40 mb-2"
-            />
             <InteractionDock
               mode={mode}
               onModeChange={handleModeChange}
