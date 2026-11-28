@@ -98,7 +98,7 @@ describe("generation progress events", () => {
 });
 
 describe("generateProductionCaseStream", () => {
-  test("parses NDJSON progress events and returns the final LoadedProductionCase", async () => {
+  test("returns a generated case even if the stream stays open after the result", { timeout: 1000 }, async () => {
     const originalFetch = globalThis.fetch;
     const progressEvents: Array<{ step: number; totalSteps: number; label: string; elapsedMs: number }> = [];
     const mockCase = {
@@ -124,13 +124,16 @@ describe("generateProductionCaseStream", () => {
       JSON.stringify({ type: "result", data: mockCase }),
     ].join("\n") + "\n";
 
+    let cancelled = false;
     globalThis.fetch = (async () =>
       new Response(
         new ReadableStream({
           start(controller) {
             controller.enqueue(encoder.encode(ndjson.slice(0, 80)));
             controller.enqueue(encoder.encode(ndjson.slice(80)));
-            controller.close();
+          },
+          cancel() {
+            cancelled = true;
           },
         }),
         {
@@ -147,11 +150,31 @@ describe("generateProductionCaseStream", () => {
 
       assert.ok(result);
       assert.equal(result.key, "0:case-1.json");
+      assert.equal(cancelled, true);
       assert.equal(progressEvents.length, 2);
       assert.equal(progressEvents[0].step, 1);
       assert.equal(progressEvents[1].label, "Synthesizing clinical vignette");
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  test("allows another request after a generation error on a stream that remains open", { timeout: 1000 }, async (t) => {
+    const encoder = new TextEncoder();
+    let attempts = 0;
+    t.mock.method(globalThis, "fetch", async () => {
+      attempts += 1;
+      const message = attempts === 1
+        ? { type: "error", error: "generation failed" }
+        : { type: "result", data: { key: "0:retry.json" } };
+      return new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode(JSON.stringify(message) + "\n"));
+        },
+      }), { headers: { "Content-Type": "application/x-ndjson" } });
+    });
+
+    assert.equal(await generateProductionCaseStream("emergency-physician"), null);
+    assert.equal((await generateProductionCaseStream("emergency-physician"))?.key, "0:retry.json");
   });
 });

@@ -18,6 +18,8 @@ export interface GenerateProductionCaseStreamOptions
   signal?: AbortSignal;
 }
 
+const GENERATION_TIMEOUT_MS = 35_000;
+
 type NdjsonMessage =
   | ({ type: "progress" } & GenerationStreamProgress)
   | { type: "result"; data: LoadedProductionCase }
@@ -67,6 +69,8 @@ export async function generateProductionCaseStream(
       ? { difficulty: difficultyOrOptions }
       : (difficultyOrOptions ?? {});
 
+  const timeoutSignal = AbortSignal.timeout(GENERATION_TIMEOUT_MS);
+  const signal = opts.signal ? AbortSignal.any([opts.signal, timeoutSignal]) : timeoutSignal;
   try {
     const res = await fetch("/api/patient/generate", {
       method: "POST",
@@ -75,7 +79,7 @@ export async function generateProductionCaseStream(
         Accept: "application/x-ndjson",
       },
       body: JSON.stringify(buildGenerateRequestBody(roleId, opts)),
-      signal: opts.signal,
+      signal,
     });
 
     if (!res.ok) return null;
@@ -92,6 +96,7 @@ export async function generateProductionCaseStream(
     const decoder = new TextDecoder();
     let buffer = "";
     let resultCase: LoadedProductionCase | null = null;
+    let finished = false;
 
     const processLine = (line: string) => {
       const trimmed = line.trim();
@@ -106,27 +111,32 @@ export async function generateProductionCaseStream(
         });
       } else if (msg.type === "result") {
         resultCase = msg.data;
+        finished = true;
       } else if (msg.type === "error") {
-        resultCase = null;
+        finished = true;
       }
     };
 
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-      for (const line of lines) {
-        processLine(line);
+    try {
+      while (!finished) {
+        const { value, done } = await reader.read();
+        if (done) {
+          processLine(buffer + decoder.decode());
+          break;
+        }
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines) {
+          processLine(line);
+          if (finished) break;
+        }
       }
+    } finally {
+      void reader.cancel().catch(() => {});
     }
 
-    buffer += decoder.decode();
-    if (buffer.trim()) {
-      processLine(buffer);
-    }
-
+    if (signal.aborted) return null;
     if (resultCase) {
       saveActivePatientCase(resultCase);
     }
