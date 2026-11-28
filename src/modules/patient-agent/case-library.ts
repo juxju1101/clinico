@@ -12,6 +12,7 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
 import { loadPatientCase } from "../patient-case/load";
 import type { DeepReadonly, PatientCaseV1 } from "../patient-case/types";
 import { createLlmFromEnv } from "../llm";
@@ -28,7 +29,8 @@ export function devRoutesEnabled(env: Env = process.env): boolean {
 /** Where cases are read from: the generator's save folder, plus any VIP_CASE_DIRS (":"-separated). */
 export function caseDirectories(env: Env = process.env): string[] {
   // Runtime-configured local folders: not part of the server bundle (turbopackIgnore).
-  const debugDir = resolve(/*turbopackIgnore: true*/ env.VIP_DEBUG_DIR ?? ".vip-debug");
+  const defaultDebugDir = env.VERCEL === "1" ? join(tmpdir(), "clinico-vip-debug") : ".vip-debug";
+  const debugDir = resolve(/*turbopackIgnore: true*/ env.VIP_DEBUG_DIR ?? defaultDebugDir);
   const extra = (env.VIP_CASE_DIRS ?? "")
     .split(":")
     .map((d) => d.trim())
