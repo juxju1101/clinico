@@ -37,7 +37,7 @@ interface ProjectedPoint {
 const DARK_PALETTE = {
   fg: "243, 245, 247",
   primary: "105, 209, 250", // #69D1FA Signal Sky-Blue
-  secondary: "123, 196, 127", // #7BC47F Botanical Sage Green
+  secondary: "155, 226, 90", // #9BE25A Lime-Sage
   hairline: "147, 156, 168", // #939CA8
 } as const;
 

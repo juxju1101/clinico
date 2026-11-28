@@ -124,7 +124,7 @@ export function DesktopDashboard() {
               <div className="font-mono text-xs uppercase tracking-[0.14em] text-[var(--text-muted)]">
                 Clinical Simulation // Instrument
               </div>
-              <h1 className="mt-3 text-4xl font-medium leading-[1.05] tracking-[-0.035em] text-[var(--text-primary)] xl:text-5xl">
+              <h1 className="mt-3 text-4xl font-semibold leading-[1.05] tracking-[-0.03em] text-[var(--text-primary)] xl:text-5xl">
                 Every patient,
                 <br />
                 assessed in real time.
@@ -160,7 +160,7 @@ export function DesktopDashboard() {
                   <dt className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">
                     Cases
                   </dt>
-                  <dd className="mt-1 font-mono text-lg font-medium tabular-nums text-[var(--text-primary)]">
+                  <dd className="mt-1 font-mono text-lg font-semibold tracking-[-0.03em] tabular-nums text-[var(--text-primary)]">
                     {stats.completedCount}
                   </dd>
                 </div>
@@ -168,7 +168,7 @@ export function DesktopDashboard() {
                   <dt className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">
                     Score
                   </dt>
-                  <dd className="mt-1 font-mono text-lg font-medium tabular-nums text-[var(--text-primary)]">
+                  <dd className="mt-1 font-mono text-lg font-semibold tracking-[-0.03em] tabular-nums text-[var(--text-primary)]">
                     {stats.overallScorePct}
                     <span className="ml-0.5 text-xs text-[var(--text-muted)]">
                       %
@@ -179,7 +179,7 @@ export function DesktopDashboard() {
                   <dt className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">
                     Streak
                   </dt>
-                  <dd className="mt-1 font-mono text-lg font-medium tabular-nums text-[var(--text-primary)]">
+                  <dd className="mt-1 font-mono text-lg font-semibold tracking-[-0.03em] tabular-nums text-[var(--text-primary)]">
                     {stats.currentStreakDays}
                     <span className="ml-0.5 text-xs text-[var(--text-muted)]">
                       d
@@ -190,7 +190,7 @@ export function DesktopDashboard() {
                   <dt className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">
                     Practice
                   </dt>
-                  <dd className="mt-1 font-mono text-lg font-medium tabular-nums text-[var(--text-primary)]">
+                  <dd className="mt-1 font-mono text-lg font-semibold tracking-[-0.03em] tabular-nums text-[var(--text-primary)]">
                     {stats.totalMinutes}
                     <span className="ml-0.5 text-xs text-[var(--text-muted)]">
                       m
@@ -258,11 +258,11 @@ export function DesktopDashboard() {
               <table className="w-full border-collapse text-left">
                 <thead>
                   <tr className="border-b border-[var(--border-hairline)] font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                    <th className="py-3 pr-3 font-normal">Patient</th>
-                    <th className="py-3 pr-3 font-normal">Department</th>
-                    <th className="py-3 pr-3 font-normal">Level</th>
-                    <th className="py-3 pr-3 font-normal">Turns</th>
-                    <th className="py-3 text-right font-normal">Resume</th>
+                    <th className="py-3 pr-3 font-medium">Patient</th>
+                    <th className="py-3 pr-3 font-medium">Department</th>
+                    <th className="py-3 pr-3 font-medium">Level</th>
+                    <th className="py-3 pr-3 font-medium">Turns</th>
+                    <th className="py-3 text-right font-medium">Resume</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-hairline)] border-b border-[var(--border-hairline)]">

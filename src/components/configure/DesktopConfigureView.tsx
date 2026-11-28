@@ -198,7 +198,7 @@ export function DesktopConfigureView() {
                             )}
                           />
                           <div className="min-w-0">
-                            <div className="text-[15px] font-normal text-[var(--text-primary)]">
+                            <div className="text-[15px] font-medium text-[var(--text-primary)]">
                               {role.name}
                             </div>
                             <p className="mt-0.5 truncate text-[13px] leading-relaxed text-[var(--text-muted)]">
@@ -246,7 +246,7 @@ export function DesktopConfigureView() {
                   <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-primary)]" />
                   <span>{selectedRole.name}</span>
                 </div>
-                <h1 className="mt-2.5 text-xl font-medium leading-[1.05] tracking-[-0.035em] text-[var(--text-primary)]">
+                <h1 className="mt-2.5 text-xl font-semibold leading-[1.05] tracking-[-0.03em] text-[var(--text-primary)]">
                   Configure clinical parameters.
                 </h1>
                 <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--text-muted)]">

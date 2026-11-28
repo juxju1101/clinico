@@ -1,6 +1,6 @@
 /* ==========================================================================
    Avelios Precision Instrument & LiDAR Minimalism Design System
-   Dual-Accent System (Dark: #69D1FA Signal Sky-Blue + #7BC47F Botanical Sage Green;
+   Dual-Accent System (Dark: #69D1FA Signal Sky-Blue + #9BE25A Lime-Sage;
    Light: #0C856E Deep Mint + #0E6BA8 Deep Sky)
    with Obsidian Dark Mode (#0B0E11) and Warm Alabaster Light Mode (#F2F3EF).
    ========================================================================== */
@@ -12,7 +12,7 @@
 
   /* Warm Alabaster Light Mode (Zero pure #FFFFFF flashbang) */
   --bg-canvas: #f2f3ef;
-  --bg-surface-elevated: #e7e9e3;
+  --bg-surface-elevated: #e4e6df;
   --bg-surface-hover: rgba(231, 233, 227, 0.72);
   --bg-backdrop: rgba(242, 243, 239, 0.9);
 
@@ -29,13 +29,13 @@
   --accent-laser: var(--accent-primary);
   --accent-laser-hover: var(--accent-primary-hover);
 
-  --text-primary: #11151a;
-  --text-secondary: #434b56;
-  --text-muted: #5f6875;
+  --text-primary: #0b0e11;
+  --text-secondary: #2d343e;
+  --text-muted: #4b5461;
 
-  --border-hairline: rgba(17, 21, 26, 0.11);
-  --border-bracket: rgba(17, 21, 26, 0.24);
-  --border-input: rgba(17, 21, 26, 0.18);
+  --border-hairline: rgba(11, 14, 17, 0.16);
+  --border-bracket: rgba(11, 14, 17, 0.28);
+  --border-input: rgba(11, 14, 17, 0.24);
   --dot-subtle: rgba(17, 21, 26, 0.18);
   --dot-matrix-color: rgba(17, 21, 26, 0.55);
   --scrollbar-thumb: rgba(17, 21, 26, 0.22);
@@ -89,8 +89,8 @@
   --accent-primary-soft: rgba(105, 209, 250, 0.14);
   --text-on-accent: #0b0e11;
 
-  --accent-secondary: #7bc47f;
-  --accent-secondary-soft: rgba(123, 196, 127, 0.14);
+  --accent-secondary: #9be25a;
+  --accent-secondary-soft: rgba(155, 226, 90, 0.15);
 
   /* Legacy alias */
   --accent-laser: var(--accent-primary);

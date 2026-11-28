@@ -194,7 +194,7 @@ export function DesktopPatientSessionView() {
         >
           <div className="flex items-baseline justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
             <div className="min-w-0">
-              <h2 className="text-lg font-medium leading-[1.05] tracking-[-0.035em] text-[var(--text-primary)]">
+              <h2 className="text-lg font-semibold leading-[1.05] tracking-[-0.03em] text-[var(--text-primary)]">
                 Consultation transcript
               </h2>
               <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
