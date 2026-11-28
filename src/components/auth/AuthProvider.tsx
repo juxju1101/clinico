@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { usePathname } from "next/navigation";
 import type {
   AccountUser,
   LoginInput,
@@ -89,6 +90,7 @@ async function importAndHydrateSessions(
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
   const [user, setUser] = useState<AccountUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
@@ -128,6 +130,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (isLoading || user || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const authParam = params.get("auth");
+    if (authParam !== "login" && authParam !== "signup") return;
+
+    params.delete("auth");
+    const nextSearch = params.toString();
+    const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`;
+    window.history.replaceState(null, "", nextUrl);
+
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setModalMode(authParam);
+      setModalOpen(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoading, user, pathname]);
 
   const login = useCallback(
     async ({

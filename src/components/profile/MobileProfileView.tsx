@@ -9,7 +9,6 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
-  Flame,
   RotateCcw,
   ShieldAlert,
   Target,
@@ -19,6 +18,7 @@ import {
 import { cn } from "@/lib/utils";
 import { deleteChatSession, resetChatSession } from "@/lib/chat-sessions";
 import { getPerformanceTier, resolveSessionMetrics } from "@/lib/profile-stats";
+import { useRequireAuth } from "@/hooks/useRequireAuth";
 import {
   useProfileStats,
   type UseProfileStatsResult,
@@ -27,14 +27,12 @@ import { ProfileCard } from "@/components/profile/ProfileCard";
 import {
   Button,
   CollapsiblePanel,
-  LidarDotMatrix,
   MobileFrame,
   MobileFrameHeader,
   ProgressBar,
   SlideOverDrawer,
   StatCard,
   TimerBadge,
-  ViewfinderFrame,
 } from "@/components/ui";
 
 type MobileProfileDrawer = "score" | "consultations" | null;
@@ -61,7 +59,30 @@ function formatDuration(seconds: number): string {
 
 export function MobileProfileView() {
   const router = useRouter();
+  const { isAuthorized } = useRequireAuth("login");
   const stats = useProfileStats();
+
+  if (!isAuthorized) {
+    return (
+      <MobileFrame label="Practitioner profile and statistics">
+        <MobileFrameHeader
+          backLabel="Overview"
+          backHref="/"
+          center={
+            <span className="text-xs font-medium text-[var(--text-primary)]">
+              Learning Profile
+            </span>
+          }
+          showProfileButton={false}
+        />
+        <div className="flex flex-1 items-center justify-center px-4 py-12">
+          <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
+            Checking session…
+          </span>
+        </div>
+      </MobileFrame>
+    );
+  }
 
   return (
     <MobileProfileContent
@@ -102,84 +123,11 @@ export function MobileProfileContent({
             Learning Profile
           </span>
         }
-        right={
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-input)] px-2.5 py-0.5 font-mono text-xs tabular-nums text-[var(--text-primary)]">
-            <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-primary)]" />
-            {stats.currentStreakDays}d
-          </span>
-        }
         showProfileButton={false}
       />
 
       <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
         <ProfileCard compact />
-
-        {/* Streak Card */}
-        <ViewfinderFrame className="relative overflow-hidden border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-4 py-4">
-          <LidarDotMatrix variant="grid" />
-
-          <div className="relative z-10 space-y-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] text-[var(--accent-primary)]">
-                  <Flame className="h-4 w-4" />
-                </div>
-                <div>
-                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                    Learning Streak
-                  </span>
-                  <div className="text-lg font-semibold tracking-[-0.03em] tabular-nums text-[var(--text-primary)]">
-                    {stats.currentStreakDays}{" "}
-                    <span className="text-xs font-normal text-[var(--text-muted)]">
-                      {stats.currentStreakDays === 1 ? "day" : "days"}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="rounded-none border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-2.5 py-1 text-right">
-                <div className="font-mono text-[10px] uppercase text-[var(--text-muted)]">
-                  Best
-                </div>
-                <div className="font-mono text-xs font-medium tabular-nums text-[var(--text-primary)]">
-                  {stats.longestStreakDays}d
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-7 gap-1">
-              {stats.weeklyActivity.map((day) => (
-                <div
-                  key={day.isoDate}
-                  className={cn(
-                    "flex flex-col items-center gap-1 rounded-none border py-1.5 text-center",
-                    day.active
-                      ? "border-[var(--accent-primary)]/45 bg-[var(--bg-surface-elevated)] text-[var(--text-primary)]"
-                      : "border-[var(--border-hairline)] bg-transparent text-[var(--text-muted)]"
-                  )}
-                >
-                  <span className="font-mono text-[10px] uppercase">
-                    {day.shortLabel}
-                  </span>
-                  <span
-                    className={cn(
-                      "h-[5px] w-[5px] rounded-full",
-                      day.active
-                        ? "bg-[var(--accent-primary)]"
-                        : "bg-[var(--dot-subtle)]"
-                    )}
-                  />
-                </div>
-              ))}
-            </div>
-
-            <ProgressBar
-              label={`Next Goal (${stats.currentStreakDays}/${stats.nextMilestoneDays}d)`}
-              percentage={stats.streakGoalPct}
-              size="sm"
-            />
-          </div>
-        </ViewfinderFrame>
 
         {/* General Overview Stats (Fixed 2x2 Grid, details open in slide-over drawer) */}
         <div className="grid grid-cols-2 gap-2.5">

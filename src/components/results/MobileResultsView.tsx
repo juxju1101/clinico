@@ -430,12 +430,22 @@ export function MobileResultsContent({
             <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
               01 / Clinical Domains
             </span>
-            <Link
-              href="/profile"
-              className="font-mono text-xs text-[var(--text-secondary)] hover:text-[var(--accent-primary)]"
-            >
-              Archive →
-            </Link>
+            {user ? (
+              <Link
+                href="/profile"
+                className="font-mono text-xs text-[var(--text-secondary)] hover:text-[var(--accent-primary)]"
+              >
+                Archive →
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => openAuthModal("login")}
+                className="font-mono text-xs text-[var(--text-secondary)] hover:text-[var(--accent-primary)]"
+              >
+                Archive →
+              </button>
+            )}
           </div>
 
           <div className="divide-y divide-[var(--border-hairline)] border-b border-[var(--border-hairline)]">

@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft, User } from "lucide-react";
+import { ArrowLeft, LogIn, User, UserPlus } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { ClinicoLogo } from "@/components/ui/ClinicoLogo";
@@ -59,7 +59,7 @@ export function DesktopHeader({
   showThemeToggle = true,
   className,
 }: DesktopHeaderProps) {
-  const { user } = useAuth();
+  const { user, openAuthModal } = useAuth();
   return (
     <header
       className={cn(
@@ -103,18 +103,38 @@ export function DesktopHeader({
         <div className="flex shrink-0 items-center gap-2 xl:gap-2.5">
           {right}
           {showThemeToggle && <ThemeToggle />}
-          {showProfileButton && (
-            <Link
-              href="/profile"
-              aria-label="Open your profile"
-              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-input)] bg-transparent px-3 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-bracket)] hover:text-[var(--text-primary)] xl:px-3.5"
-            >
-              <User className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-              <span className="max-w-[120px] truncate">
-                {user ? `@${user.username}` : "Profile"}
-              </span>
-            </Link>
-          )}
+          {showProfileButton &&
+            (user ? (
+              <Link
+                href="/profile"
+                aria-label="Open your profile"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-input)] bg-transparent px-3 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-bracket)] hover:text-[var(--text-primary)] xl:px-3.5"
+              >
+                <User className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                <span className="max-w-[120px] truncate">@{user.username}</span>
+              </Link>
+            ) : (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => openAuthModal("login")}
+                  aria-label="Log in to your account"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-input)] bg-transparent px-3 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-bracket)] hover:text-[var(--text-primary)] xl:px-3.5"
+                >
+                  <LogIn className="h-3.5 w-3.5" />
+                  <span>Log In</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openAuthModal("signup")}
+                  aria-label="Create an account"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--accent-primary)]/50 bg-[var(--accent-primary)]/10 px-3 text-[13px] font-medium text-[var(--accent-primary)] transition-colors hover:bg-[var(--accent-primary)]/20 xl:px-3.5"
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  <span>Sign Up</span>
+                </button>
+              </div>
+            ))}
         </div>
       </div>
     </header>

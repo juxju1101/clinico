@@ -7,7 +7,6 @@ import {
   Award,
   CheckCircle2,
   Clock,
-  Flame,
   RotateCcw,
   ShieldAlert,
   Target,
@@ -18,6 +17,7 @@ import {
 import { cn } from "@/lib/utils";
 import { deleteChatSession, resetChatSession } from "@/lib/chat-sessions";
 import { getPerformanceTier, resolveSessionMetrics } from "@/lib/profile-stats";
+import { useRequireAuth } from "@/hooks/useRequireAuth";
 import {
   useProfileStats,
   type UseProfileStatsResult,
@@ -28,7 +28,6 @@ import {
   CollapsiblePanel,
   DesktopFrame,
   DesktopHeader,
-  LidarDotMatrix,
   ProgressBar,
   SlideOverDrawer,
   StatCard,
@@ -59,7 +58,27 @@ function formatDuration(seconds: number): string {
 
 export function DesktopProfileView() {
   const router = useRouter();
+  const { isAuthorized } = useRequireAuth("login");
   const stats = useProfileStats();
+
+  if (!isAuthorized) {
+    return (
+      <DesktopFrame label="Practitioner profile and performance statistics">
+        <DesktopHeader
+          brand="Clinico"
+          subtitle="Learning Profile"
+          backLabel="Overview"
+          backHref="/"
+          showProfileButton={false}
+        />
+        <main className="flex flex-1 items-center justify-center px-6 py-16">
+          <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
+            Checking session…
+          </span>
+        </main>
+      </DesktopFrame>
+    );
+  }
 
   return (
     <DesktopProfileContent
@@ -113,12 +132,6 @@ export function DesktopProfileContent({
         backLabel="Overview"
         backHref="/"
         showProfileButton={false}
-        right={
-          <span className="inline-flex items-center gap-2 rounded-full border border-[var(--border-input)] px-3 py-1 font-mono text-xs tabular-nums text-[var(--text-primary)]">
-            <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-primary)]" />
-            {stats.currentStreakDays}d cadence
-          </span>
-        }
       />
 
       <main className="flex w-full flex-1 flex-col gap-6 px-6 py-8 sm:px-8 lg:px-12 lg:py-9">
@@ -132,89 +145,11 @@ export function DesktopProfileContent({
               Learning Profile
             </h1>
           </div>
-
-          <div className="flex items-center gap-5 font-mono text-xs tabular-nums text-[var(--text-secondary)] lg:shrink-0">
-            <span className="inline-flex items-center gap-2">
-              <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-primary)]" />
-              {stats.currentStreakDays}d streak
-            </span>
-            <span className="text-[var(--text-muted)]">
-              Best {stats.longestStreakDays}d
-            </span>
-          </div>
         </header>
 
-        {/* Row 1: Profile Card (5/12) + Compact Clinical Consistency Hero (7/12) */}
-        <section
-          aria-label="Student profile and learning streak"
-          className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12"
-        >
-          <div className="lg:col-span-5">
-            <ProfileCard className="h-full" />
-          </div>
-
-          <ViewfinderFrame className="relative flex h-full flex-col justify-between gap-4 overflow-hidden border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-5 lg:col-span-7 lg:px-6 lg:py-5">
-            <LidarDotMatrix variant="grid" />
-
-            <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] text-[var(--accent-primary)]">
-                  <Flame className="h-4 w-4" />
-                </div>
-                <div>
-                  <span className="block font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                    Clinical Consistency
-                  </span>
-                  <h2 className="mt-0.5 text-xl font-semibold leading-tight tracking-[-0.03em] tabular-nums text-[var(--text-primary)]">
-                    {stats.currentStreakDays}{" "}
-                    <span className="text-sm font-normal text-[var(--text-muted)]">
-                      {stats.currentStreakDays === 1 ? "day" : "days"}
-                    </span>
-                  </h2>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <div className="hidden w-40 sm:block xl:w-48">
-                  <ProgressBar
-                    label={`Goal ${stats.currentStreakDays}/${stats.nextMilestoneDays}d`}
-                    percentage={stats.streakGoalPct}
-                    size="sm"
-                  />
-                </div>
-                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums text-[var(--accent-primary)]">
-                  Best {stats.longestStreakDays}d
-                </span>
-              </div>
-            </div>
-
-            {/* 7-day horizontal visual streak tracker */}
-            <div className="relative z-10 grid grid-cols-7 gap-1.5">
-              {stats.weeklyActivity.map((day) => (
-                <div
-                  key={day.isoDate}
-                  className={cn(
-                    "flex items-center justify-center gap-1.5 rounded-none border py-2 text-center transition-colors",
-                    day.active
-                      ? "border-[var(--accent-primary)]/45 bg-[var(--bg-surface-elevated)] text-[var(--text-primary)]"
-                      : "border-[var(--border-hairline)] bg-transparent text-[var(--text-muted)]"
-                  )}
-                >
-                  <span className="font-mono text-[11px] uppercase">
-                    {day.shortLabel}
-                  </span>
-                  <span
-                    className={cn(
-                      "h-[5px] w-[5px] rounded-full",
-                      day.active
-                        ? "bg-[var(--accent-primary)]"
-                        : "bg-[var(--dot-subtle)]"
-                    )}
-                  />
-                </div>
-              ))}
-            </div>
-          </ViewfinderFrame>
+        {/* Row 1: Profile Card */}
+        <section aria-label="Student profile">
+          <ProfileCard className="h-full" />
         </section>
 
         {/* Row 2: 5 Fixed StatCards in a single unified row (details open in right drawer) */}

@@ -781,12 +781,22 @@ export function DesktopResultsContent({
                 <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
                   01 / Clinical Domains
                 </span>
-                <Link
-                  href="/profile"
-                  className="font-mono text-xs text-[var(--text-secondary)] transition-colors hover:text-[var(--accent-primary)]"
-                >
-                  View in archive →
-                </Link>
+                {user ? (
+                  <Link
+                    href="/profile"
+                    className="font-mono text-xs text-[var(--text-secondary)] transition-colors hover:text-[var(--accent-primary)]"
+                  >
+                    View in archive →
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => openAuthModal("login")}
+                    className="font-mono text-xs text-[var(--text-secondary)] transition-colors hover:text-[var(--accent-primary)]"
+                  >
+                    View in archive →
+                  </button>
+                )}
               </div>
 
               <div className="divide-y divide-[var(--border-hairline)] border-b border-[var(--border-hairline)]">
