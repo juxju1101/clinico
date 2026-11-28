@@ -186,7 +186,7 @@ describe("PatientSessionContent mobile decluttering and stabilization", () => {
     assert.match(html, />Configure</);
     assert.match(html, />01:07</);
     assert.doesNotMatch(html, /Pediatrician/);
-    assert.match(html, /<header[^>]*relative z-30/);
+    assert.match(html, /<header[^>]*relative z-40/);
     assert.match(html, /aria-label="Session actions"/);
     assert.match(html, /Conclude &amp; Grade/);
     assert.match(html, /Restart Session/);
@@ -243,7 +243,7 @@ describe("PatientSessionContent mobile decluttering and stabilization", () => {
     assert.match(html, /aria-label="Close wrap-up modal"/);
   });
 
-  test("renders scrollable chat transcript in both talk and write modes", () => {
+  test("renders scrollable chat transcript in both talk and write modes while keeping InteractionDock mode-specific", () => {
     const sampleMessages = [
       {
         id: "msg-1",
@@ -252,16 +252,24 @@ describe("PatientSessionContent mobile decluttering and stabilization", () => {
       },
     ];
 
-    for (const mode of ["talk", "write"] as const) {
-      const html = renderToStaticMarkup(
-        React.createElement(
-          PatientSessionContent,
-          createMockSessionProps({ mode, messages: sampleMessages })
-        )
-      );
+    const talkHtml = renderToStaticMarkup(
+      React.createElement(
+        PatientSessionContent,
+        createMockSessionProps({ mode: "talk", messages: sampleMessages })
+      )
+    );
+    assert.match(talkHtml, /She has been tugging at her ear\./);
+    assert.match(talkHtml, /min-h-0 flex-1 overflow-y-auto/);
+    assert.doesNotMatch(talkHtml, /<textarea/);
 
-      assert.match(html, /She has been tugging at her ear\./);
-      assert.match(html, /min-h-0 flex-1 overflow-y-auto/);
-    }
+    const writeHtml = renderToStaticMarkup(
+      React.createElement(
+        PatientSessionContent,
+        createMockSessionProps({ mode: "write", messages: sampleMessages })
+      )
+    );
+    assert.match(writeHtml, /She has been tugging at her ear\./);
+    assert.match(writeHtml, /min-h-0 flex-1 overflow-y-auto/);
+    assert.match(writeHtml, /<(?:textarea|input)[^>]*placeholder=/);
   });
 });

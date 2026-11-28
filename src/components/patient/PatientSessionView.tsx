@@ -306,7 +306,7 @@ export function PatientSessionContent({
       className="h-dvh max-h-dvh min-h-0 overflow-hidden sm:h-[780px] sm:max-h-[780px]"
     >
       <MobileFrameHeader
-        className="relative z-30"
+        className="relative z-40"
         backLabel="Configure"
         backHref="/configure"
         center={
