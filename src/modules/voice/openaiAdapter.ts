@@ -6,6 +6,7 @@ import {
   type RealtimeItem,
   type RealtimeMessageItem,
 } from "@openai/agents/realtime";
+import { voiceOutputTap } from "./outputTap";
 import { z } from "zod";
 import {
   MediaStreamAmplitudeMonitor,
@@ -107,6 +108,9 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
   private transport: OpenAIRealtimeWebRTC | null = null;
   private localStream: MediaStream | null = null;
   private remoteAudioEl: HTMLAudioElement | null = null;
+  // Output tap (avatar-v2): published remote stream and local-mute registration.
+  private tappedStream: MediaStream | null = null;
+  private unregisterMute: (() => void) | null = null;
   private amplitudeMonitor: MediaStreamAmplitudeMonitor | null = null;
 
   private connectSeq = 0;
@@ -266,6 +270,10 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
         audioEl.autoplay = true;
         audioEl.setAttribute("playsinline", "true");
         this.remoteAudioEl = audioEl;
+        this.unregisterMute?.();
+        this.unregisterMute = voiceOutputTap.registerMuteHandler((muted) => {
+          audioEl.muted = muted;
+        });
       }
 
       const setEmotionTool = tool({
@@ -330,6 +338,8 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
             if (seq !== this.connectSeq) return;
             const remoteStream =
               event.streams[0] ?? new MediaStream([event.track]);
+            this.tappedStream = remoteStream;
+            voiceOutputTap.publish(remoteStream);
 
             if (this.amplitudeMonitor) {
               void this.amplitudeMonitor.stop();
@@ -844,6 +854,11 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
         // Ignore already-closed transport
       }
     }
+
+    this.unregisterMute?.();
+    this.unregisterMute = null;
+    voiceOutputTap.unpublish(this.tappedStream);
+    this.tappedStream = null;
 
     if (this.remoteAudioEl) {
       this.remoteAudioEl.pause();

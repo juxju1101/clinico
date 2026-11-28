@@ -1,4 +1,5 @@
 import { TalkingHead } from '@met4citizen/talkinghead';
+import { avatarModelProfile, avatarShowOptions } from './modelProfiles';
 import {
   normalizeDifficultyIntensity,
   type AvatarConfig,
@@ -157,6 +158,8 @@ export class TalkingHeadAvatar implements AvatarController {
         body: config.body,
         avatarMood: 'neutral',
         lipsyncLang: 'en',
+        // Per-model retargeting and resting pose (realistic GLBs); none for brunette.glb.
+        ...avatarShowOptions(config.url),
       },
       (ev: ProgressEvent) => {
         if (!this.disposed && ev.lengthComputable && onProgress) {
@@ -166,11 +169,29 @@ export class TalkingHeadAvatar implements AvatarController {
     );
 
     if (this.disposed) return;
+    this.applyMaterialColors(avatarModelProfile(config.url).materialColors);
     this.currentMood = null;
     this.setMood(config.mood ?? 'neutral');
     this.scheduleNextBlink(performance.now());
     this.scheduleNextGazeShift(performance.now());
     this.startIdleLoop();
+  }
+
+  /** Replaces the texture of the named materials with a plain colour (model profile). */
+  private applyMaterialColors(colors?: Record<string, number>): void {
+    const root = (this.head as unknown as { armature?: { traverse: (fn: (o: unknown) => void) => void } } | null)?.armature;
+    if (!colors || !root) return;
+    root.traverse((object) => {
+      const mesh = object as { material?: unknown };
+      const materials = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+      for (const m of materials as { name?: string; map?: unknown; color?: { setHex: (hex: number) => void }; needsUpdate?: boolean }[]) {
+        const hex = m.name ? colors[m.name] : undefined;
+        if (hex === undefined || !m.color) continue;
+        m.map = null;
+        m.color.setHex(hex);
+        m.needsUpdate = true;
+      }
+    });
   }
 
   setMood(mood: AvatarMood, intensity = 1): void {

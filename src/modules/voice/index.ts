@@ -46,6 +46,7 @@ export {
   type SpectralFloorBands,
 } from "./noiseCalibration";
 export { createVoiceAdapter } from "./factory";
+export { voiceOutputTap } from "./outputTap";
 export { GeminiLiveAdapter } from "./geminiAdapter";
 export { OpenAIRealtimeAdapter } from "./openaiAdapter";
 export {

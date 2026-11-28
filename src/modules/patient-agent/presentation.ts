@@ -90,22 +90,38 @@ export function selectVoice(speaker: SpeakerAttributes): VoiceSelection {
 }
 
 /**
- * Avatar assets that exist on a teammate branch. The age range is our reading
- * of the model (an adult woman); there is no age metadata in the GLB.
+ * "stylized": the default Ready Player Me look. "realistic" (avatar-v2 experiment):
+ * photo-based 3D models from the TalkingHead repository, opt-in until verified.
  */
-export const AVATAR_ASSETS: readonly { url: string; body: "F" | "M"; sex: "female" | "male"; ages: [number, number]; description: string }[] = [
-  { url: DEFAULT_AVATAR_URL, body: "F", sex: "female", ages: [18, 64], description: "Ready Player Me adult woman (brunette, glasses)" },
+export type AvatarStyle = "stylized" | "realistic";
+
+/**
+ * Avatar assets in public/avatars. The age ranges are our reading of each
+ * model; there is no age metadata in the GLBs.
+ */
+export const AVATAR_ASSETS: readonly {
+  url: string;
+  body: "F" | "M";
+  sex: "female" | "male";
+  ages: [number, number];
+  style: AvatarStyle;
+  description: string;
+}[] = [
+  { url: DEFAULT_AVATAR_URL, body: "F", sex: "female", ages: [18, 64], style: "stylized", description: "Ready Player Me adult woman (brunette, glasses)" },
+  { url: "/avatars/realistic-female.glb", body: "F", sex: "female", ages: [18, 64], style: "realistic", description: "Avaturn photo-based adult woman (non-commercial licence)" },
+  { url: "/avatars/realistic-male.glb", body: "M", sex: "male", ages: [18, 64], style: "realistic", description: "Avatar SDK photo-based adult man (non-commercial licence)" },
 ];
 
 export type AvatarSelection =
   | { supported: true; avatarUrl: string; body: "F" | "M"; description: string }
   | { supported: false; reason: string };
 
-export function selectAvatar(speaker: Pick<SpeakerAttributes, "age" | "sex">): AvatarSelection {
-  const asset = AVATAR_ASSETS.find((a) => a.sex === speaker.sex && speaker.age >= a.ages[0] && speaker.age <= a.ages[1]);
+export function selectAvatar(speaker: Pick<SpeakerAttributes, "age" | "sex">, style: AvatarStyle = "stylized"): AvatarSelection {
+  const assets = AVATAR_ASSETS.filter((a) => a.style === style);
+  const asset = assets.find((a) => a.sex === speaker.sex && speaker.age >= a.ages[0] && speaker.age <= a.ages[1]);
   if (asset) return { supported: true, avatarUrl: asset.url, body: asset.body, description: asset.description };
 
-  const available = AVATAR_ASSETS.map((a) => `${a.sex} ${a.ages[0]}-${a.ages[1]}`).join(", ");
+  const available = assets.map((a) => `${a.sex} ${a.ages[0]}-${a.ages[1]}`).join(", ");
   const who = speaker.sex === "female" || speaker.sex === "male" ? `${speaker.sex}, age ${speaker.age}` : `sex "${speaker.sex}", age ${speaker.age}`;
   return {
     supported: false,

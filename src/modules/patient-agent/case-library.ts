@@ -16,7 +16,10 @@ import { loadPatientCase } from "../patient-case/load";
 import type { DeepReadonly, PatientCaseV1 } from "../patient-case/types";
 import { createLlmFromEnv } from "../llm";
 import { generatePatientCase, toRequestRecord, validateGenerationRequest } from "../patient-generation";
+import type { AvatarStyle } from "./presentation";
 import { toSessionPayload, type SessionPayloadResult } from "./session-payload";
+
+const avatarStyleOf = (value: unknown): AvatarStyle => (value === "realistic" ? "realistic" : "stylized");
 
 type Env = Record<string, string | undefined>;
 
@@ -80,13 +83,13 @@ export function listCases(env: Env = process.env): CaseListing {
 export type SessionCase = Omit<SessionPayloadResult, "personalityId"> & { key: string; label: string; personalityId: string };
 
 /** Validates the case again on every load: a file edited on disk can never bypass validation. */
-export function loadSessionCase(key: string, env: Env = process.env): SessionCase | { error: string } {
+export function loadSessionCase(key: string, env: Env = process.env, avatarStyle?: unknown): SessionCase | { error: string } {
   // Only keys from the listing: no paths, no traversal.
   if (!listCases(env).cases.some((c) => c.key === key)) return { error: "unknown case" };
   const [index, file] = [Number(key.slice(0, key.indexOf(":"))), key.slice(key.indexOf(":") + 1)];
   const loaded = readCase(join(caseDirectories(env)[index], file));
   if (!loaded?.ok) return { error: "the case no longer validates" };
-  return { key, label: studentSafeLabel(loaded.patientCase), ...toSessionPayload(loaded.patientCase) };
+  return { key, label: studentSafeLabel(loaded.patientCase), ...toSessionPayload(loaded.patientCase, { avatarStyle: avatarStyleOf(avatarStyle) }) };
 }
 
 /**
@@ -98,7 +101,8 @@ export async function generateSessionCase(
   env: Env = process.env
 ): Promise<SessionCase | { error: string; issues?: { path: string; message: string }[] }> {
   // Student mode unless "teacher" is asked for; teacher-only fields are rejected in student mode.
-  const request = validateGenerationRequest({ mode: "student", ...(input as object) });
+  const { avatarStyle, ...preferences } = (input ?? {}) as Record<string, unknown>;
+  const request = validateGenerationRequest({ mode: "student", ...preferences });
   if (!request.ok) return { error: "invalid preferences", issues: request.issues };
 
   const llm = createLlmFromEnv(env);
@@ -129,5 +133,9 @@ export async function generateSessionCase(
       2
     ) + "\n"
   );
-  return { key: `0:${file}`, label: studentSafeLabel(result.patientCase), ...toSessionPayload(result.patientCase) };
+  return {
+    key: `0:${file}`,
+    label: studentSafeLabel(result.patientCase),
+    ...toSessionPayload(result.patientCase, { avatarStyle: avatarStyleOf(avatarStyle) }),
+  };
 }

@@ -15,6 +15,7 @@ export {
   selectVoice,
   VOICE_CATALOG,
   type AvatarSelection,
+  type AvatarStyle,
   type SpeakerAttributes,
   type VoiceSelection,
 } from "./presentation";

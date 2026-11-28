@@ -1,3 +1,4 @@
+import { voiceOutputTap } from "./outputTap";
 import {
   AcousticEchoGuard,
   DEFAULT_CALIBRATION_PROFILE,
@@ -673,6 +674,10 @@ export class PcmAudioPlayer {
   private lastEmittedSilent = false;
   private disposed = false;
   private interruptEpoch = 0;
+  // Output tap (avatar-v2): the same audio as a MediaStream, and a speaker gain to mute locally.
+  private speakerGain: GainNode | null = null;
+  private tapDestination: MediaStreamAudioDestinationNode | null = null;
+  private unregisterMute: (() => void) | null = null;
 
   constructor(
     onAmplitude?: (amplitude: number) => void,
@@ -700,8 +705,19 @@ export class PcmAudioPlayer {
       analyser.fftSize = ANALYSER_FFT_SIZE;
       analyser.smoothingTimeConstant = 0.35;
 
+      // gain -> analyser -> speakerGain -> speakers; gain -> tap stream (for external renderers).
+      const speakerGain = ctx.createGain();
       gain.connect(analyser);
-      analyser.connect(ctx.destination);
+      analyser.connect(speakerGain);
+      speakerGain.connect(ctx.destination);
+      const tapDestination = ctx.createMediaStreamDestination();
+      gain.connect(tapDestination);
+      this.speakerGain = speakerGain;
+      this.tapDestination = tapDestination;
+      voiceOutputTap.publish(tapDestination.stream);
+      this.unregisterMute = voiceOutputTap.registerMuteHandler((muted) => {
+        speakerGain.gain.value = muted ? 0 : 1;
+      });
 
       this.audioContext = ctx;
       this.masterGain = gain;
@@ -862,6 +878,17 @@ export class PcmAudioPlayer {
     }
 
     this.interrupt();
+
+    this.unregisterMute?.();
+    this.unregisterMute = null;
+    if (this.tapDestination) {
+      voiceOutputTap.unpublish(this.tapDestination.stream);
+      this.tapDestination = null;
+    }
+    if (this.speakerGain) {
+      this.speakerGain.disconnect();
+      this.speakerGain = null;
+    }
 
     if (this.masterGain) {
       this.masterGain.disconnect();

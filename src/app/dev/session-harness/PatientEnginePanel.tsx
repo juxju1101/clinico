@@ -23,10 +23,13 @@ export function PatientEnginePanel({
   activeCase,
   disabled,
   onCase,
+  avatarStyle = "stylized",
 }: {
   activeCase: SessionCase | null;
   disabled: boolean;
   onCase: (sessionCase: SessionCase) => Promise<void>;
+  /** "realistic" requests the experimental photo-based models (avatar-v2). */
+  avatarStyle?: "stylized" | "realistic";
 }) {
   const [cases, setCases] = useState<CaseListEntry[]>([]);
   const [invalid, setInvalid] = useState(0);
@@ -73,12 +76,13 @@ export function PatientEnginePanel({
           ? await fetch("/api/dev/patient-session/load", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ key: selectedKey }),
+              body: JSON.stringify({ key: selectedKey, avatarStyle }),
             })
           : await fetch("/api/dev/patient-session/generate", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
+                avatarStyle,
                 mode,
                 ...(department ? { department } : {}),
                 ...(difficulty ? { difficulty: Number(difficulty) } : {}),
