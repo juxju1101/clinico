@@ -51,17 +51,23 @@ function formatDomainLabel(domain?: string): string | null {
   }
 }
 
+export type DesktopResultsContentProps = ReturnType<typeof useResultSession>;
+
 export function DesktopResultsView() {
-  const {
-    session,
-    metrics,
-    tier,
-    redoHref,
-    evaluation,
-    isEvaluating,
-    evaluationError,
-    reEvaluate,
-  } = useResultSession();
+  const state = useResultSession();
+  return <DesktopResultsContent {...state} />;
+}
+
+export function DesktopResultsContent({
+  session,
+  metrics,
+  tier,
+  redoHref,
+  evaluation,
+  isEvaluating,
+  evaluationError,
+  reEvaluate,
+}: DesktopResultsContentProps) {
 
   const anamnesisFacts = useMemo(
     () => (session?.patientCase?.facts ?? []).filter((f) => !f.onFile),
@@ -356,64 +362,65 @@ export function DesktopResultsView() {
           </ViewfinderFrame>
         </section>
 
-        {/* Clinical Wrap-Up & Disposition Assessment + Emotional Intelligence (EQ) */}
-        {(doctorWrapUp || wrapUpEval || eqEval) && (
+        {/* 4-Column Evaluation Breakdown Row */}
+        {(doctorWrapUp || wrapUpEval || eqEval || evaluation) && (
           <section
-            aria-label="Clinical wrap-up and emotional intelligence assessment"
-            className="grid grid-cols-1 gap-5 lg:grid-cols-2"
+            aria-label="Evaluation breakdown"
+            className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4"
           >
-            {/* Card 1: Clinical Wrap-Up & Disposition Assessment */}
+            {/* Card 1: Clinical Wrap-Up & Disposition */}
             {(doctorWrapUp || wrapUpEval) && (
               <ViewfinderFrame className="flex flex-col border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-6 py-4">
-                  <div className="flex items-center gap-2.5">
-                    <ClipboardCheck className="h-4 w-4 text-[var(--accent-primary)]" />
-                    <h2 className="text-base font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <ClipboardCheck className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+                    <h2 className="truncate text-sm font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
                       Clinical Wrap-Up &amp; Disposition
                     </h2>
                   </div>
                   {wrapUpEval?.prematureClosure.wasPremature && (
                     <span
                       className={cn(
-                        "inline-flex items-center gap-1.5 rounded-[2px] border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em]",
+                        "inline-flex shrink-0 items-center gap-1 rounded-[2px] border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.06em]",
                         wrapUpEval.prematureClosure.severity === "critical"
                           ? "border-rose-500/60 bg-rose-500/10 text-rose-400"
                           : "border-amber-500/60 bg-amber-500/10 text-amber-400"
                       )}
                     >
-                      <AlertTriangle className="h-3 w-3" />
-                      Premature Closure ({wrapUpEval.prematureClosure.severity})
+                      <AlertTriangle className="h-2.5 w-2.5" />
+                      Premature ({wrapUpEval.prematureClosure.severity})
                     </span>
                   )}
                 </div>
 
-                <div className="flex-1 space-y-5 px-6 py-5">
+                <div className="flex-1 space-y-3 px-4 py-3.5">
                   {wrapUpEval?.prematureClosure.wasPremature && (
                     <div
                       role="alert"
+                      title={wrapUpEval.prematureClosure.explanation}
                       className={cn(
-                        "rounded-[2px] border-l-2 px-3.5 py-2.5 text-xs leading-relaxed",
+                        "rounded-[2px] border-l-2 px-2.5 py-2 text-[11px] leading-snug",
                         wrapUpEval.prematureClosure.severity === "critical"
                           ? "border-l-rose-500 bg-rose-500/10 text-rose-200"
                           : "border-l-amber-500 bg-amber-500/10 text-[var(--text-secondary)]"
                       )}
                     >
-                      <div className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-primary)]">
+                      <div className="font-mono text-[9px] uppercase tracking-[0.1em] text-[var(--text-primary)]">
                         Premature Closure Alert
                       </div>
-                      <p className="mt-1">
+                      <p className="mt-0.5 line-clamp-3">
                         {wrapUpEval.prematureClosure.explanation}
                       </p>
                     </div>
                   )}
 
                   {doctorWrapUp && (
-                    <div className="space-y-3 border-b border-[var(--border-hairline)] pb-4">
+                    <div className="space-y-2 border-b border-[var(--border-hairline)] pb-2.5">
                       <div>
-                        <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                        <div className="font-mono text-[9px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
                           Suspected Diagnosis
                         </div>
-                        <div className="mt-1 text-[13px] font-medium text-[var(--text-primary)]">
+                        <div className="mt-0.5 line-clamp-2 text-xs font-medium text-[var(--text-primary)]">
                           {doctorWrapUp.suspectedDiagnosis || (
                             <span className="text-[var(--text-muted)]">
                               Not specified
@@ -423,34 +430,34 @@ export function DesktopResultsView() {
                       </div>
 
                       {doctorWrapUp.findingsKeywords.length > 0 && (
-                        <div>
-                          <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                            Submitted Findings &amp; Keywords
-                          </div>
-                          <div className="mt-1.5 flex flex-wrap gap-1.5">
-                            {doctorWrapUp.findingsKeywords.map((kw, idx) => (
+                        <div className="flex flex-wrap gap-1">
+                          {doctorWrapUp.findingsKeywords
+                            .slice(0, 4)
+                            .map((kw, idx) => (
                               <span
                                 key={`${kw}-${idx}`}
-                                className="rounded-[2px] border border-[var(--border-input)] bg-[var(--bg-surface-elevated)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]"
+                                className="rounded-[2px] border border-[var(--border-input)] bg-[var(--bg-surface-elevated)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]"
                               >
                                 {kw}
                               </span>
                             ))}
-                          </div>
                         </div>
                       )}
 
                       <div>
-                        <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                        <div className="font-mono text-[9px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
                           Disposition &amp; Plan
                         </div>
-                        <div className="mt-1 text-[13px] font-medium text-[var(--text-primary)]">
+                        <div className="mt-0.5 text-xs font-medium text-[var(--text-primary)]">
                           {formatDispositionAction(
                             doctorWrapUp.dispositionAction
                           )}
                         </div>
                         {doctorWrapUp.dispositionNotes && (
-                          <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                          <p
+                            title={doctorWrapUp.dispositionNotes}
+                            className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[var(--text-secondary)]"
+                          >
                             {doctorWrapUp.dispositionNotes}
                           </p>
                         )}
@@ -459,26 +466,32 @@ export function DesktopResultsView() {
                   )}
 
                   {wrapUpEval && (
-                    <div className="space-y-4">
-                      <div className="space-y-1.5">
+                    <div className="space-y-2.5">
+                      <div className="space-y-1">
                         <ProgressBar
                           label="Diagnosis Accuracy"
                           percentage={wrapUpEval.diagnosisScore}
                           size="sm"
                         />
-                        <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                        <p
+                          title={wrapUpEval.diagnosisFeedback}
+                          className="line-clamp-2 text-[11px] leading-snug text-[var(--text-secondary)]"
+                        >
                           {wrapUpEval.diagnosisFeedback}
                         </p>
                       </div>
 
-                      <div className="space-y-1.5">
+                      <div className="space-y-1">
                         <ProgressBar
                           label="Disposition Appropriateness"
                           percentage={wrapUpEval.dispositionScore}
                           tone="secondary"
                           size="sm"
                         />
-                        <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                        <p
+                          title={wrapUpEval.dispositionFeedback}
+                          className="line-clamp-2 text-[11px] leading-snug text-[var(--text-secondary)]"
+                        >
                           {wrapUpEval.dispositionFeedback}
                         </p>
                       </div>
@@ -488,23 +501,23 @@ export function DesktopResultsView() {
               </ViewfinderFrame>
             )}
 
-            {/* Card 2: Emotional Intelligence (EQ) & Bedside Manner */}
+            {/* Card 2: Emotional Intelligence (EQ) */}
             {eqEval && (
               <ViewfinderFrame className="flex flex-col border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
-                <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-6 py-4">
-                  <div className="flex items-center gap-2.5">
-                    <HeartHandshake className="h-4 w-4 text-[var(--accent-primary)]" />
-                    <h2 className="text-base font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
-                      Emotional Intelligence (EQ) &amp; Bedside Manner
+                <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <HeartHandshake className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+                    <h2 className="truncate text-sm font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+                      Emotional Intelligence (EQ)
                     </h2>
                   </div>
-                  <span className="font-mono text-sm font-semibold tabular-nums text-[var(--accent-primary)]">
+                  <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--accent-primary)]">
                     {eqEval.score}%
                   </span>
                 </div>
 
-                <div className="flex-1 space-y-5 px-6 py-5">
-                  <div className="space-y-3 border-b border-[var(--border-hairline)] pb-4">
+                <div className="flex-1 space-y-3 px-4 py-3.5">
+                  <div className="space-y-2 border-b border-[var(--border-hairline)] pb-2.5">
                     <ProgressBar
                       label="Empathy & Validation"
                       percentage={eqEval.empathyAndValidation}
@@ -524,18 +537,19 @@ export function DesktopResultsView() {
                   </div>
 
                   {eqEval.highlights.length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--accent-primary)]">
+                    <div className="space-y-1">
+                      <div className="font-mono text-[9px] uppercase tracking-[0.1em] text-[var(--accent-primary)]">
                         Bedside Highlights
                       </div>
-                      <ul className="space-y-1.5">
+                      <ul className="space-y-1">
                         {eqEval.highlights.map((item, idx) => (
                           <li
                             key={`eq-h-${idx}`}
-                            className="flex items-start gap-2 text-xs leading-relaxed text-[var(--text-secondary)]"
+                            title={item}
+                            className="flex items-start gap-1.5 text-[11px] leading-snug text-[var(--text-secondary)]"
                           >
                             <span className="mt-1.5 h-[4px] w-[4px] shrink-0 rounded-full bg-[var(--accent-primary)]" />
-                            <span>{item}</span>
+                            <span className="line-clamp-2">{item}</span>
                           </li>
                         ))}
                       </ul>
@@ -543,18 +557,19 @@ export function DesktopResultsView() {
                   )}
 
                   {eqEval.growthAreas.length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                    <div className="space-y-1">
+                      <div className="font-mono text-[9px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
                         EQ Growth Areas
                       </div>
-                      <ul className="space-y-1.5">
+                      <ul className="space-y-1">
                         {eqEval.growthAreas.map((item, idx) => (
                           <li
                             key={`eq-g-${idx}`}
-                            className="flex items-start gap-2 text-xs leading-relaxed text-[var(--text-secondary)]"
+                            title={item}
+                            className="flex items-start gap-1.5 text-[11px] leading-snug text-[var(--text-secondary)]"
                           >
                             <span className="mt-1.5 h-[4px] w-[4px] shrink-0 rounded-full bg-[var(--accent-secondary)]" />
-                            <span>{item}</span>
+                            <span className="line-clamp-2">{item}</span>
                           </li>
                         ))}
                       </ul>
@@ -563,110 +578,117 @@ export function DesktopResultsView() {
                 </div>
               </ViewfinderFrame>
             )}
-          </section>
-        )}
 
-        {/* Demonstrated Skills vs Skills to Work On (2 Scannable LiDAR Cards) */}
-        {evaluation && (
-          <section
-            aria-label="Semantic skills feedback"
-            className="grid grid-cols-1 gap-5 lg:grid-cols-2"
-          >
-            {/* Card 1: Demonstrated Skills */}
-            <ViewfinderFrame className="flex flex-col border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
-              <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-6 py-4">
-                <div className="flex items-center gap-2.5">
-                  <CheckCircle2 className="h-4 w-4 text-[var(--accent-primary)]" />
-                  <h2 className="text-base font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
-                    Demonstrated Skills
-                  </h2>
+            {/* Card 3: Demonstrated Skills */}
+            {evaluation && (
+              <ViewfinderFrame className="flex flex-col border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+                <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+                    <h2 className="truncate text-sm font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+                      Demonstrated Skills
+                    </h2>
+                  </div>
+                  <span className="shrink-0 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+                    {evaluation.skillsDemonstrated.length} observed
+                  </span>
                 </div>
-                <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
-                  {evaluation.skillsDemonstrated.length} observed
-                </span>
-              </div>
 
-              <div className="flex-1 divide-y divide-[var(--border-hairline)] px-6 py-2">
-                {evaluation.skillsDemonstrated.length === 0 ? (
-                  <p className="py-5 text-[13px] leading-relaxed text-[var(--text-muted)]">
-                    No concrete clinical skills were demonstrated in this
-                    transcript yet. Try asking structured HPI and red-flag
-                    questions.
-                  </p>
-                ) : (
-                  evaluation.skillsDemonstrated.map((item, idx) => {
-                    const domainTag = formatDomainLabel(item.domain);
-                    return (
-                      <div key={`${item.skill}-${idx}`} className="space-y-1.5 py-4">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[13px] font-medium text-[var(--text-primary)]">
+                <div className="max-h-[360px] flex-1 divide-y divide-[var(--border-hairline)] overflow-y-auto px-4 py-1">
+                  {evaluation.skillsDemonstrated.length === 0 ? (
+                    <p className="py-3 text-xs leading-relaxed text-[var(--text-muted)]">
+                      No concrete clinical skills demonstrated yet. Try
+                      structured HPI and red-flag questions.
+                    </p>
+                  ) : (
+                    evaluation.skillsDemonstrated.map((item, idx) => {
+                      const domainTag = formatDomainLabel(item.domain);
+                      return (
+                        <div
+                          key={`${item.skill}-${idx}`}
+                          className="space-y-1 py-2.5"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="text-xs font-medium text-[var(--text-primary)]">
+                              {item.skill}
+                            </span>
+                            {domainTag && (
+                              <span className="rounded-none border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.06em] text-[var(--accent-primary)]">
+                                {domainTag}
+                              </span>
+                            )}
+                          </div>
+                          <p
+                            title={item.evidence}
+                            className="line-clamp-2 text-[11px] leading-snug text-[var(--text-secondary)]"
+                          >
+                            {item.evidence}
+                          </p>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </ViewfinderFrame>
+            )}
+
+            {/* Card 4: Skills to Work On */}
+            {evaluation && (
+              <ViewfinderFrame className="flex flex-col border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+                <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-[var(--accent-secondary)]" />
+                    <h2 className="truncate text-sm font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+                      Skills to Work On
+                    </h2>
+                  </div>
+                  <span className="shrink-0 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+                    {evaluation.skillsToWorkOn.length} focus
+                  </span>
+                </div>
+
+                <div className="max-h-[360px] flex-1 divide-y divide-[var(--border-hairline)] overflow-y-auto px-4 py-1">
+                  {evaluation.skillsToWorkOn.length === 0 ? (
+                    <p className="py-3 text-xs leading-relaxed text-[var(--text-muted)]">
+                      No major clinical gaps identified in this consultation.
+                    </p>
+                  ) : (
+                    evaluation.skillsToWorkOn.map((item, idx) => (
+                      <div
+                        key={`${item.skill}-${idx}`}
+                        className="space-y-1 py-2.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <span className="text-xs font-medium text-[var(--text-primary)]">
                             {item.skill}
                           </span>
-                          {domainTag && (
-                            <span className="rounded-none border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--accent-primary)]">
-                              {domainTag}
+                          {item.priority && (
+                            <span
+                              className={cn(
+                                "rounded-none border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.06em]",
+                                item.priority === "high"
+                                  ? "border-rose-500/50 text-rose-400"
+                                  : item.priority === "medium"
+                                    ? "border-[var(--accent-secondary)]/50 text-[var(--accent-secondary)]"
+                                    : "border-[var(--border-hairline)] text-[var(--text-muted)]"
+                              )}
+                            >
+                              {item.priority}
                             </span>
                           )}
                         </div>
-                        <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                          {item.evidence}
+                        <p
+                          title={item.recommendation}
+                          className="line-clamp-2 text-[11px] leading-snug text-[var(--text-secondary)]"
+                        >
+                          {item.recommendation}
                         </p>
                       </div>
-                    );
-                  })
-                )}
-              </div>
-            </ViewfinderFrame>
-
-            {/* Card 2: Skills to Work On */}
-            <ViewfinderFrame className="flex flex-col border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
-              <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-6 py-4">
-                <div className="flex items-center gap-2.5">
-                  <ShieldAlert className="h-4 w-4 text-[var(--accent-secondary)]" />
-                  <h2 className="text-base font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
-                    Skills to Work On
-                  </h2>
+                    ))
+                  )}
                 </div>
-                <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
-                  {evaluation.skillsToWorkOn.length} focus
-                </span>
-              </div>
-
-              <div className="flex-1 divide-y divide-[var(--border-hairline)] px-6 py-2">
-                {evaluation.skillsToWorkOn.length === 0 ? (
-                  <p className="py-5 text-[13px] leading-relaxed text-[var(--text-muted)]">
-                    No major clinical gaps identified in this consultation.
-                  </p>
-                ) : (
-                  evaluation.skillsToWorkOn.map((item, idx) => (
-                    <div key={`${item.skill}-${idx}`} className="space-y-1.5 py-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[13px] font-medium text-[var(--text-primary)]">
-                          {item.skill}
-                        </span>
-                        {item.priority && (
-                          <span
-                            className={cn(
-                              "rounded-none border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em]",
-                              item.priority === "high"
-                                ? "border-rose-500/50 text-rose-400"
-                                : item.priority === "medium"
-                                  ? "border-[var(--accent-secondary)]/50 text-[var(--accent-secondary)]"
-                                  : "border-[var(--border-hairline)] text-[var(--text-muted)]"
-                            )}
-                          >
-                            {item.priority}
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                        {item.recommendation}
-                      </p>
-                    </div>
-                  ))
-                )}
-              </div>
-            </ViewfinderFrame>
+              </ViewfinderFrame>
+            )}
           </section>
         )}
 
@@ -730,81 +752,6 @@ export function DesktopResultsView() {
                 </div>
               </div>
             </div>
-
-            {factCoverage &&
-              (factCoverage.elicited.length > 0 ||
-                factCoverage.missed.length > 0) && (
-                <div className="space-y-4 border-b border-[var(--border-hairline)] pb-6">
-                  <div className="flex items-baseline justify-between">
-                    <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                      02 / Fact & Red-Flag Coverage
-                    </span>
-                    <span className="font-mono text-xs tabular-nums text-[var(--text-secondary)]">
-                      {factCoverage.redFlagsElicited}/
-                      {factCoverage.redFlagsTotal} red flags
-                    </span>
-                  </div>
-
-                  {factCoverage.elicited.length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="font-mono text-[11px] uppercase tracking-[0.1em] text-[var(--accent-primary)]">
-                        Elicited ({factCoverage.elicited.length})
-                      </div>
-                      <ul className="space-y-1.5">
-                        {factCoverage.elicited.map((item, idx) => (
-                          <li
-                            key={`${item.id ?? item.label}-${idx}`}
-                            className="flex items-start gap-2 text-xs leading-relaxed text-[var(--text-secondary)]"
-                          >
-                            <span className="mt-1.5 h-[4px] w-[4px] shrink-0 rounded-full bg-[var(--accent-primary)]" />
-                            <span>
-                              {item.label}
-                              {item.isRedFlag && (
-                                <span className="ml-1.5 font-mono text-[10px] uppercase text-[var(--accent-primary)]">
-                                  [Red Flag]
-                                </span>
-                              )}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {factCoverage.missed.length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="font-mono text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                        Missed ({factCoverage.missed.length})
-                      </div>
-                      <ul className="space-y-1.5">
-                        {factCoverage.missed.map((item, idx) => (
-                          <li
-                            key={`${item.id ?? item.label}-${idx}`}
-                            className="flex items-start gap-2 text-xs leading-relaxed text-[var(--text-secondary)]"
-                          >
-                            <span
-                              className={cn(
-                                "mt-1.5 h-[4px] w-[4px] shrink-0 rounded-full",
-                                item.isRedFlag
-                                  ? "bg-rose-400"
-                                  : "bg-[var(--dot-subtle)]"
-                              )}
-                            />
-                            <span>
-                              {item.label}
-                              {item.isRedFlag && (
-                                <span className="ml-1.5 font-mono text-[10px] uppercase text-rose-400">
-                                  [Red Flag]
-                                </span>
-                              )}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              )}
           </div>
 
           {/* Right (60%): Sharp 0px Session Review Readout */}

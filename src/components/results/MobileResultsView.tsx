@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
   ClipboardCheck,
   Cpu,
   HeartHandshake,
@@ -33,17 +34,83 @@ import {
   buttonVariants,
 } from "@/components/ui";
 
+export interface MobileResultsExpandedSections {
+  wrapUp?: boolean;
+  eq?: boolean;
+  demonstrated?: boolean;
+  toWorkOn?: boolean;
+  review?: boolean;
+}
+
+export type MobileResultsContentProps = ReturnType<typeof useResultSession> & {
+  defaultExpandedSections?: MobileResultsExpandedSections;
+};
+
+interface MobileAccordionCardProps {
+  icon: ReactNode;
+  title: string;
+  headerBadge?: ReactNode;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}
+
+function MobileAccordionCard({
+  icon,
+  title,
+  headerBadge,
+  defaultOpen = false,
+  children,
+}: MobileAccordionCardProps) {
+  const [isOpen, setIsOpen] = useState(defaultOpen);
+
+  return (
+    <ViewfinderFrame className="border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen((prev) => !prev)}
+        className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-surface-hover)]"
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          {icon}
+          <h2 className="truncate text-sm font-semibold text-[var(--text-primary)]">
+            {title}
+          </h2>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {headerBadge}
+          <ChevronDown
+            className={cn(
+              "h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform duration-200",
+              isOpen && "rotate-180"
+            )}
+          />
+        </div>
+      </button>
+
+      {isOpen && (
+        <div className="border-t border-[var(--border-hairline)]">{children}</div>
+      )}
+    </ViewfinderFrame>
+  );
+}
+
 export function MobileResultsView() {
-  const {
-    session,
-    metrics,
-    tier,
-    redoHref,
-    evaluation,
-    isEvaluating,
-    evaluationError,
-    reEvaluate,
-  } = useResultSession();
+  const state = useResultSession();
+  return <MobileResultsContent {...state} />;
+}
+
+export function MobileResultsContent({
+  session,
+  metrics,
+  tier,
+  redoHref,
+  evaluation,
+  isEvaluating,
+  evaluationError,
+  reEvaluate,
+  defaultExpandedSections,
+}: MobileResultsContentProps) {
 
   const anamnesisFacts = useMemo(
     () => (session?.patientCase?.facts ?? []).filter((f) => !f.onFile),
@@ -64,6 +131,9 @@ export function MobileResultsView() {
 
   const [reviewTab, setReviewTab] = useState<"facts" | "transcript" | null>(
     null
+  );
+  const [isReviewOpen, setIsReviewOpen] = useState(
+    defaultExpandedSections?.review ?? false
   );
   const activeTab =
     anamnesisFacts.length > 0 ? (reviewTab ?? "facts") : "transcript";
@@ -342,19 +412,15 @@ export function MobileResultsView() {
 
         {/* Clinical Wrap-Up & Disposition Assessment */}
         {(doctorWrapUp || wrapUpEval) && (
-          <section
-            aria-label="Clinical wrap-up assessment"
-            className="space-y-3"
-          >
-            <ViewfinderFrame className="border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3">
-                <div className="flex items-center gap-2">
-                  <ClipboardCheck className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                  <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                    Clinical Wrap-Up &amp; Disposition
-                  </h2>
-                </div>
-                {wrapUpEval?.prematureClosure.wasPremature && (
+          <section aria-label="Clinical wrap-up assessment">
+            <MobileAccordionCard
+              icon={
+                <ClipboardCheck className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+              }
+              title="Clinical Wrap-Up & Disposition"
+              defaultOpen={defaultExpandedSections?.wrapUp ?? false}
+              headerBadge={
+                wrapUpEval?.prematureClosure.wasPremature ? (
                   <span
                     className={cn(
                       "inline-flex items-center gap-1 rounded-[2px] border px-1.5 py-0.5 font-mono text-[9px] uppercase",
@@ -366,9 +432,13 @@ export function MobileResultsView() {
                     <AlertTriangle className="h-2.5 w-2.5" />
                     Premature ({wrapUpEval.prematureClosure.severity})
                   </span>
-                )}
-              </div>
-
+                ) : wrapUpEval ? (
+                  <span className="font-mono text-xs font-semibold tabular-nums text-[var(--accent-primary)]">
+                    {wrapUpEval.diagnosisScore}%
+                  </span>
+                ) : null
+              }
+            >
               <div className="space-y-4 px-4 py-4">
                 {wrapUpEval?.prematureClosure.wasPremature && (
                   <div
@@ -450,26 +520,25 @@ export function MobileResultsView() {
                   </div>
                 )}
               </div>
-            </ViewfinderFrame>
+            </MobileAccordionCard>
           </section>
         )}
 
         {/* Emotional Intelligence (EQ) & Bedside Manner */}
         {eqEval && (
           <section aria-label="Emotional intelligence assessment">
-            <ViewfinderFrame className="border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
-              <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-4 py-3">
-                <div className="flex items-center gap-2">
-                  <HeartHandshake className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                  <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                    Emotional Intelligence (EQ)
-                  </h2>
-                </div>
+            <MobileAccordionCard
+              icon={
+                <HeartHandshake className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+              }
+              title="Emotional Intelligence (EQ)"
+              defaultOpen={defaultExpandedSections?.eq ?? false}
+              headerBadge={
                 <span className="font-mono text-xs font-semibold tabular-nums text-[var(--accent-primary)]">
                   {eqEval.score}%
                 </span>
-              </div>
-
+              }
+            >
               <div className="space-y-3.5 px-4 py-4">
                 <div className="space-y-2.5 border-b border-[var(--border-hairline)] pb-3">
                   <ProgressBar
@@ -518,25 +587,25 @@ export function MobileResultsView() {
                   </ul>
                 )}
               </div>
-            </ViewfinderFrame>
+            </MobileAccordionCard>
           </section>
         )}
 
         {/* Demonstrated Skills & Skills to Work On Cards */}
         {evaluation && (
-          <section aria-label="Skills feedback" className="space-y-4">
-            <ViewfinderFrame className="border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
-              <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-4 py-3">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                  <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                    Demonstrated Skills
-                  </h2>
-                </div>
+          <section aria-label="Skills feedback" className="space-y-3">
+            <MobileAccordionCard
+              icon={
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+              }
+              title="Demonstrated Skills"
+              defaultOpen={defaultExpandedSections?.demonstrated ?? false}
+              headerBadge={
                 <span className="font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
-                  {evaluation.skillsDemonstrated.length}
+                  {evaluation.skillsDemonstrated.length} observed
                 </span>
-              </div>
+              }
+            >
               <div className="divide-y divide-[var(--border-hairline)] px-4 py-1">
                 {evaluation.skillsDemonstrated.length === 0 ? (
                   <p className="py-3 text-xs text-[var(--text-muted)]">
@@ -555,20 +624,20 @@ export function MobileResultsView() {
                   ))
                 )}
               </div>
-            </ViewfinderFrame>
+            </MobileAccordionCard>
 
-            <ViewfinderFrame className="border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
-              <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-4 py-3">
-                <div className="flex items-center gap-2">
-                  <ShieldAlert className="h-3.5 w-3.5 text-[var(--accent-secondary)]" />
-                  <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                    Skills to Work On
-                  </h2>
-                </div>
+            <MobileAccordionCard
+              icon={
+                <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-[var(--accent-secondary)]" />
+              }
+              title="Skills to Work On"
+              defaultOpen={defaultExpandedSections?.toWorkOn ?? false}
+              headerBadge={
                 <span className="font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
-                  {evaluation.skillsToWorkOn.length}
+                  {evaluation.skillsToWorkOn.length} focus
                 </span>
-              </div>
+              }
+            >
               <div className="divide-y divide-[var(--border-hairline)] px-4 py-1">
                 {evaluation.skillsToWorkOn.map((item, idx) => (
                   <div key={`${item.skill}-${idx}`} className="space-y-1 py-3">
@@ -597,98 +666,81 @@ export function MobileResultsView() {
                   </div>
                 ))}
               </div>
-            </ViewfinderFrame>
+            </MobileAccordionCard>
           </section>
         )}
 
-        {/* Fact & Red-Flag Coverage Summary */}
-        {factCoverage &&
-          (factCoverage.elicited.length > 0 ||
-            factCoverage.missed.length > 0) && (
-            <section
-              aria-label="Fact coverage"
-              className="space-y-3 border-b border-[var(--border-hairline)] pb-5"
-            >
-              <div className="flex items-baseline justify-between">
-                <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                  02 / Fact Coverage
-                </span>
-                <span className="font-mono text-xs tabular-nums text-[var(--text-secondary)]">
-                  {factCoverage.redFlagsElicited}/{factCoverage.redFlagsTotal}{" "}
-                  red flags
-                </span>
-              </div>
-              {factCoverage.missed.length > 0 && (
-                <ul className="space-y-1">
-                  {factCoverage.missed.map((item, idx) => (
-                    <li
-                      key={`${item.id ?? item.label}-${idx}`}
-                      className="flex items-start gap-2 text-xs text-[var(--text-secondary)]"
-                    >
-                      <span
-                        className={cn(
-                          "mt-1.5 h-[4px] w-[4px] shrink-0 rounded-full",
-                          item.isRedFlag
-                            ? "bg-rose-400"
-                            : "bg-[var(--dot-subtle)]"
-                        )}
-                      />
-                      <span>
-                        Missed: {item.label}
-                        {item.isRedFlag ? " [Red Flag]" : ""}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          )}
-
-        {/* Sharp Session Review Readout */}
-        <div className="rounded-none border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] p-4">
-          <div className="mb-4 flex items-center gap-5 border-b border-[var(--border-hairline)] pb-3">
-            {anamnesisFacts.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setReviewTab("facts")}
-                className={cn(
-                  "-mb-[13px] border-b-2 pb-3 text-[13px] font-normal transition-colors",
-                  activeTab === "facts"
-                    ? "border-[var(--accent-secondary)] text-[var(--text-primary)]"
-                    : "border-transparent text-[var(--text-muted)]"
-                )}
-              >
-                Fact sheet ({discoveredFactsCount}/{anamnesisFacts.length})
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setReviewTab("transcript")}
+        {/* Sharp Session Review Readout (Collapsed by default) */}
+        <section
+          aria-label="Fact sheet and transcript review"
+          className="rounded-none border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)]"
+        >
+          <button
+            type="button"
+            aria-expanded={isReviewOpen}
+            onClick={() => setIsReviewOpen((prev) => !prev)}
+            className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-surface-hover)]"
+          >
+            <span className="truncate font-mono text-xs text-[var(--text-primary)]">
+              {anamnesisFacts.length > 0
+                ? `Fact sheet (${discoveredFactsCount}/${anamnesisFacts.length}) · Transcript (${session.messages.length})`
+                : `Transcript (${session.messages.length})`}
+            </span>
+            <ChevronDown
               className={cn(
-                "-mb-[13px] border-b-2 pb-3 text-[13px] font-normal transition-colors",
-                activeTab === "transcript"
-                  ? "border-[var(--accent-secondary)] text-[var(--text-primary)]"
-                  : "border-transparent text-[var(--text-muted)]"
+                "h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform duration-200",
+                isReviewOpen && "rotate-180"
               )}
-            >
-              Transcript ({session.messages.length})
-            </button>
-          </div>
+            />
+          </button>
 
-          {activeTab === "facts" && anamnesisFacts.length > 0 ? (
-            <FactSheetPanel
-              facts={anamnesisFacts}
-              revealedFactIds={effectiveRevealedFactIds}
-              revealAll
-            />
-          ) : (
-            <ChatTranscript
-              messages={session.messages}
-              size="md"
-              className="max-h-72"
-            />
+          {isReviewOpen && (
+            <div className="border-t border-[var(--border-hairline)] p-4">
+              <div className="mb-4 flex items-center gap-5 border-b border-[var(--border-hairline)] pb-3">
+                {anamnesisFacts.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setReviewTab("facts")}
+                    className={cn(
+                      "-mb-[13px] border-b-2 pb-3 text-[13px] font-normal transition-colors",
+                      activeTab === "facts"
+                        ? "border-[var(--accent-secondary)] text-[var(--text-primary)]"
+                        : "border-transparent text-[var(--text-muted)]"
+                    )}
+                  >
+                    Fact sheet ({discoveredFactsCount}/{anamnesisFacts.length})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setReviewTab("transcript")}
+                  className={cn(
+                    "-mb-[13px] border-b-2 pb-3 text-[13px] font-normal transition-colors",
+                    activeTab === "transcript"
+                      ? "border-[var(--accent-secondary)] text-[var(--text-primary)]"
+                      : "border-transparent text-[var(--text-muted)]"
+                  )}
+                >
+                  Transcript ({session.messages.length})
+                </button>
+              </div>
+
+              {activeTab === "facts" && anamnesisFacts.length > 0 ? (
+                <FactSheetPanel
+                  facts={anamnesisFacts}
+                  revealedFactIds={effectiveRevealedFactIds}
+                  revealAll
+                />
+              ) : (
+                <ChatTranscript
+                  messages={session.messages}
+                  size="md"
+                  className="max-h-72"
+                />
+              )}
+            </div>
           )}
-        </div>
+        </section>
       </div>
 
       <MobileFrameFooter>
