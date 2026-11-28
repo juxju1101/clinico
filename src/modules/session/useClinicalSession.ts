@@ -167,6 +167,11 @@ export function useClinicalSession(
 
   const startSession = useCallback(
     async (payload: ClinicalPatientPayload): Promise<void> => {
+      if (!payload.systemPrompt || payload.systemPrompt.trim().length === 0) {
+        setLocalError("Cannot start clinical session: systemPrompt is empty.");
+        return;
+      }
+
       const nextGen = sessionGenRef.current + 1;
       sessionGenRef.current = nextGen;
       setSessionGeneration(nextGen);

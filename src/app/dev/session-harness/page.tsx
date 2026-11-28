@@ -309,16 +309,16 @@ export default function SessionHarnessPage() {
                 <ClinicalBadge tone="neutral">{s.latencyMs} ms</ClinicalBadge>
               )}
 
-              {!s.isConnected && !s.isConnecting ? (
+              {!s.isConnected ? (
                 <button
                   type="button"
                   onClick={() => void s.startSession(effectivePayload)}
-                  disabled={s.isSwapping}
+                  disabled={s.isSwapping || s.isConnecting}
                   className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
                   style={{ backgroundColor: "var(--av-blue)" }}
                 >
                   <Phone className="h-3.5 w-3.5" />
-                  Start Session
+                  {s.isConnecting ? "Connecting..." : "Start Session"}
                 </button>
               ) : (
                 <button
@@ -569,6 +569,15 @@ export default function SessionHarnessPage() {
                   <ClinicalBadge tone="blue">
                     Emotion: {s.emotion}
                   </ClinicalBadge>
+                  {(s.isConnecting || s.isSwapping || s.isReconnecting) && (
+                    <ClinicalBadge tone="warning">
+                      {s.isSwapping
+                        ? "Swapping Patient..."
+                        : s.isReconnecting
+                          ? "Reconnecting..."
+                          : "Connecting Voice..."}
+                    </ClinicalBadge>
+                  )}
                 </div>
 
                 {/* Top-right camera framing */}
