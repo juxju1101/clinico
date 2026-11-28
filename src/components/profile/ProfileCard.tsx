@@ -338,7 +338,7 @@ export function ProfileCard({
                 maxLength={MAX_NAME_LENGTH}
                 placeholder="e.g. Lena Meyer"
                 required
-                className="h-9 w-full rounded-[2px] border border-[var(--border-input)] bg-[var(--bg-surface-elevated)] px-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
+                className="h-9 w-full rounded-[2px] border border-[var(--border-input)] bg-[var(--bg-surface-elevated)] px-3 text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none sm:text-sm"
               />
             </div>
 
@@ -368,7 +368,7 @@ export function ProfileCard({
                 onChange={(e) => setDraftSemester(e.target.value)}
                 placeholder="e.g. 5"
                 required
-                className="h-9 w-full rounded-[2px] border border-[var(--border-input)] bg-[var(--bg-surface-elevated)] px-3 font-mono text-sm tabular-nums text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
+                className="h-9 w-full rounded-[2px] border border-[var(--border-input)] bg-[var(--bg-surface-elevated)] px-3 font-mono text-base tabular-nums text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none sm:text-sm"
               />
             </div>
           </div>

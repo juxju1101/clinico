@@ -18,11 +18,13 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { deleteChatSession, resetChatSession } from "@/lib/chat-sessions";
-import { getPerformanceTier } from "@/lib/profile-stats";
-import { useProfileStats } from "@/hooks/useProfileStats";
+import { getPerformanceTier, resolveSessionMetrics } from "@/lib/profile-stats";
+import {
+  useProfileStats,
+  type UseProfileStatsResult,
+} from "@/hooks/useProfileStats";
 import { ProfileCard } from "@/components/profile/ProfileCard";
 import {
-  ActivityCalendar,
   Button,
   CollapsiblePanel,
   LidarDotMatrix,
@@ -37,14 +39,58 @@ import {
 
 type MobileProfileDrawer = "score" | "consultations" | null;
 
+export interface MobileProfileExpandedSections {
+  strengths?: boolean;
+  focusAreas?: boolean;
+  specialtyBreakdown?: boolean;
+  patientArchive?: boolean;
+}
+
+export interface MobileProfileContentProps {
+  stats: UseProfileStatsResult;
+  onRestartSession: (sessionId: string) => void;
+  onDeleteSession: (sessionId: string) => void;
+  defaultExpandedSections?: MobileProfileExpandedSections;
+}
+
+function formatDuration(seconds: number): string {
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.max(0, Math.floor(seconds % 60));
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
 export function MobileProfileView() {
   const router = useRouter();
   const stats = useProfileStats();
+
+  return (
+    <MobileProfileContent
+      stats={stats}
+      onRestartSession={(sessionId) => {
+        resetChatSession(sessionId);
+        router.push(`/patient?sessionId=${encodeURIComponent(sessionId)}`);
+      }}
+      onDeleteSession={(sessionId) => {
+        deleteChatSession(sessionId);
+      }}
+    />
+  );
+}
+
+export function MobileProfileContent({
+  stats,
+  onRestartSession,
+  onDeleteSession,
+  defaultExpandedSections,
+}: MobileProfileContentProps) {
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(
     () => stats.completedSessions[0]?.id ?? null
   );
   const [activeDrawer, setActiveDrawer] = useState<MobileProfileDrawer>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [archiveConfirmDeleteId, setArchiveConfirmDeleteId] = useState<
+    string | null
+  >(null);
 
   return (
     <MobileFrame label="Practitioner profile and statistics">
@@ -192,14 +238,14 @@ export function MobileProfileView() {
           }
         />
 
-        {/* Strengths & Focus Areas */}
+        {/* Strengths & Focus Areas (Collapsed by Default) */}
         <CollapsiblePanel
-          defaultOpen
+          defaultOpen={defaultExpandedSections?.strengths ?? false}
           eyebrow="Skills Telemetry"
-          title="Strengths — Skills You Have"
+          title="Strengths"
           badge={
             <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
-              {stats.topStrengths.length}
+              {stats.topStrengths.length} recurring
             </span>
           }
         >
@@ -234,12 +280,12 @@ export function MobileProfileView() {
         </CollapsiblePanel>
 
         <CollapsiblePanel
-          defaultOpen
+          defaultOpen={defaultExpandedSections?.focusAreas ?? false}
           eyebrow="Skills Telemetry"
-          title="Focus Areas — Skills to Work On"
+          title="Focus Areas"
           badge={
             <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
-              {stats.topFocusAreas.length}
+              {stats.topFocusAreas.length} active
             </span>
           }
         >
@@ -273,9 +319,9 @@ export function MobileProfileView() {
           )}
         </CollapsiblePanel>
 
-        {/* Specialty Breakdown */}
+        {/* Specialty Breakdown (Collapsed by Default on Mobile) */}
         <CollapsiblePanel
-          defaultOpen
+          defaultOpen={defaultExpandedSections?.specialtyBreakdown ?? false}
           eyebrow="01 / Disciplines"
           title="Specialty Breakdown"
           badge={
@@ -312,12 +358,118 @@ export function MobileProfileView() {
           </div>
         </CollapsiblePanel>
 
-        {/* Calendar underneath Specialty Breakdown */}
-        <ActivityCalendar
-          compact
-          sessions={stats.sessions}
-          referenceIsoDate={stats.referenceIsoDate}
-        />
+        {/* Patient Archive (All Consultations, Collapsed by Default) */}
+        <CollapsiblePanel
+          defaultOpen={defaultExpandedSections?.patientArchive ?? false}
+          eyebrow="Consultation Records"
+          title="Patient Archive"
+          badge={
+            <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
+              {stats.sessions.length}
+            </span>
+          }
+        >
+          {stats.sessions.length === 0 ? (
+            <p className="text-xs text-[var(--text-muted)]">
+              No consultation sessions recorded yet.
+            </p>
+          ) : (
+            <ul className="divide-y divide-[var(--border-hairline)]">
+              {stats.sessions.map((session) => {
+                const isCompleted = session.status === "completed";
+                const scorePct = isCompleted
+                  ? resolveSessionMetrics(session).overallPct
+                  : null;
+                const primaryHref = isCompleted
+                  ? `/results?sessionId=${encodeURIComponent(session.id)}`
+                  : `/patient?sessionId=${encodeURIComponent(session.id)}`;
+
+                return (
+                  <li
+                    key={session.id}
+                    className="space-y-2 py-3 first:pt-0 last:pb-0"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-medium text-[var(--text-primary)]">
+                          {session.patientName}
+                        </div>
+                        <div className="mt-0.5 truncate font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+                          {session.roleName} · Lv.{session.difficulty} ·{" "}
+                          {session.completedAt ?? session.updatedAt} ·{" "}
+                          {formatDuration(session.elapsedSeconds)}
+                        </div>
+                      </div>
+
+                      {isCompleted && scorePct !== null ? (
+                        <span className="shrink-0 rounded-full border border-[var(--accent-primary)]/45 bg-[var(--accent-primary-soft)] px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-[var(--accent-primary)]">
+                          Completed · {scorePct}%
+                        </span>
+                      ) : (
+                        <span className="shrink-0 rounded-full border border-[var(--accent-secondary)]/45 bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--accent-secondary)]">
+                          In Progress
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-end gap-1.5">
+                      <Link
+                        href={primaryHref}
+                        className="inline-flex items-center rounded-full border border-[var(--border-input)] px-2.5 py-1 font-mono text-[10px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+                      >
+                        {isCompleted ? "View Grading" : "Open"}
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => onRestartSession(session.id)}
+                        title="Restart session"
+                        aria-label={`Restart ${session.patientName}`}
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border-input)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                      </button>
+                      {archiveConfirmDeleteId === session.id ? (
+                        <div className="inline-flex h-6 items-center gap-1 rounded-full border border-rose-500/60 bg-[var(--bg-canvas)] px-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDeleteSession(session.id);
+                              setArchiveConfirmDeleteId(null);
+                              if (expandedSessionId === session.id) {
+                                setExpandedSessionId(null);
+                              }
+                            }}
+                            className="font-mono text-[10px] font-medium text-rose-400"
+                          >
+                            Delete?
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setArchiveConfirmDeleteId(null)}
+                            aria-label="Cancel delete"
+                            className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                          >
+                            <X className="h-2.5 w-2.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setArchiveConfirmDeleteId(session.id)}
+                          title="Delete session"
+                          aria-label={`Delete ${session.patientName}`}
+                          className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border-input)] text-[var(--text-secondary)] transition-colors hover:border-rose-500/60 hover:text-rose-400"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </CollapsiblePanel>
       </div>
 
       {/* Slide-Over Drawer: Overall Clinical Score */}
@@ -414,12 +566,7 @@ export function MobileProfileView() {
                         </span>
                         <button
                           type="button"
-                          onClick={() => {
-                            resetChatSession(session.id);
-                            router.push(
-                              `/patient?sessionId=${encodeURIComponent(session.id)}`
-                            );
-                          }}
+                          onClick={() => onRestartSession(session.id)}
                           title="Restart with same patient"
                           aria-label={`Restart ${session.patientName}`}
                           className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border-input)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
@@ -431,7 +578,7 @@ export function MobileProfileView() {
                             <button
                               type="button"
                               onClick={() => {
-                                deleteChatSession(session.id);
+                                onDeleteSession(session.id);
                                 setConfirmDeleteId(null);
                                 if (expandedSessionId === session.id) {
                                   setExpandedSessionId(null);

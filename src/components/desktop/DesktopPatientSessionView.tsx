@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { usePatientConsultation } from "@/hooks/usePatientConsultation";
 import { AvatarViewport } from "@/modules/avatar";
+import { ConcludeConsultationModal } from "@/components/patient/ConcludeConsultationModal";
 import {
   Button,
   ChatTranscript,
@@ -63,10 +64,14 @@ export function DesktopPatientSessionView() {
   } = usePatientConsultation();
 
   const [chartSessionId, setChartSessionId] = useState<string | null>(null);
+  const [concludeSessionId, setConcludeSessionId] = useState<string | null>(
+    null
+  );
   const [confirmAction, setConfirmAction] = useState<
     "restart" | "delete" | null
   >(null);
   const isChartOpen = chartSessionId === sessionId;
+  const isConcludeOpen = concludeSessionId === sessionId;
   const isHintOpen = Boolean(coachHint.hint || coachHint.error);
 
   const anamnesisFacts = useMemo(
@@ -226,11 +231,11 @@ export function DesktopPatientSessionView() {
               variant="primary"
               size="sm"
               disabled={isCompleting}
-              onClick={() => void handleCompleteSession()}
-              title="Finish consultation"
+              onClick={() => setConcludeSessionId(sessionId)}
+              title="End consultation"
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
-              {isCompleting ? "Saving…" : "Done"}
+              {isCompleting ? "Saving…" : "End consultation"}
             </Button>
           </div>
         }
@@ -378,13 +383,29 @@ export function DesktopPatientSessionView() {
       </main>
 
       <PatientChartModal
-        key={sessionId}
+        key={`chart-${sessionId}`}
         open={isChartOpen}
         onClose={() => setChartSessionId(null)}
         profile={profile}
         difficulty={difficulty}
         facts={facts}
         revealedFactIds={revealedFactIds}
+      />
+
+      <ConcludeConsultationModal
+        key={`conclude-${sessionId}`}
+        open={isConcludeOpen}
+        onClose={() => setConcludeSessionId(null)}
+        onSubmit={async (wrapUp) => {
+          setConcludeSessionId(null);
+          await handleCompleteSession(wrapUp);
+        }}
+        patientName={profile.patientName}
+        roleName={profile.roleName}
+        facts={facts}
+        revealedFactIds={revealedFactIds}
+        turnCount={messages.length}
+        isSubmitting={isCompleting}
       />
     </DesktopFrame>
   );

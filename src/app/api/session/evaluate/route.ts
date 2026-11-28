@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { loadProductionCase } from "@/lib/patient-engine-server";
 import {
+  loadProductionCase,
+  loadProductionCaseV1,
+} from "@/lib/patient-engine-server";
+import {
+  DoctorWrapUpSchema,
   evaluateConsultationSession,
   type SessionEvaluationInput,
 } from "@/lib/session-evaluation";
@@ -24,6 +28,7 @@ const EvaluateSessionRequestSchema = z.object({
   elapsedSeconds: z.number().min(0).optional(),
   revealedFactIds: z.array(z.string()).optional(),
   facts: z.array(z.unknown()).optional(),
+  doctorWrapUp: DoctorWrapUpSchema.optional(),
 });
 
 export async function POST(req: Request) {
@@ -58,10 +63,15 @@ export async function POST(req: Request) {
         return "error" in res ? undefined : res;
       })()
     : undefined;
+  const patientCaseV1 = data.caseKey
+    ? loadProductionCaseV1(data.caseKey)
+    : undefined;
 
   const evalInput: SessionEvaluationInput = {
     transcript: data.transcript,
+    patientCaseV1,
     loadedCase,
+    personalityId: data.personalityId,
     roleName: data.roleName,
     patientName: data.patientName,
     chiefComplaint: data.chiefComplaint,
@@ -69,6 +79,7 @@ export async function POST(req: Request) {
     elapsedSeconds: data.elapsedSeconds,
     revealedFactIds: data.revealedFactIds,
     facts: Array.isArray(data.facts) ? (data.facts as FactItem[]) : undefined,
+    doctorWrapUp: data.doctorWrapUp,
   };
 
   try {

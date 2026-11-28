@@ -18,6 +18,8 @@ import {
   type SessionPerformanceMetrics,
   type StoredChatSession,
 } from "@/lib/chat-sessions";
+import type { DoctorWrapUp } from "@/lib/session-evaluation";
+import { hasSubstantiveClinicianInquiry } from "@/lib/fact-discovery";
 import { resolveSessionMetrics } from "@/lib/profile-stats";
 import { ROLE_PATIENTS, type PatientProfile } from "@/lib/clinical-presets";
 import {
@@ -381,6 +383,7 @@ export function usePatientConsultation() {
       | "strengths"
       | "improvements"
       | "missedCriticalFacts"
+      | "doctorWrapUp"
       | "evaluation"
       | "evaluationStatus"
     >
@@ -389,6 +392,7 @@ export function usePatientConsultation() {
     strengths: storedSession?.strengths,
     improvements: storedSession?.improvements,
     missedCriticalFacts: storedSession?.missedCriticalFacts,
+    doctorWrapUp: storedSession?.doctorWrapUp,
     evaluation: storedSession?.evaluation,
     evaluationStatus: storedSession?.evaluationStatus,
   });
@@ -670,15 +674,17 @@ export function usePatientConsultation() {
   const runFactExtraction = useCallback(
     (currentMessages: ChatBubbleItem[]) => {
       if (!activeCaseKey) return;
+      const mappedTranscript = currentMessages.map((m) => ({
+        speaker: m.speaker === "doctor" ? "student" : "patient",
+        text: m.text,
+      }));
+      if (!hasSubstantiveClinicianInquiry(mappedTranscript)) return;
       void fetch("/api/engine/extract-facts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           caseKey: activeCaseKey,
-          transcript: currentMessages.map((m) => ({
-            speaker: m.speaker === "doctor" ? "student" : "patient",
-            text: m.text,
-          })),
+          transcript: mappedTranscript,
           revealedFactIds: revealedFactIdsRef.current,
           elapsedSec: elapsedSecondsRef.current,
         }),
@@ -1146,92 +1152,98 @@ export function usePatientConsultation() {
     [messages, resolvedPayload, startClinicalSession]
   );
 
-  const handleCompleteSession = useCallback(async () => {
-    if (isCompletingRef.current) return;
-    isCompletingRef.current = true;
-    setIsCompleting(true);
+  const handleCompleteSession = useCallback(
+    async (doctorWrapUp?: DoctorWrapUp) => {
+      if (isCompletingRef.current) return;
+      isCompletingRef.current = true;
+      setIsCompleting(true);
 
-    await endClinicalSession().catch(() => {});
+      await endClinicalSession().catch(() => {});
 
-    const completedAt = new Date().toISOString().slice(0, 10);
-    const criticalFacts = facts.filter((f) => f.isCritical);
-    const revealedSet = new Set(revealedFactIdsRef.current);
-    const revealedCriticalCount = criticalFacts.filter((f) =>
-      revealedSet.has(f.id)
-    ).length;
+      const completedAt = new Date().toISOString().slice(0, 10);
+      const criticalFacts = facts.filter((f) => f.isCritical);
+      const revealedSet = new Set(revealedFactIdsRef.current);
+      const revealedCriticalCount = criticalFacts.filter((f) =>
+        revealedSet.has(f.id)
+      ).length;
 
-    const baseSession: StoredChatSession = {
-      id: sessionId,
-      sessionId,
-      roleId: profile.roleId,
-      roleName: profile.roleName,
-      patientName: profile.patientName,
-      patientMeta: profile.patientMeta,
+      const baseSession: StoredChatSession = {
+        id: sessionId,
+        sessionId,
+        roleId: profile.roleId,
+        roleName: profile.roleName,
+        patientName: profile.patientName,
+        patientMeta: profile.patientMeta,
+        difficulty,
+        status: "completed",
+        elapsedSeconds: elapsedSecondsRef.current,
+        updatedAt: "Just now",
+        startedAt: startedAtRef.current,
+        completedAt,
+        emotion,
+        messages,
+        caseKey: activeCase?.key ?? storedSession?.caseKey ?? undefined,
+        caseId: activeCase?.caseId ?? storedSession?.caseId,
+        personalityId:
+          activeCase?.personalityId ?? storedSession?.personalityId ?? undefined,
+        patientCase: activeCase ?? storedSession?.patientCase ?? undefined,
+        revealedFactIds: revealedFactIdsRef.current,
+        factsTotalCount: facts.length > 0 ? facts.length : undefined,
+        criticalFactsTotalCount:
+          criticalFacts.length > 0 ? criticalFacts.length : undefined,
+        revealedCriticalFactsCount:
+          criticalFacts.length > 0 ? revealedCriticalCount : undefined,
+        avgLatencyMs: clinicalSession.latencyMs ?? undefined,
+        doctorWrapUp,
+      };
+
+      const metrics = resolveSessionMetrics(baseSession);
+      const evaluationExtras: Pick<
+        StoredChatSession,
+        | "evaluationSummary"
+        | "strengths"
+        | "improvements"
+        | "missedCriticalFacts"
+        | "doctorWrapUp"
+        | "evaluation"
+        | "evaluationStatus"
+      > = {
+        doctorWrapUp,
+        evaluation: undefined,
+        evaluationStatus: "pending",
+      };
+
+      statusRef.current = "completed";
+      completedAtRef.current = completedAt;
+      metricsRef.current = metrics;
+      evaluationExtrasRef.current = evaluationExtras;
+      setLocalStatus("completed");
+
+      upsertChatSession({
+        ...baseSession,
+        metrics,
+        ...evaluationExtras,
+      });
+
+      router.push(`/results?sessionId=${encodeURIComponent(sessionId)}`);
+    },
+    [
+      activeCase,
+      clinicalSession.latencyMs,
       difficulty,
-      status: "completed",
-      elapsedSeconds: elapsedSecondsRef.current,
-      updatedAt: "Just now",
-      startedAt: startedAtRef.current,
-      completedAt,
       emotion,
+      endClinicalSession,
+      facts,
+      storedSession?.caseId,
+      storedSession?.caseKey,
+      storedSession?.patientCase,
+      storedSession?.personalityId,
       messages,
-      caseKey: activeCase?.key ?? storedSession?.caseKey ?? undefined,
-      caseId: activeCase?.caseId ?? storedSession?.caseId,
-      personalityId:
-        activeCase?.personalityId ?? storedSession?.personalityId ?? undefined,
-      patientCase: activeCase ?? storedSession?.patientCase ?? undefined,
-      revealedFactIds: revealedFactIdsRef.current,
-      factsTotalCount: facts.length > 0 ? facts.length : undefined,
-      criticalFactsTotalCount:
-        criticalFacts.length > 0 ? criticalFacts.length : undefined,
-      revealedCriticalFactsCount:
-        criticalFacts.length > 0 ? revealedCriticalCount : undefined,
-      avgLatencyMs: clinicalSession.latencyMs ?? undefined,
-    };
-
-    const metrics = resolveSessionMetrics(baseSession);
-    const evaluationExtras: Pick<
-      StoredChatSession,
-      | "evaluationSummary"
-      | "strengths"
-      | "improvements"
-      | "missedCriticalFacts"
-      | "evaluation"
-      | "evaluationStatus"
-    > = {
-      evaluation: undefined,
-      evaluationStatus: "pending",
-    };
-
-    statusRef.current = "completed";
-    completedAtRef.current = completedAt;
-    metricsRef.current = metrics;
-    evaluationExtrasRef.current = evaluationExtras;
-    setLocalStatus("completed");
-
-    upsertChatSession({
-      ...baseSession,
-      metrics,
-      ...evaluationExtras,
-    });
-
-    router.push(`/results?sessionId=${encodeURIComponent(sessionId)}`);
-  }, [
-    activeCase,
-    clinicalSession.latencyMs,
-    difficulty,
-    emotion,
-    endClinicalSession,
-    facts,
-    storedSession?.caseId,
-    storedSession?.caseKey,
-    storedSession?.patientCase,
-    storedSession?.personalityId,
-    messages,
-    profile,
-    router,
-    sessionId,
-  ]);
+      profile,
+      router,
+      sessionId,
+    ]
+  );
 
   const handleResetSession = useCallback(async () => {
     if (isResetting || deletedRef.current) return;

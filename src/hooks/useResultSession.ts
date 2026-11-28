@@ -22,7 +22,63 @@ import {
   getPerformanceTier,
   resolveSessionMetrics,
 } from "@/lib/profile-stats";
-import type { SessionEvaluationResult } from "@/lib/session-evaluation";
+import type {
+  FactCoverage,
+  SessionEvaluationResult,
+} from "@/lib/session-evaluation";
+import type { FactItem } from "@/types/patient";
+
+/**
+ * Resolves the canonical set of discovered anamnesis fact IDs so the Fact sheet
+ * tab and FactSheetPanel always match the semantic evaluation's Fact Coverage.
+ */
+export function resolveDiscoveredFactIds(
+  anamnesisFacts: FactItem[],
+  factCoverage?: FactCoverage | null,
+  storedRevealedFactIds?: string[]
+): string[] {
+  if (anamnesisFacts.length === 0) return [];
+  const validIds = new Set(anamnesisFacts.map((f) => f.id));
+
+  if (
+    factCoverage &&
+    factCoverage.elicited.length + factCoverage.missed.length > 0
+  ) {
+    const matchedIds = new Set<string>();
+    const labelToId = new Map<string, string>();
+    for (const fact of anamnesisFacts) {
+      labelToId.set(fact.label.trim().toLowerCase(), fact.id);
+    }
+
+    for (const item of factCoverage.elicited) {
+      if (item.id && validIds.has(item.id)) {
+        matchedIds.add(item.id);
+        continue;
+      }
+      const normLabel = item.label.trim().toLowerCase();
+      const exactByLabel = labelToId.get(normLabel);
+      if (exactByLabel) {
+        matchedIds.add(exactByLabel);
+        continue;
+      }
+      const fuzzy = anamnesisFacts.find(
+        (f) =>
+          !matchedIds.has(f.id) &&
+          (f.label.toLowerCase().includes(normLabel) ||
+            normLabel.includes(f.label.toLowerCase()))
+      );
+      if (fuzzy) {
+        matchedIds.add(fuzzy.id);
+      }
+    }
+
+    return Array.from(matchedIds);
+  }
+
+  return Array.from(
+    new Set((storedRevealedFactIds ?? []).filter((id) => validIds.has(id)))
+  );
+}
 
 function evaluationToMetrics(
   evaluation: SessionEvaluationResult
@@ -122,6 +178,7 @@ export function useResultSession() {
           elapsedSeconds: target.elapsedSeconds,
           revealedFactIds: target.revealedFactIds,
           facts: target.patientCase?.facts,
+          doctorWrapUp: target.doctorWrapUp,
         }),
       });
 
@@ -143,6 +200,24 @@ export function useResultSession() {
 
       const evaluation = data.evaluation;
       const latest = getChatSessionById(target.id) ?? target;
+      const anamnesisFacts = (latest.patientCase?.facts ?? []).filter(
+        (f) => !f.onFile
+      );
+      const syncedRevealedIds =
+        anamnesisFacts.length > 0
+          ? resolveDiscoveredFactIds(
+              anamnesisFacts,
+              evaluation.factCoverage,
+              latest.revealedFactIds
+            )
+          : latest.revealedFactIds;
+      const syncedRevealedSet = new Set(syncedRevealedIds ?? []);
+      const criticalFacts = anamnesisFacts.filter((f) => f.isCritical);
+      const syncedCriticalCount =
+        criticalFacts.length > 0
+          ? criticalFacts.filter((f) => syncedRevealedSet.has(f.id)).length
+          : latest.revealedCriticalFactsCount;
+
       upsertChatSession({
         ...latest,
         evaluation,
@@ -154,6 +229,8 @@ export function useResultSession() {
         missedCriticalFacts: evaluation.factCoverage.missed
           .filter((f) => f.isRedFlag)
           .map((f) => f.label),
+        revealedFactIds: syncedRevealedIds,
+        revealedCriticalFactsCount: syncedCriticalCount,
       });
     } catch (error) {
       const message =
@@ -199,7 +276,11 @@ export function useResultSession() {
   const isEvaluating =
     Boolean(base.session) &&
     (evaluatingSessionId === base.session?.id ||
-      (base.session?.evaluationStatus === "pending" && !base.session?.evaluation));
+      (base.session?.status === "completed" &&
+        base.session.messages.length > 0 &&
+        !base.session.evaluation &&
+        base.session.evaluationStatus !== "failed" &&
+        !evaluationError));
 
   return {
     ...base,

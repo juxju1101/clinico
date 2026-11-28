@@ -1,3 +1,4 @@
+import { isSubstantiveClinicianInquiry } from "@/lib/fact-discovery";
 import type { VipEventBus } from "@/types/events";
 import type { FactItem, PatientCase } from "@/types/patient";
 
@@ -29,18 +30,31 @@ export class AsyncFactTracker {
 
   async evaluateTurn(
     utteranceText: string,
-    turnNumber: number
+    turnNumber: number,
+    clinicianInquiryText?: string
   ): Promise<FactItem[]> {
-    const normalized = utteranceText.toLowerCase();
+    if (turnNumber <= 0) return [];
+    if (
+      clinicianInquiryText !== undefined &&
+      !isSubstantiveClinicianInquiry(clinicianInquiryText)
+    ) {
+      return [];
+    }
+
     const newlyRevealed: FactItem[] = [];
 
     for (const fact of this.patientCase.facts) {
       if (this.revealedFactIds.has(fact.id)) continue;
 
       const keywords = fact.disclosure.requiredKeywords ?? [];
-      const matched =
-        fact.disclosure.condition === "always" ||
-        keywords.some((kw) => normalized.includes(kw.toLowerCase()));
+      if (keywords.length === 0) continue;
+
+      const matched = keywords.some((kw) => {
+        const trimmed = kw.trim();
+        if (!trimmed) return false;
+        const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        return new RegExp(`\\b${escaped}`, "i").test(utteranceText);
+      });
 
       if (matched) {
         this.revealedFactIds.add(fact.id);

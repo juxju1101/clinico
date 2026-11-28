@@ -1,6 +1,9 @@
 import type { ChatBubbleItem } from "@/components/ui/ChatTranscript";
 import type { LoadedProductionCase } from "@/lib/patient-engine-server";
-import type { SessionEvaluationResult } from "@/lib/session-evaluation";
+import type {
+  DoctorWrapUp,
+  SessionEvaluationResult,
+} from "@/lib/session-evaluation";
 import type { EmotionState } from "@/types/patient";
 
 export type ChatSessionStatus = "in_progress" | "active" | "completed";
@@ -48,6 +51,7 @@ export interface StoredChatSession {
   strengths?: string[];
   improvements?: string[];
   missedCriticalFacts?: string[];
+  doctorWrapUp?: DoctorWrapUp;
   evaluation?: SessionEvaluationResult;
   evaluationStatus?: SessionEvaluationStatus;
 }
@@ -153,6 +157,18 @@ export const DEFAULT_CHAT_SESSIONS: StoredChatSession[] = [
       "Medication & Allergy Verification",
       "Family Cardiovascular History",
     ],
+    doctorWrapUp: {
+      findingsKeywords: [
+        "substernal chest tightness",
+        "left shoulder radiation",
+        "diaphoresis",
+        "1 pack/day smoker",
+      ],
+      suspectedDiagnosis: "Acute Coronary Syndrome (NSTEMI / Unstable Angina)",
+      dispositionAction: "emergency_inpatient",
+      dispositionNotes:
+        "Immediate 12-lead ECG, serial troponins, aspirin, and cardiology/ED escalation.",
+    },
     evaluation: {
       overallScore: 88,
       domainScores: {
@@ -226,6 +242,33 @@ export const DEFAULT_CHAT_SESSIONS: StoredChatSession[] = [
         ],
         redFlagsElicited: 2,
         redFlagsTotal: 2,
+      },
+      wrapUpEvaluation: {
+        diagnosisScore: 95,
+        diagnosisFeedback:
+          "Accurately identified Acute Coronary Syndrome and documented the key ischemic findings (radiation, diaphoresis, smoking).",
+        dispositionScore: 94,
+        dispositionFeedback:
+          "Appropriate urgent escalation with immediate 12-lead ECG, serial troponins, and ED/cardiology management.",
+        prematureClosure: {
+          wasPremature: false,
+          severity: "none",
+          explanation:
+            "Screened high-risk cardiovascular red flags before closing and initiating urgent workup.",
+        },
+      },
+      emotionalIntelligence: {
+        score: 90,
+        empathyAndValidation: 92,
+        activeListeningAndPacing: 86,
+        patientCenteredLanguage: 92,
+        highlights: [
+          "Acknowledged the patient's candor calmly without dismissing his initial minimization.",
+          "Explained the immediate ECG and blood tests in reassuring, jargon-free language.",
+        ],
+        growthAreas: [
+          "Pause briefly to check if the patient has questions or worries about the urgent workup.",
+        ],
       },
       evaluatorModel: "gemini-3.5-flash-lite",
       evaluatedAt: "2026-11-27T14:20:00.000Z",
@@ -561,6 +604,12 @@ function cloneSession(session: StoredChatSession): StoredChatSession {
     missedCriticalFacts: session.missedCriticalFacts
       ? [...session.missedCriticalFacts]
       : undefined,
+    doctorWrapUp: session.doctorWrapUp
+      ? {
+          ...session.doctorWrapUp,
+          findingsKeywords: [...session.doctorWrapUp.findingsKeywords],
+        }
+      : undefined,
     evaluation: session.evaluation
       ? {
           ...session.evaluation,
@@ -580,6 +629,25 @@ function cloneSession(session: StoredChatSession): StoredChatSession {
               ...f,
             })),
           },
+          wrapUpEvaluation: session.evaluation.wrapUpEvaluation
+            ? {
+                ...session.evaluation.wrapUpEvaluation,
+                prematureClosure: {
+                  ...session.evaluation.wrapUpEvaluation.prematureClosure,
+                },
+              }
+            : undefined,
+          emotionalIntelligence: session.evaluation.emotionalIntelligence
+            ? {
+                ...session.evaluation.emotionalIntelligence,
+                highlights: [
+                  ...session.evaluation.emotionalIntelligence.highlights,
+                ],
+                growthAreas: [
+                  ...session.evaluation.emotionalIntelligence.growthAreas,
+                ],
+              }
+            : undefined,
         }
       : undefined,
   };
@@ -733,6 +801,7 @@ export function resetChatSession(id: string): StoredChatSession | undefined {
     strengths: undefined,
     improvements: undefined,
     missedCriticalFacts: undefined,
+    doctorWrapUp: undefined,
     evaluation: undefined,
     evaluationStatus: undefined,
   });

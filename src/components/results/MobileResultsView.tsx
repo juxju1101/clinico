@@ -1,17 +1,24 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
+  ClipboardCheck,
   Cpu,
+  HeartHandshake,
   RefreshCw,
   RotateCcw,
   ShieldAlert,
 } from "lucide-react";
-import { useResultSession } from "@/hooks/useResultSession";
+import {
+  resolveDiscoveredFactIds,
+  useResultSession,
+} from "@/hooks/useResultSession";
+import { formatDispositionAction } from "@/lib/session-evaluation";
 import { cn } from "@/lib/utils";
 import {
   Button,
@@ -27,30 +34,106 @@ import {
   buttonVariants,
 } from "@/components/ui";
 
+export interface MobileResultsExpandedSections {
+  wrapUp?: boolean;
+  eq?: boolean;
+  demonstrated?: boolean;
+  toWorkOn?: boolean;
+  review?: boolean;
+}
+
+export type MobileResultsContentProps = ReturnType<typeof useResultSession> & {
+  defaultExpandedSections?: MobileResultsExpandedSections;
+};
+
+interface MobileAccordionCardProps {
+  icon: ReactNode;
+  title: string;
+  headerBadge?: ReactNode;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}
+
+function MobileAccordionCard({
+  icon,
+  title,
+  headerBadge,
+  defaultOpen = false,
+  children,
+}: MobileAccordionCardProps) {
+  const [isOpen, setIsOpen] = useState(defaultOpen);
+
+  return (
+    <ViewfinderFrame className="border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen((prev) => !prev)}
+        className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-surface-hover)]"
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          {icon}
+          <h2 className="truncate text-sm font-semibold text-[var(--text-primary)]">
+            {title}
+          </h2>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {headerBadge}
+          <ChevronDown
+            className={cn(
+              "h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform duration-200",
+              isOpen && "rotate-180"
+            )}
+          />
+        </div>
+      </button>
+
+      {isOpen && (
+        <div className="border-t border-[var(--border-hairline)]">{children}</div>
+      )}
+    </ViewfinderFrame>
+  );
+}
+
 export function MobileResultsView() {
-  const {
-    session,
-    metrics,
-    tier,
-    redoHref,
-    evaluation,
-    isEvaluating,
-    evaluationError,
-    reEvaluate,
-  } = useResultSession();
+  const state = useResultSession();
+  return <MobileResultsContent {...state} />;
+}
+
+export function MobileResultsContent({
+  session,
+  metrics,
+  tier,
+  redoHref,
+  evaluation,
+  isEvaluating,
+  evaluationError,
+  reEvaluate,
+  defaultExpandedSections,
+}: MobileResultsContentProps) {
 
   const anamnesisFacts = useMemo(
     () => (session?.patientCase?.facts ?? []).filter((f) => !f.onFile),
     [session?.patientCase?.facts]
   );
 
-  const discoveredFactsCount = useMemo(() => {
-    const revealedSet = new Set(session?.revealedFactIds ?? []);
-    return anamnesisFacts.filter((f) => revealedSet.has(f.id)).length;
-  }, [anamnesisFacts, session?.revealedFactIds]);
+  const effectiveRevealedFactIds = useMemo(
+    () =>
+      resolveDiscoveredFactIds(
+        anamnesisFacts,
+        evaluation?.factCoverage,
+        session?.revealedFactIds
+      ),
+    [anamnesisFacts, evaluation?.factCoverage, session?.revealedFactIds]
+  );
+
+  const discoveredFactsCount = effectiveRevealedFactIds.length;
 
   const [reviewTab, setReviewTab] = useState<"facts" | "transcript" | null>(
     null
+  );
+  const [isReviewOpen, setIsReviewOpen] = useState(
+    defaultExpandedSections?.review ?? false
   );
   const activeTab =
     anamnesisFacts.length > 0 ? (reviewTab ?? "facts") : "transcript";
@@ -101,8 +184,18 @@ export function MobileResultsView() {
   const durationMinutes = Math.floor(session.elapsedSeconds / 60);
   const durationSeconds = session.elapsedSeconds % 60;
   const formattedDuration = `${String(durationMinutes).padStart(2, "0")}:${String(durationSeconds).padStart(2, "0")}`;
+  const showEvaluationSkeleton =
+    isEvaluating ||
+    (session.status === "completed" &&
+      !evaluation &&
+      session.evaluationStatus !== "failed" &&
+      !evaluationError &&
+      session.messages.length > 0);
   const overallScore = evaluation?.overallScore ?? metrics.overallPct;
   const factCoverage = evaluation?.factCoverage;
+  const wrapUpEval = evaluation?.wrapUpEvaluation;
+  const eqEval = evaluation?.emotionalIntelligence;
+  const doctorWrapUp = session.doctorWrapUp;
 
   return (
     <MobileFrame label="Consultation results">
@@ -123,7 +216,7 @@ export function MobileResultsView() {
           <div className="flex items-center justify-between gap-2 font-mono text-xs uppercase tracking-[0.12em]">
             <span className="inline-flex items-center gap-1.5 text-[var(--accent-primary)]">
               <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-primary)]" />
-              {tier.label}
+              {showEvaluationSkeleton ? "Evaluating" : tier.label}
             </span>
             <span className="tabular-nums text-[var(--text-muted)]">
               {session.roleName} · Lv.{session.difficulty}
@@ -134,11 +227,13 @@ export function MobileResultsView() {
             {session.patientName}
           </h1>
           <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
-            {evaluation?.summary ?? session.evaluationSummary ?? tier.subtitle}
+            {showEvaluationSkeleton
+              ? "Evaluating clinical performance..."
+              : (evaluation?.summary ?? session.evaluationSummary ?? tier.subtitle)}
           </p>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            {evaluation ? (
+            {!showEvaluationSkeleton && evaluation ? (
               <span className="inline-flex items-center gap-1.5 rounded-none border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-2 py-0.5 font-mono text-[10px] tracking-[0.06em] text-[var(--text-muted)]">
                 <Cpu className="h-3 w-3 text-[var(--accent-secondary)]" />
                 {evaluation.evaluatorModel}
@@ -165,14 +260,17 @@ export function MobileResultsView() {
         </header>
 
         {/* Loading / Error Banner */}
-        {isEvaluating && (
+        {showEvaluationSkeleton && (
           <ViewfinderFrame className="relative overflow-hidden border border-[var(--accent-primary)]/40 bg-[var(--bg-surface-elevated)] px-4 py-3.5">
             <LidarDotMatrix variant="grid" />
-            <div className="relative z-10 flex items-start gap-2.5">
+            <div
+              data-testid="results-evaluation-skeleton"
+              className="relative z-10 flex items-start gap-2.5"
+            >
               <RefreshCw className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent-primary)]" />
               <div>
                 <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--accent-primary)]">
-                  Semantic Evaluation Active
+                  Evaluating clinical performance...
                 </div>
                 <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                   Scoring transcript against clinical findings and red flags…
@@ -182,7 +280,7 @@ export function MobileResultsView() {
           </ViewfinderFrame>
         )}
 
-        {evaluationError && !isEvaluating && (
+        {evaluationError && !showEvaluationSkeleton && (
           <div className="flex items-center justify-between gap-2 rounded-none border border-rose-500/40 bg-[var(--bg-surface-elevated)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)]">
             <span className="flex items-center gap-2">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
@@ -200,12 +298,21 @@ export function MobileResultsView() {
               <div className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">
                 Overall score
               </div>
-              <div className="mt-1.5 flex items-baseline gap-1">
-                <span className="text-4xl font-medium leading-[1.05] tracking-[-0.035em] tabular-nums text-[var(--text-primary)]">
-                  {overallScore}
-                </span>
-                <span className="text-xs text-[var(--text-muted)]">%</span>
-              </div>
+              {showEvaluationSkeleton ? (
+                <div className="mt-1.5">
+                  <div
+                    aria-hidden="true"
+                    className="h-9 w-20 animate-pulse bg-[var(--bg-surface-elevated)]"
+                  />
+                </div>
+              ) : (
+                <div className="mt-1.5 flex items-baseline gap-1">
+                  <span className="text-4xl font-medium leading-[1.05] tracking-[-0.035em] tabular-nums text-[var(--text-primary)]">
+                    {overallScore}
+                  </span>
+                  <span className="text-xs text-[var(--text-muted)]">%</span>
+                </div>
+              )}
             </div>
 
             <div className="pb-4 pl-3">
@@ -224,21 +331,42 @@ export function MobileResultsView() {
               <div className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">
                 Red Flags
               </div>
-              <div className="mt-1.5 flex items-baseline gap-1">
-                <span className="text-4xl font-medium leading-[1.05] tracking-[-0.035em] tabular-nums text-[var(--text-primary)]">
-                  {factCoverage && factCoverage.redFlagsTotal > 0
-                    ? `${factCoverage.redFlagsElicited}/${factCoverage.redFlagsTotal}`
-                    : `${evaluation?.domainScores.redFlagScreening ?? metrics.redFlagRecognitionPct}%`}
-                </span>
-              </div>
+              {showEvaluationSkeleton ? (
+                <div className="mt-1.5">
+                  <div
+                    aria-hidden="true"
+                    className="h-9 w-16 animate-pulse bg-[var(--bg-surface-elevated)]"
+                  />
+                </div>
+              ) : (
+                <div className="mt-1.5 flex items-baseline gap-1">
+                  <span className="text-4xl font-medium leading-[1.05] tracking-[-0.035em] tabular-nums text-[var(--text-primary)]">
+                    {factCoverage && factCoverage.redFlagsTotal > 0
+                      ? `${factCoverage.redFlagsElicited}/${factCoverage.redFlagsTotal}`
+                      : `${evaluation?.domainScores.redFlagScreening ?? metrics.redFlagRecognitionPct}%`}
+                  </span>
+                </div>
+              )}
             </div>
 
             <div className="pl-3 pt-4">
-              {factCoverage &&
+              {showEvaluationSkeleton ? (
+                <>
+                  <div className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                    Coverage
+                  </div>
+                  <div className="mt-1.5">
+                    <div
+                      aria-hidden="true"
+                      className="h-9 w-16 animate-pulse bg-[var(--bg-surface-elevated)]"
+                    />
+                  </div>
+                </>
+              ) : factCoverage &&
               factCoverage.elicited.length + factCoverage.missed.length > 0 ? (
                 <>
                   <div className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                    Evaluated Findings
+                    Coverage
                   </div>
                   <div className="mt-1.5 flex items-baseline gap-1">
                     <span className="text-4xl font-medium leading-[1.05] tracking-[-0.035em] tabular-nums text-[var(--text-primary)]">
@@ -280,65 +408,273 @@ export function MobileResultsView() {
           </div>
 
           <div className="divide-y divide-[var(--border-hairline)] border-b border-[var(--border-hairline)]">
-            <div className="py-3">
-              <ProgressBar
-                label="History Taking"
-                percentage={
-                  evaluation?.domainScores.historyTaking ??
-                  metrics.historyCompletenessPct
-                }
-                size="sm"
-              />
-            </div>
-            <div className="py-3">
-              <ProgressBar
-                label="Red-Flag Screening"
-                percentage={
-                  evaluation?.domainScores.redFlagScreening ??
-                  metrics.redFlagRecognitionPct
-                }
-                size="sm"
-              />
-            </div>
-            <div className="py-3">
-              <ProgressBar
-                label="Clinical Reasoning"
-                percentage={
-                  evaluation?.domainScores.clinicalReasoning ??
-                  metrics.nextStepManagementPct
-                }
-                tone="secondary"
-                size="sm"
-              />
-            </div>
-            <div className="py-3">
-              <ProgressBar
-                label="Communication"
-                percentage={
-                  evaluation?.domainScores.communication ??
-                  metrics.rapportEmpathyPct
-                }
-                size="sm"
-              />
-            </div>
+            {showEvaluationSkeleton ? (
+              [
+                "History Taking",
+                "Red-Flag Screening",
+                "Clinical Reasoning",
+                "Communication",
+              ].map((label) => (
+                <div key={label} className="space-y-1.5 py-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-[var(--text-secondary)]">
+                      {label}
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="h-3 w-8 animate-pulse bg-[var(--bg-surface-elevated)]"
+                    />
+                  </div>
+                  <div
+                    aria-hidden="true"
+                    className="h-1.5 w-full animate-pulse bg-[var(--bg-surface-elevated)]"
+                  />
+                </div>
+              ))
+            ) : (
+              <>
+                <div className="py-3">
+                  <ProgressBar
+                    label="History Taking"
+                    percentage={
+                      evaluation?.domainScores.historyTaking ??
+                      metrics.historyCompletenessPct
+                    }
+                    size="sm"
+                  />
+                </div>
+                <div className="py-3">
+                  <ProgressBar
+                    label="Red-Flag Screening"
+                    percentage={
+                      evaluation?.domainScores.redFlagScreening ??
+                      metrics.redFlagRecognitionPct
+                    }
+                    size="sm"
+                  />
+                </div>
+                <div className="py-3">
+                  <ProgressBar
+                    label="Clinical Reasoning"
+                    percentage={
+                      evaluation?.domainScores.clinicalReasoning ??
+                      metrics.nextStepManagementPct
+                    }
+                    tone="secondary"
+                    size="sm"
+                  />
+                </div>
+                <div className="py-3">
+                  <ProgressBar
+                    label="Communication"
+                    percentage={
+                      evaluation?.domainScores.communication ??
+                      metrics.rapportEmpathyPct
+                    }
+                    size="sm"
+                  />
+                </div>
+              </>
+            )}
           </div>
         </section>
 
-        {/* Demonstrated Skills & Skills to Work On Cards */}
-        {evaluation && (
-          <section aria-label="Skills feedback" className="space-y-4">
-            <ViewfinderFrame className="border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
-              <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-4 py-3">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                  <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                    Demonstrated Skills
-                  </h2>
-                </div>
-                <span className="font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
-                  {evaluation.skillsDemonstrated.length}
-                </span>
+        {/* Clinical Wrap-Up & Disposition Assessment */}
+        {!showEvaluationSkeleton && (doctorWrapUp || wrapUpEval) && (
+          <section aria-label="Clinical wrap-up assessment">
+            <MobileAccordionCard
+              icon={
+                <ClipboardCheck className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+              }
+              title="Clinical Wrap-Up & Disposition"
+              defaultOpen={defaultExpandedSections?.wrapUp ?? false}
+              headerBadge={
+                wrapUpEval?.prematureClosure.wasPremature ? (
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-[2px] border px-1.5 py-0.5 font-mono text-[9px] uppercase",
+                      wrapUpEval.prematureClosure.severity === "critical"
+                        ? "border-rose-500/60 bg-rose-500/10 text-rose-400"
+                        : "border-amber-500/60 bg-amber-500/10 text-amber-400"
+                    )}
+                  >
+                    <AlertTriangle className="h-2.5 w-2.5" />
+                    Premature ({wrapUpEval.prematureClosure.severity})
+                  </span>
+                ) : wrapUpEval ? (
+                  <span className="font-mono text-xs font-semibold tabular-nums text-[var(--accent-primary)]">
+                    {wrapUpEval.diagnosisScore}%
+                  </span>
+                ) : null
+              }
+            >
+              <div className="space-y-4 px-4 py-4">
+                {wrapUpEval?.prematureClosure.wasPremature && (
+                  <div
+                    role="alert"
+                    className={cn(
+                      "rounded-[2px] border-l-2 px-3 py-2 text-xs leading-relaxed",
+                      wrapUpEval.prematureClosure.severity === "critical"
+                        ? "border-l-rose-500 bg-rose-500/10 text-rose-200"
+                        : "border-l-amber-500 bg-amber-500/10 text-[var(--text-secondary)]"
+                    )}
+                  >
+                    {wrapUpEval.prematureClosure.explanation}
+                  </div>
+                )}
+
+                {doctorWrapUp && (
+                  <div className="space-y-2.5 border-b border-[var(--border-hairline)] pb-3">
+                    <div>
+                      <div className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                        Suspected Diagnosis
+                      </div>
+                      <div className="mt-0.5 text-xs font-medium text-[var(--text-primary)]">
+                        {doctorWrapUp.suspectedDiagnosis || "Not specified"}
+                      </div>
+                    </div>
+                    {doctorWrapUp.findingsKeywords.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {doctorWrapUp.findingsKeywords.map((kw, idx) => (
+                          <span
+                            key={`${kw}-${idx}`}
+                            className="rounded-[2px] border border-[var(--border-input)] bg-[var(--bg-surface-elevated)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]"
+                          >
+                            {kw}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <div>
+                      <div className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                        Disposition
+                      </div>
+                      <div className="mt-0.5 text-xs font-medium text-[var(--text-primary)]">
+                        {formatDispositionAction(
+                          doctorWrapUp.dispositionAction
+                        )}
+                      </div>
+                      {doctorWrapUp.dispositionNotes && (
+                        <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                          {doctorWrapUp.dispositionNotes}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {wrapUpEval && (
+                  <div className="space-y-3">
+                    <div className="space-y-1">
+                      <ProgressBar
+                        label="Diagnosis Accuracy"
+                        percentage={wrapUpEval.diagnosisScore}
+                        size="sm"
+                      />
+                      <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                        {wrapUpEval.diagnosisFeedback}
+                      </p>
+                    </div>
+                    <div className="space-y-1">
+                      <ProgressBar
+                        label="Disposition Appropriateness"
+                        percentage={wrapUpEval.dispositionScore}
+                        tone="secondary"
+                        size="sm"
+                      />
+                      <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                        {wrapUpEval.dispositionFeedback}
+                      </p>
+                    </div>
+                  </div>
+                )}
               </div>
+            </MobileAccordionCard>
+          </section>
+        )}
+
+        {/* Emotional Intelligence (EQ) & Bedside Manner */}
+        {!showEvaluationSkeleton && eqEval && (
+          <section aria-label="Emotional intelligence assessment">
+            <MobileAccordionCard
+              icon={
+                <HeartHandshake className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+              }
+              title="Emotional Intelligence (EQ)"
+              defaultOpen={defaultExpandedSections?.eq ?? false}
+              headerBadge={
+                <span className="font-mono text-xs font-semibold tabular-nums text-[var(--accent-primary)]">
+                  {eqEval.score}%
+                </span>
+              }
+            >
+              <div className="space-y-3.5 px-4 py-4">
+                <div className="space-y-2.5 border-b border-[var(--border-hairline)] pb-3">
+                  <ProgressBar
+                    label="Empathy & Validation"
+                    percentage={eqEval.empathyAndValidation}
+                    size="sm"
+                  />
+                  <ProgressBar
+                    label="Active Listening & Pacing"
+                    percentage={eqEval.activeListeningAndPacing}
+                    tone="secondary"
+                    size="sm"
+                  />
+                  <ProgressBar
+                    label="Patient-Centered Language"
+                    percentage={eqEval.patientCenteredLanguage}
+                    size="sm"
+                  />
+                </div>
+
+                {eqEval.highlights.length > 0 && (
+                  <ul className="space-y-1">
+                    {eqEval.highlights.map((item, idx) => (
+                      <li
+                        key={`m-eq-h-${idx}`}
+                        className="flex items-start gap-2 text-xs text-[var(--text-secondary)]"
+                      >
+                        <span className="mt-1.5 h-[4px] w-[4px] shrink-0 rounded-full bg-[var(--accent-primary)]" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                {eqEval.growthAreas.length > 0 && (
+                  <ul className="space-y-1">
+                    {eqEval.growthAreas.map((item, idx) => (
+                      <li
+                        key={`m-eq-g-${idx}`}
+                        className="flex items-start gap-2 text-xs text-[var(--text-secondary)]"
+                      >
+                        <span className="mt-1.5 h-[4px] w-[4px] shrink-0 rounded-full bg-[var(--accent-secondary)]" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </MobileAccordionCard>
+          </section>
+        )}
+
+        {/* Demonstrated Skills & Skills to Work On Cards */}
+        {!showEvaluationSkeleton && evaluation && (
+          <section aria-label="Skills feedback" className="space-y-3">
+            <MobileAccordionCard
+              icon={
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+              }
+              title="Demonstrated Skills"
+              defaultOpen={defaultExpandedSections?.demonstrated ?? false}
+              headerBadge={
+                <span className="font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+                  {evaluation.skillsDemonstrated.length} observed
+                </span>
+              }
+            >
               <div className="divide-y divide-[var(--border-hairline)] px-4 py-1">
                 {evaluation.skillsDemonstrated.length === 0 ? (
                   <p className="py-3 text-xs text-[var(--text-muted)]">
@@ -357,20 +693,20 @@ export function MobileResultsView() {
                   ))
                 )}
               </div>
-            </ViewfinderFrame>
+            </MobileAccordionCard>
 
-            <ViewfinderFrame className="border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
-              <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-4 py-3">
-                <div className="flex items-center gap-2">
-                  <ShieldAlert className="h-3.5 w-3.5 text-[var(--accent-secondary)]" />
-                  <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                    Skills to Work On
-                  </h2>
-                </div>
+            <MobileAccordionCard
+              icon={
+                <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-[var(--accent-secondary)]" />
+              }
+              title="Skills to Work On"
+              defaultOpen={defaultExpandedSections?.toWorkOn ?? false}
+              headerBadge={
                 <span className="font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
-                  {evaluation.skillsToWorkOn.length}
+                  {evaluation.skillsToWorkOn.length} focus
                 </span>
-              </div>
+              }
+            >
               <div className="divide-y divide-[var(--border-hairline)] px-4 py-1">
                 {evaluation.skillsToWorkOn.map((item, idx) => (
                   <div key={`${item.skill}-${idx}`} className="space-y-1 py-3">
@@ -399,98 +735,97 @@ export function MobileResultsView() {
                   </div>
                 ))}
               </div>
-            </ViewfinderFrame>
+            </MobileAccordionCard>
           </section>
         )}
 
-        {/* Fact & Red-Flag Coverage Summary */}
-        {factCoverage &&
-          (factCoverage.elicited.length > 0 ||
-            factCoverage.missed.length > 0) && (
-            <section
-              aria-label="Fact coverage"
-              className="space-y-3 border-b border-[var(--border-hairline)] pb-5"
-            >
-              <div className="flex items-baseline justify-between">
-                <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                  02 / Evaluated Findings
-                </span>
-                <span className="font-mono text-xs tabular-nums text-[var(--text-secondary)]">
-                  {factCoverage.redFlagsElicited}/{factCoverage.redFlagsTotal}{" "}
-                  red flags
-                </span>
-              </div>
-              {factCoverage.missed.length > 0 && (
-                <ul className="space-y-1">
-                  {factCoverage.missed.map((item, idx) => (
-                    <li
-                      key={`${item.id ?? item.label}-${idx}`}
-                      className="flex items-start gap-2 text-xs text-[var(--text-secondary)]"
-                    >
-                      <span
-                        className={cn(
-                          "mt-1.5 h-[4px] w-[4px] shrink-0 rounded-full",
-                          item.isRedFlag
-                            ? "bg-rose-400"
-                            : "bg-[var(--dot-subtle)]"
-                        )}
-                      />
-                      <span>
-                        Missed: {item.label}
-                        {item.isRedFlag ? " [Red Flag]" : ""}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          )}
-
-        {/* Sharp Session Review Readout */}
-        <div className="rounded-none border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] p-4">
-          <div className="mb-4 flex items-center gap-5 border-b border-[var(--border-hairline)] pb-3">
-            {anamnesisFacts.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setReviewTab("facts")}
-                className={cn(
-                  "-mb-[13px] border-b-2 pb-3 text-[13px] font-normal transition-colors",
-                  activeTab === "facts"
-                    ? "border-[var(--accent-secondary)] text-[var(--text-primary)]"
-                    : "border-transparent text-[var(--text-muted)]"
-                )}
-              >
-                Full fact sheet ({discoveredFactsCount}/{anamnesisFacts.length})
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setReviewTab("transcript")}
+        {/* Sharp Session Review Readout (Collapsed by default) */}
+        <section
+          aria-label="Fact sheet and transcript review"
+          className="rounded-none border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)]"
+        >
+          <button
+            type="button"
+            aria-expanded={isReviewOpen}
+            onClick={() => setIsReviewOpen((prev) => !prev)}
+            className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-surface-hover)]"
+          >
+            <span className="truncate font-mono text-xs text-[var(--text-primary)]">
+              {anamnesisFacts.length > 0
+                ? showEvaluationSkeleton
+                  ? `Fact sheet · Transcript (${session.messages.length})`
+                  : `Fact sheet (${discoveredFactsCount}/${anamnesisFacts.length}) · Transcript (${session.messages.length})`
+                : `Transcript (${session.messages.length})`}
+            </span>
+            <ChevronDown
               className={cn(
-                "-mb-[13px] border-b-2 pb-3 text-[13px] font-normal transition-colors",
-                activeTab === "transcript"
-                  ? "border-[var(--accent-secondary)] text-[var(--text-primary)]"
-                  : "border-transparent text-[var(--text-muted)]"
+                "h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform duration-200",
+                isReviewOpen && "rotate-180"
               )}
-            >
-              Transcript ({session.messages.length})
-            </button>
-          </div>
+            />
+          </button>
 
-          {activeTab === "facts" && anamnesisFacts.length > 0 ? (
-            <FactSheetPanel
-              facts={anamnesisFacts}
-              revealedFactIds={session.revealedFactIds ?? []}
-              revealAll
-            />
-          ) : (
-            <ChatTranscript
-              messages={session.messages}
-              size="md"
-              className="max-h-72"
-            />
+          {isReviewOpen && (
+            <div className="border-t border-[var(--border-hairline)] p-4">
+              <div className="mb-4 flex items-center gap-5 border-b border-[var(--border-hairline)] pb-3">
+                {anamnesisFacts.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setReviewTab("facts")}
+                    className={cn(
+                      "-mb-[13px] border-b-2 pb-3 text-[13px] font-normal transition-colors",
+                      activeTab === "facts"
+                        ? "border-[var(--accent-secondary)] text-[var(--text-primary)]"
+                        : "border-transparent text-[var(--text-muted)]"
+                    )}
+                  >
+                    Fact sheet
+                    {!showEvaluationSkeleton &&
+                      ` (${discoveredFactsCount}/${anamnesisFacts.length})`}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setReviewTab("transcript")}
+                  className={cn(
+                    "-mb-[13px] border-b-2 pb-3 text-[13px] font-normal transition-colors",
+                    activeTab === "transcript"
+                      ? "border-[var(--accent-secondary)] text-[var(--text-primary)]"
+                      : "border-transparent text-[var(--text-muted)]"
+                  )}
+                >
+                  Transcript ({session.messages.length})
+                </button>
+              </div>
+
+              {activeTab === "facts" && anamnesisFacts.length > 0 ? (
+                showEvaluationSkeleton ? (
+                  <div className="space-y-2.5 py-2">
+                    {[1, 2, 3].map((n) => (
+                      <div
+                        key={n}
+                        aria-hidden="true"
+                        className="h-10 w-full animate-pulse bg-[var(--bg-canvas)]"
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <FactSheetPanel
+                    facts={anamnesisFacts}
+                    revealedFactIds={effectiveRevealedFactIds}
+                    revealAll
+                  />
+                )
+              ) : (
+                <ChatTranscript
+                  messages={session.messages}
+                  size="md"
+                  className="max-h-72"
+                />
+              )}
+            </div>
           )}
-        </div>
+        </section>
       </div>
 
       <MobileFrameFooter>

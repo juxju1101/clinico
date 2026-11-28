@@ -6,12 +6,18 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  ClipboardCheck,
   Cpu,
+  HeartHandshake,
   RefreshCw,
   RotateCcw,
   ShieldAlert,
 } from "lucide-react";
-import { useResultSession } from "@/hooks/useResultSession";
+import {
+  resolveDiscoveredFactIds,
+  useResultSession,
+} from "@/hooks/useResultSession";
+import { formatDispositionAction } from "@/lib/session-evaluation";
 import { cn } from "@/lib/utils";
 import {
   Button,
@@ -36,32 +42,49 @@ function formatDomainLabel(domain?: string): string | null {
       return "Reasoning";
     case "communication":
       return "Communication";
+    case "emotionalIntelligence":
+      return "EQ";
+    case "clinicalWrapUp":
+      return "Wrap-Up";
     default:
       return domain ?? null;
   }
 }
 
+export type DesktopResultsContentProps = ReturnType<typeof useResultSession>;
+
 export function DesktopResultsView() {
-  const {
-    session,
-    metrics,
-    tier,
-    redoHref,
-    evaluation,
-    isEvaluating,
-    evaluationError,
-    reEvaluate,
-  } = useResultSession();
+  const state = useResultSession();
+  return <DesktopResultsContent {...state} />;
+}
+
+export function DesktopResultsContent({
+  session,
+  metrics,
+  tier,
+  redoHref,
+  evaluation,
+  isEvaluating,
+  evaluationError,
+  reEvaluate,
+}: DesktopResultsContentProps) {
 
   const anamnesisFacts = useMemo(
     () => (session?.patientCase?.facts ?? []).filter((f) => !f.onFile),
     [session?.patientCase?.facts]
   );
 
-  const discoveredFactsCount = useMemo(() => {
-    const revealedSet = new Set(session?.revealedFactIds ?? []);
-    return anamnesisFacts.filter((f) => revealedSet.has(f.id)).length;
-  }, [anamnesisFacts, session?.revealedFactIds]);
+  const effectiveRevealedFactIds = useMemo(
+    () =>
+      resolveDiscoveredFactIds(
+        anamnesisFacts,
+        evaluation?.factCoverage,
+        session?.revealedFactIds
+      ),
+    [anamnesisFacts, evaluation?.factCoverage, session?.revealedFactIds]
+  );
+
+  const discoveredFactsCount = effectiveRevealedFactIds.length;
 
   const [reviewTab, setReviewTab] = useState<"facts" | "transcript" | null>(
     null
@@ -109,8 +132,18 @@ export function DesktopResultsView() {
   const durationMinutes = Math.floor(session.elapsedSeconds / 60);
   const durationSeconds = session.elapsedSeconds % 60;
   const formattedDuration = `${String(durationMinutes).padStart(2, "0")}:${String(durationSeconds).padStart(2, "0")}`;
+  const showEvaluationSkeleton =
+    isEvaluating ||
+    (session.status === "completed" &&
+      !evaluation &&
+      session.evaluationStatus !== "failed" &&
+      !evaluationError &&
+      session.messages.length > 0);
   const overallScore = evaluation?.overallScore ?? metrics.overallPct;
   const factCoverage = evaluation?.factCoverage;
+  const wrapUpEval = evaluation?.wrapUpEvaluation;
+  const eqEval = evaluation?.emotionalIntelligence;
+  const doctorWrapUp = session.doctorWrapUp;
 
   return (
     <DesktopFrame label="Consultation results summary">
@@ -129,12 +162,12 @@ export function DesktopResultsView() {
             <div className="flex flex-wrap items-center gap-3 font-mono text-xs uppercase tracking-[0.14em]">
               <span className="inline-flex items-center gap-2 text-[var(--accent-primary)]">
                 <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-primary)]" />
-                {tier.label}
+                {showEvaluationSkeleton ? "Evaluating" : tier.label}
               </span>
               <span className="text-[var(--text-muted)]">
                 {session.roleName} · Lv.{session.difficulty}
               </span>
-              {evaluation && (
+              {!showEvaluationSkeleton && evaluation && (
                 <span
                   title="Semantic evaluation engine"
                   className="inline-flex items-center gap-1.5 rounded-none border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-2 py-0.5 font-mono text-[10px] tracking-[0.08em] text-[var(--text-muted)]"
@@ -150,7 +183,9 @@ export function DesktopResultsView() {
             </h1>
 
             <p className="max-w-2xl text-sm leading-relaxed text-[var(--text-secondary)]">
-              {evaluation?.summary ?? session.evaluationSummary ?? tier.subtitle}
+              {showEvaluationSkeleton
+                ? "Evaluating clinical performance..."
+                : (evaluation?.summary ?? session.evaluationSummary ?? tier.subtitle)}
             </p>
           </div>
 
@@ -193,15 +228,18 @@ export function DesktopResultsView() {
         </header>
 
         {/* LiDAR Semantic Evaluation Loading / Error State */}
-        {isEvaluating && (
+        {showEvaluationSkeleton && (
           <ViewfinderFrame className="relative overflow-hidden border border-[var(--accent-primary)]/40 bg-[var(--bg-surface-elevated)] px-6 py-4">
             <LidarDotMatrix variant="grid" />
-            <div className="relative z-10 flex items-center justify-between gap-4">
+            <div
+              data-testid="results-evaluation-skeleton"
+              className="relative z-10 flex items-center justify-between gap-4"
+            >
               <div className="flex items-center gap-3">
                 <RefreshCw className="h-4 w-4 animate-spin text-[var(--accent-primary)]" />
                 <div>
                   <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--accent-primary)]">
-                    Semantic Evaluation Active
+                    Evaluating clinical performance...
                   </div>
                   <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                     Scoring consultation transcript against ground-truth clinical
@@ -216,7 +254,7 @@ export function DesktopResultsView() {
           </ViewfinderFrame>
         )}
 
-        {evaluationError && !isEvaluating && (
+        {evaluationError && !showEvaluationSkeleton && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-none border border-rose-500/40 bg-[var(--bg-surface-elevated)] px-5 py-3.5 text-xs text-[var(--text-secondary)]">
             <div className="flex items-center gap-2.5">
               <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
@@ -242,14 +280,23 @@ export function DesktopResultsView() {
                 <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
                   Overall score
                 </div>
-                <div className="mt-3 flex items-baseline gap-1.5">
-                  <span className="text-[52px] font-semibold leading-[1.05] tracking-[-0.03em] tabular-nums text-[var(--text-primary)] xl:text-[64px]">
-                    {overallScore}
-                  </span>
-                  <span className="text-base font-normal text-[var(--text-muted)]">
-                    %
-                  </span>
-                </div>
+                {showEvaluationSkeleton ? (
+                  <div className="mt-3 flex items-center gap-2">
+                    <div
+                      aria-hidden="true"
+                      className="h-14 w-28 animate-pulse bg-[var(--bg-surface-elevated)]"
+                    />
+                  </div>
+                ) : (
+                  <div className="mt-3 flex items-baseline gap-1.5">
+                    <span className="text-[52px] font-semibold leading-[1.05] tracking-[-0.03em] tabular-nums text-[var(--text-primary)] xl:text-[64px]">
+                      {overallScore}
+                    </span>
+                    <span className="text-base font-normal text-[var(--text-muted)]">
+                      %
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="pb-6 pl-6 pr-6 lg:pb-0">
@@ -270,26 +317,47 @@ export function DesktopResultsView() {
                 <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
                   Red Flags
                 </div>
-                <div className="mt-3 flex items-baseline gap-1.5">
-                  <span className="text-[52px] font-semibold leading-[1.05] tracking-[-0.03em] tabular-nums text-[var(--text-primary)] xl:text-[64px]">
-                    {factCoverage && factCoverage.redFlagsTotal > 0
-                      ? `${factCoverage.redFlagsElicited}/${factCoverage.redFlagsTotal}`
-                      : `${evaluation?.domainScores.redFlagScreening ?? metrics.redFlagRecognitionPct}%`}
-                  </span>
-                  <span className="text-base font-normal text-[var(--text-muted)]">
-                    {factCoverage && factCoverage.redFlagsTotal > 0
-                      ? "caught"
-                      : "score"}
-                  </span>
-                </div>
+                {showEvaluationSkeleton ? (
+                  <div className="mt-3 flex items-center gap-2">
+                    <div
+                      aria-hidden="true"
+                      className="h-14 w-24 animate-pulse bg-[var(--bg-surface-elevated)]"
+                    />
+                  </div>
+                ) : (
+                  <div className="mt-3 flex items-baseline gap-1.5">
+                    <span className="text-[52px] font-semibold leading-[1.05] tracking-[-0.03em] tabular-nums text-[var(--text-primary)] xl:text-[64px]">
+                      {factCoverage && factCoverage.redFlagsTotal > 0
+                        ? `${factCoverage.redFlagsElicited}/${factCoverage.redFlagsTotal}`
+                        : `${evaluation?.domainScores.redFlagScreening ?? metrics.redFlagRecognitionPct}%`}
+                    </span>
+                    <span className="text-base font-normal text-[var(--text-muted)]">
+                      {factCoverage && factCoverage.redFlagsTotal > 0
+                        ? "caught"
+                        : "score"}
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="pl-6 pt-6 lg:pt-0">
-                {factCoverage &&
+                {showEvaluationSkeleton ? (
+                  <>
+                    <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                      Fact Coverage
+                    </div>
+                    <div className="mt-3 flex items-center gap-2">
+                      <div
+                        aria-hidden="true"
+                        className="h-14 w-24 animate-pulse bg-[var(--bg-surface-elevated)]"
+                      />
+                    </div>
+                  </>
+                ) : factCoverage &&
                 factCoverage.elicited.length + factCoverage.missed.length > 0 ? (
                   <>
                     <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                      Evaluated Findings
+                      Fact Coverage
                     </div>
                     <div className="mt-3 flex items-baseline gap-1.5">
                       <span className="text-[52px] font-semibold leading-[1.05] tracking-[-0.03em] tabular-nums text-[var(--text-primary)] xl:text-[64px]">
@@ -336,107 +404,334 @@ export function DesktopResultsView() {
           </ViewfinderFrame>
         </section>
 
-        {/* Demonstrated Skills vs Skills to Work On (2 Scannable LiDAR Cards) */}
-        {evaluation && (
+        {/* 4-Column Evaluation Breakdown Row */}
+        {!showEvaluationSkeleton &&
+          (doctorWrapUp || wrapUpEval || eqEval || evaluation) && (
           <section
-            aria-label="Semantic skills feedback"
-            className="grid grid-cols-1 gap-5 lg:grid-cols-2"
+            aria-label="Evaluation breakdown"
+            className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4"
           >
-            {/* Card 1: Demonstrated Skills */}
-            <ViewfinderFrame className="flex flex-col border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
-              <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-6 py-4">
-                <div className="flex items-center gap-2.5">
-                  <CheckCircle2 className="h-4 w-4 text-[var(--accent-primary)]" />
-                  <h2 className="text-base font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
-                    Demonstrated Skills
-                  </h2>
+            {/* Card 1: Clinical Wrap-Up & Disposition */}
+            {(doctorWrapUp || wrapUpEval) && (
+              <ViewfinderFrame className="flex flex-col border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <ClipboardCheck className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+                    <h2 className="truncate text-sm font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+                      Clinical Wrap-Up &amp; Disposition
+                    </h2>
+                  </div>
+                  {wrapUpEval?.prematureClosure.wasPremature && (
+                    <span
+                      className={cn(
+                        "inline-flex shrink-0 items-center gap-1 rounded-[2px] border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.06em]",
+                        wrapUpEval.prematureClosure.severity === "critical"
+                          ? "border-rose-500/60 bg-rose-500/10 text-rose-400"
+                          : "border-amber-500/60 bg-amber-500/10 text-amber-400"
+                      )}
+                    >
+                      <AlertTriangle className="h-2.5 w-2.5" />
+                      Premature ({wrapUpEval.prematureClosure.severity})
+                    </span>
+                  )}
                 </div>
-                <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
-                  {evaluation.skillsDemonstrated.length} observed
-                </span>
-              </div>
 
-              <div className="flex-1 divide-y divide-[var(--border-hairline)] px-6 py-2">
-                {evaluation.skillsDemonstrated.length === 0 ? (
-                  <p className="py-5 text-[13px] leading-relaxed text-[var(--text-muted)]">
-                    No concrete clinical skills were demonstrated in this
-                    transcript yet. Try asking structured HPI and red-flag
-                    questions.
-                  </p>
-                ) : (
-                  evaluation.skillsDemonstrated.map((item, idx) => {
-                    const domainTag = formatDomainLabel(item.domain);
-                    return (
-                      <div key={`${item.skill}-${idx}`} className="space-y-1.5 py-4">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[13px] font-medium text-[var(--text-primary)]">
-                            {item.skill}
-                          </span>
-                          {domainTag && (
-                            <span className="rounded-none border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--accent-primary)]">
-                              {domainTag}
+                <div className="flex-1 space-y-3 px-4 py-3.5">
+                  {wrapUpEval?.prematureClosure.wasPremature && (
+                    <div
+                      role="alert"
+                      title={wrapUpEval.prematureClosure.explanation}
+                      className={cn(
+                        "rounded-[2px] border-l-2 px-2.5 py-2 text-[11px] leading-snug",
+                        wrapUpEval.prematureClosure.severity === "critical"
+                          ? "border-l-rose-500 bg-rose-500/10 text-rose-200"
+                          : "border-l-amber-500 bg-amber-500/10 text-[var(--text-secondary)]"
+                      )}
+                    >
+                      <div className="font-mono text-[9px] uppercase tracking-[0.1em] text-[var(--text-primary)]">
+                        Premature Closure Alert
+                      </div>
+                      <p className="mt-0.5 line-clamp-3">
+                        {wrapUpEval.prematureClosure.explanation}
+                      </p>
+                    </div>
+                  )}
+
+                  {doctorWrapUp && (
+                    <div className="space-y-2 border-b border-[var(--border-hairline)] pb-2.5">
+                      <div>
+                        <div className="font-mono text-[9px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                          Suspected Diagnosis
+                        </div>
+                        <div className="mt-0.5 line-clamp-2 text-xs font-medium text-[var(--text-primary)]">
+                          {doctorWrapUp.suspectedDiagnosis || (
+                            <span className="text-[var(--text-muted)]">
+                              Not specified
                             </span>
                           )}
                         </div>
-                        <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                          {item.evidence}
-                        </p>
                       </div>
-                    );
-                  })
-                )}
-              </div>
-            </ViewfinderFrame>
 
-            {/* Card 2: Skills to Work On */}
-            <ViewfinderFrame className="flex flex-col border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
-              <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-6 py-4">
-                <div className="flex items-center gap-2.5">
-                  <ShieldAlert className="h-4 w-4 text-[var(--accent-secondary)]" />
-                  <h2 className="text-base font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
-                    Skills to Work On
-                  </h2>
-                </div>
-                <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
-                  {evaluation.skillsToWorkOn.length} focus
-                </span>
-              </div>
+                      {doctorWrapUp.findingsKeywords.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {doctorWrapUp.findingsKeywords
+                            .slice(0, 4)
+                            .map((kw, idx) => (
+                              <span
+                                key={`${kw}-${idx}`}
+                                className="rounded-[2px] border border-[var(--border-input)] bg-[var(--bg-surface-elevated)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]"
+                              >
+                                {kw}
+                              </span>
+                            ))}
+                        </div>
+                      )}
 
-              <div className="flex-1 divide-y divide-[var(--border-hairline)] px-6 py-2">
-                {evaluation.skillsToWorkOn.length === 0 ? (
-                  <p className="py-5 text-[13px] leading-relaxed text-[var(--text-muted)]">
-                    No major clinical gaps identified in this consultation.
-                  </p>
-                ) : (
-                  evaluation.skillsToWorkOn.map((item, idx) => (
-                    <div key={`${item.skill}-${idx}`} className="space-y-1.5 py-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[13px] font-medium text-[var(--text-primary)]">
-                          {item.skill}
-                        </span>
-                        {item.priority && (
-                          <span
-                            className={cn(
-                              "rounded-none border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em]",
-                              item.priority === "high"
-                                ? "border-rose-500/50 text-rose-400"
-                                : item.priority === "medium"
-                                  ? "border-[var(--accent-secondary)]/50 text-[var(--accent-secondary)]"
-                                  : "border-[var(--border-hairline)] text-[var(--text-muted)]"
-                            )}
+                      <div>
+                        <div className="font-mono text-[9px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                          Disposition &amp; Plan
+                        </div>
+                        <div className="mt-0.5 text-xs font-medium text-[var(--text-primary)]">
+                          {formatDispositionAction(
+                            doctorWrapUp.dispositionAction
+                          )}
+                        </div>
+                        {doctorWrapUp.dispositionNotes && (
+                          <p
+                            title={doctorWrapUp.dispositionNotes}
+                            className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[var(--text-secondary)]"
                           >
-                            {item.priority}
-                          </span>
+                            {doctorWrapUp.dispositionNotes}
+                          </p>
                         )}
                       </div>
-                      <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                        {item.recommendation}
-                      </p>
                     </div>
-                  ))
-                )}
-              </div>
-            </ViewfinderFrame>
+                  )}
+
+                  {wrapUpEval && (
+                    <div className="space-y-2.5">
+                      <div className="space-y-1">
+                        <ProgressBar
+                          label="Diagnosis Accuracy"
+                          percentage={wrapUpEval.diagnosisScore}
+                          size="sm"
+                        />
+                        <p
+                          title={wrapUpEval.diagnosisFeedback}
+                          className="line-clamp-2 text-[11px] leading-snug text-[var(--text-secondary)]"
+                        >
+                          {wrapUpEval.diagnosisFeedback}
+                        </p>
+                      </div>
+
+                      <div className="space-y-1">
+                        <ProgressBar
+                          label="Disposition Appropriateness"
+                          percentage={wrapUpEval.dispositionScore}
+                          tone="secondary"
+                          size="sm"
+                        />
+                        <p
+                          title={wrapUpEval.dispositionFeedback}
+                          className="line-clamp-2 text-[11px] leading-snug text-[var(--text-secondary)]"
+                        >
+                          {wrapUpEval.dispositionFeedback}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </ViewfinderFrame>
+            )}
+
+            {/* Card 2: Emotional Intelligence (EQ) */}
+            {eqEval && (
+              <ViewfinderFrame className="flex flex-col border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+                <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <HeartHandshake className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+                    <h2 className="truncate text-sm font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+                      Emotional Intelligence (EQ)
+                    </h2>
+                  </div>
+                  <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--accent-primary)]">
+                    {eqEval.score}%
+                  </span>
+                </div>
+
+                <div className="flex-1 space-y-3 px-4 py-3.5">
+                  <div className="space-y-2 border-b border-[var(--border-hairline)] pb-2.5">
+                    <ProgressBar
+                      label="Empathy & Validation"
+                      percentage={eqEval.empathyAndValidation}
+                      size="sm"
+                    />
+                    <ProgressBar
+                      label="Active Listening & Pacing"
+                      percentage={eqEval.activeListeningAndPacing}
+                      tone="secondary"
+                      size="sm"
+                    />
+                    <ProgressBar
+                      label="Patient-Centered Language"
+                      percentage={eqEval.patientCenteredLanguage}
+                      size="sm"
+                    />
+                  </div>
+
+                  {eqEval.highlights.length > 0 && (
+                    <div className="space-y-1">
+                      <div className="font-mono text-[9px] uppercase tracking-[0.1em] text-[var(--accent-primary)]">
+                        Bedside Highlights
+                      </div>
+                      <ul className="space-y-1">
+                        {eqEval.highlights.map((item, idx) => (
+                          <li
+                            key={`eq-h-${idx}`}
+                            title={item}
+                            className="flex items-start gap-1.5 text-[11px] leading-snug text-[var(--text-secondary)]"
+                          >
+                            <span className="mt-1.5 h-[4px] w-[4px] shrink-0 rounded-full bg-[var(--accent-primary)]" />
+                            <span className="line-clamp-2">{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {eqEval.growthAreas.length > 0 && (
+                    <div className="space-y-1">
+                      <div className="font-mono text-[9px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                        EQ Growth Areas
+                      </div>
+                      <ul className="space-y-1">
+                        {eqEval.growthAreas.map((item, idx) => (
+                          <li
+                            key={`eq-g-${idx}`}
+                            title={item}
+                            className="flex items-start gap-1.5 text-[11px] leading-snug text-[var(--text-secondary)]"
+                          >
+                            <span className="mt-1.5 h-[4px] w-[4px] shrink-0 rounded-full bg-[var(--accent-secondary)]" />
+                            <span className="line-clamp-2">{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              </ViewfinderFrame>
+            )}
+
+            {/* Card 3: Demonstrated Skills */}
+            {evaluation && (
+              <ViewfinderFrame className="flex flex-col border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+                <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+                    <h2 className="truncate text-sm font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+                      Demonstrated Skills
+                    </h2>
+                  </div>
+                  <span className="shrink-0 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+                    {evaluation.skillsDemonstrated.length} observed
+                  </span>
+                </div>
+
+                <div className="max-h-[360px] flex-1 divide-y divide-[var(--border-hairline)] overflow-y-auto px-4 py-1">
+                  {evaluation.skillsDemonstrated.length === 0 ? (
+                    <p className="py-3 text-xs leading-relaxed text-[var(--text-muted)]">
+                      No concrete clinical skills demonstrated yet. Try
+                      structured HPI and red-flag questions.
+                    </p>
+                  ) : (
+                    evaluation.skillsDemonstrated.map((item, idx) => {
+                      const domainTag = formatDomainLabel(item.domain);
+                      return (
+                        <div
+                          key={`${item.skill}-${idx}`}
+                          className="space-y-1 py-2.5"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="text-xs font-medium text-[var(--text-primary)]">
+                              {item.skill}
+                            </span>
+                            {domainTag && (
+                              <span className="rounded-none border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.06em] text-[var(--accent-primary)]">
+                                {domainTag}
+                              </span>
+                            )}
+                          </div>
+                          <p
+                            title={item.evidence}
+                            className="line-clamp-2 text-[11px] leading-snug text-[var(--text-secondary)]"
+                          >
+                            {item.evidence}
+                          </p>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </ViewfinderFrame>
+            )}
+
+            {/* Card 4: Skills to Work On */}
+            {evaluation && (
+              <ViewfinderFrame className="flex flex-col border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+                <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-[var(--accent-secondary)]" />
+                    <h2 className="truncate text-sm font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+                      Skills to Work On
+                    </h2>
+                  </div>
+                  <span className="shrink-0 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+                    {evaluation.skillsToWorkOn.length} focus
+                  </span>
+                </div>
+
+                <div className="max-h-[360px] flex-1 divide-y divide-[var(--border-hairline)] overflow-y-auto px-4 py-1">
+                  {evaluation.skillsToWorkOn.length === 0 ? (
+                    <p className="py-3 text-xs leading-relaxed text-[var(--text-muted)]">
+                      No major clinical gaps identified in this consultation.
+                    </p>
+                  ) : (
+                    evaluation.skillsToWorkOn.map((item, idx) => (
+                      <div
+                        key={`${item.skill}-${idx}`}
+                        className="space-y-1 py-2.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <span className="text-xs font-medium text-[var(--text-primary)]">
+                            {item.skill}
+                          </span>
+                          {item.priority && (
+                            <span
+                              className={cn(
+                                "rounded-none border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.06em]",
+                                item.priority === "high"
+                                  ? "border-rose-500/50 text-rose-400"
+                                  : item.priority === "medium"
+                                    ? "border-[var(--accent-secondary)]/50 text-[var(--accent-secondary)]"
+                                    : "border-[var(--border-hairline)] text-[var(--text-muted)]"
+                              )}
+                            >
+                              {item.priority}
+                            </span>
+                          )}
+                        </div>
+                        <p
+                          title={item.recommendation}
+                          className="line-clamp-2 text-[11px] leading-snug text-[var(--text-secondary)]"
+                        >
+                          {item.recommendation}
+                        </p>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </ViewfinderFrame>
+            )}
           </section>
         )}
 
@@ -461,120 +756,72 @@ export function DesktopResultsView() {
               </div>
 
               <div className="divide-y divide-[var(--border-hairline)] border-b border-[var(--border-hairline)]">
-                <div className="py-4">
-                  <ProgressBar
-                    label="History Taking"
-                    percentage={
-                      evaluation?.domainScores.historyTaking ??
-                      metrics.historyCompletenessPct
-                    }
-                  />
-                </div>
-                <div className="py-4">
-                  <ProgressBar
-                    label="Red-Flag Screening"
-                    percentage={
-                      evaluation?.domainScores.redFlagScreening ??
-                      metrics.redFlagRecognitionPct
-                    }
-                  />
-                </div>
-                <div className="py-4">
-                  <ProgressBar
-                    label="Clinical Reasoning"
-                    percentage={
-                      evaluation?.domainScores.clinicalReasoning ??
-                      metrics.nextStepManagementPct
-                    }
-                    tone="secondary"
-                  />
-                </div>
-                <div className="py-4">
-                  <ProgressBar
-                    label="Communication"
-                    percentage={
-                      evaluation?.domainScores.communication ??
-                      metrics.rapportEmpathyPct
-                    }
-                  />
-                </div>
+                {showEvaluationSkeleton ? (
+                  [
+                    "History Taking",
+                    "Red-Flag Screening",
+                    "Clinical Reasoning",
+                    "Communication",
+                  ].map((label) => (
+                    <div key={label} className="space-y-2 py-4">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-medium text-[var(--text-secondary)]">
+                          {label}
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className="h-3 w-10 animate-pulse bg-[var(--bg-surface-elevated)]"
+                        />
+                      </div>
+                      <div
+                        aria-hidden="true"
+                        className="h-1.5 w-full animate-pulse bg-[var(--bg-surface-elevated)]"
+                      />
+                    </div>
+                  ))
+                ) : (
+                  <>
+                    <div className="py-4">
+                      <ProgressBar
+                        label="History Taking"
+                        percentage={
+                          evaluation?.domainScores.historyTaking ??
+                          metrics.historyCompletenessPct
+                        }
+                      />
+                    </div>
+                    <div className="py-4">
+                      <ProgressBar
+                        label="Red-Flag Screening"
+                        percentage={
+                          evaluation?.domainScores.redFlagScreening ??
+                          metrics.redFlagRecognitionPct
+                        }
+                      />
+                    </div>
+                    <div className="py-4">
+                      <ProgressBar
+                        label="Clinical Reasoning"
+                        percentage={
+                          evaluation?.domainScores.clinicalReasoning ??
+                          metrics.nextStepManagementPct
+                        }
+                        tone="secondary"
+                      />
+                    </div>
+                    <div className="py-4">
+                      <ProgressBar
+                        label="Communication"
+                        percentage={
+                          evaluation?.domainScores.communication ??
+                          metrics.rapportEmpathyPct
+                        }
+                      />
+                    </div>
+                  </>
+                )}
               </div>
             </div>
-
-            {factCoverage &&
-              (factCoverage.elicited.length > 0 ||
-                factCoverage.missed.length > 0) && (
-                <div className="space-y-4 border-b border-[var(--border-hairline)] pb-6">
-                  <div className="flex items-baseline justify-between">
-                    <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                      02 / Evaluated Findings & Red Flags
-                    </span>
-                    <span className="font-mono text-xs tabular-nums text-[var(--text-secondary)]">
-                      {factCoverage.redFlagsElicited}/
-                      {factCoverage.redFlagsTotal} red flags
-                    </span>
-                  </div>
-
-                  {factCoverage.elicited.length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="font-mono text-[11px] uppercase tracking-[0.1em] text-[var(--accent-primary)]">
-                        Elicited ({factCoverage.elicited.length})
-                      </div>
-                      <ul className="space-y-1.5">
-                        {factCoverage.elicited.map((item, idx) => (
-                          <li
-                            key={`${item.id ?? item.label}-${idx}`}
-                            className="flex items-start gap-2 text-xs leading-relaxed text-[var(--text-secondary)]"
-                          >
-                            <span className="mt-1.5 h-[4px] w-[4px] shrink-0 rounded-full bg-[var(--accent-primary)]" />
-                            <span>
-                              {item.label}
-                              {item.isRedFlag && (
-                                <span className="ml-1.5 font-mono text-[10px] uppercase text-[var(--accent-primary)]">
-                                  [Red Flag]
-                                </span>
-                              )}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {factCoverage.missed.length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="font-mono text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                        Missed ({factCoverage.missed.length})
-                      </div>
-                      <ul className="space-y-1.5">
-                        {factCoverage.missed.map((item, idx) => (
-                          <li
-                            key={`${item.id ?? item.label}-${idx}`}
-                            className="flex items-start gap-2 text-xs leading-relaxed text-[var(--text-secondary)]"
-                          >
-                            <span
-                              className={cn(
-                                "mt-1.5 h-[4px] w-[4px] shrink-0 rounded-full",
-                                item.isRedFlag
-                                  ? "bg-rose-400"
-                                  : "bg-[var(--dot-subtle)]"
-                              )}
-                            />
-                            <span>
-                              {item.label}
-                              {item.isRedFlag && (
-                                <span className="ml-1.5 font-mono text-[10px] uppercase text-rose-400">
-                                  [Red Flag]
-                                </span>
-                              )}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              )}
           </div>
 
           {/* Right (60%): Sharp 0px Session Review Readout */}
@@ -593,7 +840,9 @@ export function DesktopResultsView() {
                           : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
                       )}
                     >
-                      Full fact sheet ({discoveredFactsCount}/{anamnesisFacts.length})
+                      {showEvaluationSkeleton
+                        ? "Fact sheet"
+                        : `Fact sheet (${discoveredFactsCount}/${anamnesisFacts.length})`}
                     </button>
                   )}
                   <button
@@ -616,11 +865,23 @@ export function DesktopResultsView() {
               </div>
 
               {activeTab === "facts" && anamnesisFacts.length > 0 ? (
-                <FactSheetPanel
-                  facts={anamnesisFacts}
-                  revealedFactIds={session.revealedFactIds ?? []}
-                  revealAll
-                />
+                showEvaluationSkeleton ? (
+                  <div className="space-y-3 py-2">
+                    {[1, 2, 3, 4].map((n) => (
+                      <div
+                        key={n}
+                        aria-hidden="true"
+                        className="h-12 w-full animate-pulse bg-[var(--bg-canvas)]"
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <FactSheetPanel
+                    facts={anamnesisFacts}
+                    revealedFactIds={effectiveRevealedFactIds}
+                    revealAll
+                  />
+                )
               ) : (
                 <ChatTranscript
                   messages={session.messages}

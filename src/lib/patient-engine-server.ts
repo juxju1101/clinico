@@ -284,6 +284,12 @@ export function loadProductionCase(
   return buildLoadedCase(found.key, found.doc, personalityId);
 }
 
+export function loadProductionCaseV1(
+  key: string
+): DeepReadonly<PatientCaseV1> | undefined {
+  return resolveCaseByKey(key)?.doc;
+}
+
 const TEACHER_FORWARDED_FIELDS = [
   "condition",
   "symptoms",

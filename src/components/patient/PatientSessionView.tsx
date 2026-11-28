@@ -1,73 +1,270 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
   FileText,
   Lightbulb,
+  MoreHorizontal,
   RotateCcw,
   Trash2,
   X,
 } from "lucide-react";
 import { usePatientConsultation } from "@/hooks/usePatientConsultation";
-import { AvatarViewport } from "@/modules/avatar";
+import type { DoctorWrapUp } from "@/lib/session-evaluation";
 import {
-  Button,
+  ClinicalAvatarStage,
+  type AvatarCameraView,
+  type ClinicalAvatarStageProps,
+  type UseCoachHintReturn,
+} from "@/modules/session";
+import { ConcludeConsultationModal } from "@/components/patient/ConcludeConsultationModal";
+import {
   ChatTranscript,
   InteractionDock,
+  LidarDotMatrix,
   MobileFrame,
   MobileFrameFooter,
   MobileFrameHeader,
   PatientChartModal,
   TimerBadge,
+  ViewfinderFrame,
+  type InteractionMode,
 } from "@/components/ui";
+import { cn } from "@/lib/utils";
+import type { FactItem } from "@/types/patient";
 
-export function PatientSessionView() {
-  const {
-    sessionId,
-    profile,
-    facts,
-    revealedFactIds,
-    avatarMode,
-    avatarUrl,
-    avatarStageProps,
-    cameraView,
-    setCameraView,
-    coachHint,
-    difficulty,
-    mode,
-    messages,
-    emotion,
-    draftText,
-    chatError,
-    setDraftText,
-    interimVoiceText,
-    isListening,
-    isMicMuted,
-    isVoiceConnecting,
-    isThinking,
-    isSpeaking,
-    audioEnabled,
-    voiceError,
-    elapsedSeconds,
-    isCompleting,
-    isResetting,
-    recoveryNotice,
-    dismissRecoveryNotice,
-    sendMessage,
-    toggleVoiceRecording,
-    handleModeChange,
-    handleToggleAudio,
-    handleCompleteSession,
-    handleResetSession,
-    handleDeleteSession,
-  } = usePatientConsultation();
+type ConsultationData = ReturnType<typeof usePatientConsultation>;
 
-  const [chartSessionId, setChartSessionId] = useState<string | null>(null);
-  const [confirmAction, setConfirmAction] = useState<
-    "restart" | "delete" | null
-  >(null);
-  const isChartOpen = chartSessionId === sessionId;
+const ROOM_SCALE: Record<AvatarCameraView, number> = {
+  full: 1,
+  mid: 1.12,
+  upper: 1.24,
+  head: 1.45,
+};
+
+export function parsePatientMeta(patientMeta?: string): {
+  baseDemographics: string;
+  proxySpeaker: string | null;
+} {
+  if (!patientMeta) {
+    return { baseDemographics: "—", proxySpeaker: null };
+  }
+  const marker = " · via ";
+  const idx = patientMeta.indexOf(marker);
+  if (idx === -1) {
+    return { baseDemographics: patientMeta, proxySpeaker: null };
+  }
+  return {
+    baseDemographics: patientMeta.slice(0, idx).trim() || "—",
+    proxySpeaker: `via ${patientMeta.slice(idx + marker.length).trim()}`,
+  };
+}
+
+export interface MobileSessionActionsMenuProps {
+  isCompleting: boolean;
+  isResetting: boolean;
+  onConclude: () => void;
+  onRestart: () => void;
+  onDelete: () => void;
+  defaultOpen?: boolean;
+}
+
+export function MobileSessionActionsMenu({
+  isCompleting,
+  isResetting,
+  onConclude,
+  onRestart,
+  onDelete,
+  defaultOpen = false,
+}: MobileSessionActionsMenuProps) {
+  const [open, setOpen] = useState(defaultOpen);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
+        setOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-label="Session actions"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title="Session actions"
+        className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-input)] bg-transparent text-[var(--text-secondary)] transition-colors hover:border-[var(--border-bracket)] hover:text-[var(--text-primary)]"
+      >
+        <MoreHorizontal className="h-4 w-4" />
+      </button>
+
+      {open && (
+        <div
+          role="menu"
+          aria-label="Session actions menu"
+          className="absolute right-0 top-full z-50 mt-1.5 w-48 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] p-1 shadow-lg"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            disabled={isCompleting}
+            onClick={() => {
+              setOpen(false);
+              onConclude();
+            }}
+            className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-canvas)] disabled:opacity-45"
+          >
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+            <span>{isCompleting ? "Saving…" : "Conclude & Grade"}</span>
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            disabled={isResetting || isCompleting}
+            onClick={() => {
+              setOpen(false);
+              onRestart();
+            }}
+            className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-canvas)] disabled:opacity-45"
+          >
+            <RotateCcw className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
+            <span>{isResetting ? "Restarting…" : "Restart Session"}</span>
+          </button>
+
+          <div
+            role="separator"
+            className="my-1 border-t border-[var(--border-hairline)]"
+          />
+
+          <button
+            type="button"
+            role="menuitem"
+            disabled={isCompleting}
+            onClick={() => {
+              setOpen(false);
+              onDelete();
+            }}
+            className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium text-rose-400 transition-colors hover:bg-rose-500/10 disabled:opacity-45"
+          >
+            <Trash2 className="h-3.5 w-3.5 shrink-0" />
+            <span>Delete Session</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export interface PatientSessionContentProps {
+  sessionId: string;
+  profile: ConsultationData["profile"];
+  facts: FactItem[];
+  revealedFactIds: string[];
+  avatarMode: "avatar" | "audio_only";
+  avatarUrl?: string;
+  avatarStageProps: ClinicalAvatarStageProps;
+  cameraView: AvatarCameraView;
+  setCameraView: (view: AvatarCameraView) => void;
+  coachHint: UseCoachHintReturn;
+  difficulty: number;
+  mode: InteractionMode;
+  messages: ConsultationData["messages"];
+  draftText: string;
+  setDraftText: (text: string) => void;
+  interimVoiceText: string;
+  isListening: boolean;
+  isMicMuted: boolean;
+  isVoiceConnecting: boolean;
+  isThinking: boolean;
+  isSpeaking: boolean;
+  audioEnabled: boolean;
+  voiceError: string | null;
+  elapsedSeconds: number;
+  isCompleting: boolean;
+  isResetting: boolean;
+  recoveryNotice: string | null;
+  dismissRecoveryNotice: () => void;
+  sendMessage: ConsultationData["sendMessage"];
+  toggleVoiceRecording: () => void;
+  handleModeChange: (nextMode: InteractionMode) => void;
+  handleToggleAudio: () => void;
+  handleCompleteSession: (wrapUp?: DoctorWrapUp) => Promise<void>;
+  handleResetSession: () => Promise<void>;
+  handleDeleteSession: () => void;
+  isChartOpen: boolean;
+  onOpenChart: () => void;
+  onCloseChart: () => void;
+  isConcludeOpen: boolean;
+  onOpenConclude: () => void;
+  onCloseConclude: () => void;
+  menuDefaultOpen?: boolean;
+}
+
+export function PatientSessionContent({
+  sessionId,
+  profile,
+  facts,
+  revealedFactIds,
+  avatarMode,
+  avatarUrl,
+  avatarStageProps,
+  cameraView,
+  setCameraView,
+  coachHint,
+  difficulty,
+  mode,
+  messages,
+  draftText,
+  setDraftText,
+  interimVoiceText,
+  isListening,
+  isMicMuted,
+  isVoiceConnecting,
+  isThinking,
+  isSpeaking,
+  audioEnabled,
+  voiceError,
+  elapsedSeconds,
+  isCompleting,
+  isResetting,
+  recoveryNotice,
+  dismissRecoveryNotice,
+  sendMessage,
+  toggleVoiceRecording,
+  handleModeChange,
+  handleToggleAudio,
+  handleCompleteSession,
+  handleResetSession,
+  handleDeleteSession,
+  isChartOpen,
+  onOpenChart,
+  onCloseChart,
+  isConcludeOpen,
+  onOpenConclude,
+  onCloseConclude,
+  menuDefaultOpen = false,
+}: PatientSessionContentProps) {
   const isHintOpen = Boolean(coachHint.hint || coachHint.error);
 
   const anamnesisFacts = useMemo(
@@ -98,152 +295,106 @@ export function PatientSessionView() {
     return () => clearTimeout(timer);
   }, [discoveredFactsCount, hasNewFinding, sessionId]);
 
+  const { baseDemographics, proxySpeaker } = useMemo(
+    () => parsePatientMeta(profile.patientMeta),
+    [profile.patientMeta]
+  );
+
   return (
     <MobileFrame
       label="Patient consultation screen"
       className="h-dvh max-h-dvh min-h-0 overflow-hidden sm:h-[780px] sm:max-h-[780px]"
     >
       <MobileFrameHeader
+        className="relative z-40"
         backLabel="Configure"
         backHref="/configure"
         center={
-          <div className="flex items-center gap-1.5 font-mono text-xs tabular-nums text-[var(--text-secondary)]">
-            <span className="max-w-[96px] truncate">{profile.roleName}</span>
-            <span className="text-[var(--text-muted)]">/</span>
-            <span className="text-[var(--text-primary)]">Lv.{difficulty}</span>
+          <div className="min-w-0 flex-1 text-center">
+            <TimerBadge
+              seconds={elapsedSeconds}
+              showLiveDot
+              className="justify-center"
+            />
           </div>
         }
         right={
-          <div className="flex items-center gap-1.5">
-            <TimerBadge seconds={elapsedSeconds} showLiveDot />
-            {confirmAction === "restart" ? (
-              <div className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--accent-primary)]/60 bg-[var(--bg-surface-elevated)] px-2">
-                <button
-                  type="button"
-                  disabled={isResetting || isCompleting}
-                  onClick={() => {
-                    setConfirmAction(null);
-                    void handleResetSession();
-                  }}
-                  className="font-mono text-[11px] font-medium text-[var(--accent-primary)]"
-                >
-                  Restart?
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmAction(null)}
-                  aria-label="Cancel restart"
-                  className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-            ) : confirmAction === "delete" ? (
-              <div className="inline-flex h-7 items-center gap-1 rounded-full border border-rose-500/60 bg-[var(--bg-surface-elevated)] px-2">
-                <button
-                  type="button"
-                  disabled={isCompleting}
-                  onClick={() => {
-                    setConfirmAction(null);
-                    handleDeleteSession();
-                  }}
-                  className="font-mono text-[11px] font-medium text-rose-400"
-                >
-                  Delete?
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmAction(null)}
-                  aria-label="Cancel delete"
-                  className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  disabled={isResetting || isCompleting}
-                  onClick={() => setConfirmAction("restart")}
-                  title="Restart consultation"
-                  aria-label="Restart consultation"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-input)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] disabled:opacity-45"
-                >
-                  <RotateCcw className="h-3 w-3" />
-                </button>
-                <button
-                  type="button"
-                  disabled={isCompleting}
-                  onClick={() => setConfirmAction("delete")}
-                  title="Delete consultation"
-                  aria-label="Delete consultation"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-input)] text-[var(--text-secondary)] transition-colors hover:border-rose-500/60 hover:text-rose-400 disabled:opacity-45"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
-              </>
-            )}
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={isCompleting}
-              onClick={() => void handleCompleteSession()}
-              title="Finish consultation"
-              className="h-7 px-2.5 text-xs"
-            >
-              <CheckCircle2 className="h-3 w-3" />
-              {isCompleting ? "Saving…" : "Done"}
-            </Button>
-          </div>
+          <MobileSessionActionsMenu
+            isCompleting={isCompleting}
+            isResetting={isResetting}
+            onConclude={onOpenConclude}
+            onRestart={() => void handleResetSession()}
+            onDelete={handleDeleteSession}
+            defaultOpen={menuDefaultOpen}
+          />
         }
       />
 
-      <div
-        className={
-          mode === "talk"
-            ? "flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-4 py-3"
-            : "flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-4 pt-3"
-        }
-      >
-        <AvatarViewport
-          patientName={profile.patientName}
-          patientMeta={profile.patientMeta}
-          emotion={emotion}
-          isSpeaking={isSpeaking}
-          isListening={isListening}
-          isThinking={isThinking}
-          audioEnabled={audioEnabled}
-          onToggleAudio={handleToggleAudio}
-          audioBandsRef={avatarStageProps.audioBandsRef}
-          latestPatientText={avatarStageProps.latestPatientText}
-          difficultyIntensity={avatarStageProps.difficultyIntensity}
-          personaPresentation={avatarStageProps.personaPresentation}
-          onControllerReady={avatarStageProps.onControllerReady}
-          avatarMode={avatarMode}
-          avatarUrl={avatarUrl}
-          cameraView={cameraView}
-          onCameraViewChange={setCameraView}
-          difficultyLevel={difficulty}
-          discoveredFactsCount={discoveredFactsCount}
-          totalFactsCount={anamnesisFacts.length}
-          hasNewFinding={hasNewFinding}
-          onOpenChart={() => setChartSessionId(sessionId)}
-          turnCount={messages.length}
-          stageMinHeightClass={
-            mode === "write" ? "min-h-[210px]" : undefined
-          }
-          className={mode === "talk" ? "min-h-0 flex-1" : "shrink-0"}
-        />
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-4 pt-3">
+        {/* Fixed-height mobile avatar viewport without noisy status badges */}
+        <ViewfinderFrame className="h-[245px] shrink-0 overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+          <section
+            aria-label="Patient avatar"
+            data-renderer="3d"
+            data-preset="default"
+            className="relative flex h-full w-full flex-col overflow-hidden bg-[var(--bg-canvas)]"
+          >
+            {avatarMode === "avatar" ? (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 origin-[50%_20%] bg-[url('/assets/consultation-room.jpg')] bg-cover bg-bottom motion-safe:transition-transform motion-safe:duration-300"
+                style={{ transform: `scale(${ROOM_SCALE[cameraView]})` }}
+              />
+            ) : (
+              <LidarDotMatrix variant="radial" className="z-0" />
+            )}
 
-        {/* Slim Hairline Utility Bar */}
+            <div className="absolute inset-0 z-[1]">
+              <ClinicalAvatarStage
+                audioBandsRef={avatarStageProps.audioBandsRef}
+                latestPatientText={avatarStageProps.latestPatientText}
+                isSpeaking={isSpeaking}
+                emotion={avatarStageProps.emotion}
+                difficultyLevel={difficulty}
+                difficultyIntensity={avatarStageProps.difficultyIntensity}
+                personaPresentation={avatarStageProps.personaPresentation}
+                avatarUrl={avatarUrl}
+                avatarMode={avatarMode}
+                cameraView={cameraView}
+                onCameraViewChange={setCameraView}
+                onControllerReady={avatarStageProps.onControllerReady}
+                className="h-full w-full"
+              />
+            </div>
+          </section>
+        </ViewfinderFrame>
+
+        {/* Compact Patient Summary & Quick-Action Bar */}
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5">
-          <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
-            {anamnesisFacts.length > 0
-              ? `${discoveredFactsCount}/${anamnesisFacts.length} findings`
-              : `${messages.length} ${messages.length === 1 ? "turn" : "turns"}`}
-          </span>
-          <div className="flex items-center gap-1.5">
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-xs text-[var(--text-secondary)]">
+              <span className="font-medium text-[var(--text-primary)]">
+                {profile.patientName}
+              </span>
+              <span aria-hidden="true" className="mx-1 text-[var(--text-muted)]">
+                ·
+              </span>
+              <span>{baseDemographics}</span>
+              <span aria-hidden="true" className="mx-1 text-[var(--text-muted)]">
+                ·
+              </span>
+              <span className="font-mono tabular-nums text-[var(--text-primary)]">
+                Lv.{difficulty}
+              </span>
+            </div>
+            {proxySpeaker && (
+              <div className="truncate text-[11px] text-[var(--text-muted)]">
+                {proxySpeaker}
+              </div>
+            )}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={() => {
@@ -260,23 +411,32 @@ export function PatientSessionView() {
                   ? "Hide Socratic coach hint"
                   : "Get Socratic coach hint"
               }
-              className={
+              className={cn(
+                "inline-flex h-7 items-center gap-1 rounded-full border bg-transparent px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] disabled:opacity-45",
                 isHintOpen
-                  ? "inline-flex h-7 items-center gap-1 rounded-full border border-[var(--accent-primary)]/60 bg-transparent px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] disabled:opacity-45"
-                  : "inline-flex h-7 items-center gap-1 rounded-full border border-[var(--border-input)] bg-transparent px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] disabled:opacity-45"
-              }
+                  ? "border-[var(--accent-primary)]/60"
+                  : "border-[var(--border-input)]"
+              )}
             >
               <Lightbulb className="h-3 w-3 text-[var(--accent-primary)]" />
               <span>{coachHint.isLoading ? "…" : "Hint"}</span>
             </button>
             <button
               type="button"
-              onClick={() => setChartSessionId(sessionId)}
+              onClick={onOpenChart}
               aria-label="View patient chart"
               className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[var(--border-input)] bg-transparent px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-bracket)]"
             >
+              {hasNewFinding && (
+                <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-primary)]" />
+              )}
               <FileText className="h-3 w-3 text-[var(--text-secondary)]" />
               <span>Chart</span>
+              {anamnesisFacts.length > 0 && (
+                <span className="font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+                  {discoveredFactsCount}/{anamnesisFacts.length}
+                </span>
+              )}
             </button>
           </div>
         </div>
@@ -324,20 +484,15 @@ export function PatientSessionView() {
           </div>
         )}
 
-        {mode === "write" && (
-          <ChatTranscript
-            messages={messages}
-            interimText={interimVoiceText}
-            isThinking={isThinking}
-            className="min-h-0 flex-1 overflow-y-auto"
-          />
-        )}
+        <ChatTranscript
+          messages={messages}
+          interimText={interimVoiceText}
+          isThinking={isThinking}
+          className="min-h-0 flex-1 overflow-y-auto"
+        />
       </div>
 
       <MobileFrameFooter className="relative shrink-0">
-        {mode === "write" && chatError && (
-          <p role="alert" className="px-3 py-2 text-xs text-[var(--text-primary)]">{chatError}</p>
-        )}
         <InteractionDock
           mode={mode}
           onModeChange={handleModeChange}
@@ -356,14 +511,84 @@ export function PatientSessionView() {
       </MobileFrameFooter>
 
       <PatientChartModal
-        key={sessionId}
+        key={`chart-${sessionId}`}
         open={isChartOpen}
-        onClose={() => setChartSessionId(null)}
+        onClose={onCloseChart}
         profile={profile}
         difficulty={difficulty}
         facts={facts}
         revealedFactIds={revealedFactIds}
       />
+
+      <ConcludeConsultationModal
+        key={`conclude-${sessionId}`}
+        open={isConcludeOpen}
+        onClose={onCloseConclude}
+        onSubmit={async (wrapUp) => {
+          onCloseConclude();
+          await handleCompleteSession(wrapUp);
+        }}
+        patientName={profile.patientName}
+        roleName={profile.roleName}
+        facts={facts}
+        revealedFactIds={revealedFactIds}
+        turnCount={messages.length}
+        isSubmitting={isCompleting}
+      />
     </MobileFrame>
+  );
+}
+
+export function PatientSessionView() {
+  const consultation = usePatientConsultation();
+  const [chartSessionId, setChartSessionId] = useState<string | null>(null);
+  const [concludeSessionId, setConcludeSessionId] = useState<string | null>(
+    null
+  );
+
+  return (
+    <PatientSessionContent
+      sessionId={consultation.sessionId}
+      profile={consultation.profile}
+      facts={consultation.facts}
+      revealedFactIds={consultation.revealedFactIds}
+      avatarMode={consultation.avatarMode}
+      avatarUrl={consultation.avatarUrl}
+      avatarStageProps={consultation.avatarStageProps}
+      cameraView={consultation.cameraView}
+      setCameraView={consultation.setCameraView}
+      coachHint={consultation.coachHint}
+      difficulty={consultation.difficulty}
+      mode={consultation.mode}
+      messages={consultation.messages}
+      draftText={consultation.draftText}
+      setDraftText={consultation.setDraftText}
+      interimVoiceText={consultation.interimVoiceText}
+      isListening={consultation.isListening}
+      isMicMuted={consultation.isMicMuted}
+      isVoiceConnecting={consultation.isVoiceConnecting}
+      isThinking={consultation.isThinking}
+      isSpeaking={consultation.isSpeaking}
+      audioEnabled={consultation.audioEnabled}
+      voiceError={consultation.voiceError}
+      elapsedSeconds={consultation.elapsedSeconds}
+      isCompleting={consultation.isCompleting}
+      isResetting={consultation.isResetting}
+      recoveryNotice={consultation.recoveryNotice}
+      dismissRecoveryNotice={consultation.dismissRecoveryNotice}
+      sendMessage={consultation.sendMessage}
+      toggleVoiceRecording={consultation.toggleVoiceRecording}
+      handleModeChange={consultation.handleModeChange}
+      handleToggleAudio={consultation.handleToggleAudio}
+      handleCompleteSession={consultation.handleCompleteSession}
+      handleResetSession={consultation.handleResetSession}
+      handleDeleteSession={consultation.handleDeleteSession}
+      isChartOpen={chartSessionId === consultation.sessionId}
+      onOpenChart={() => setChartSessionId(consultation.sessionId)}
+      onCloseChart={() => setChartSessionId(null)}
+      isConcludeOpen={concludeSessionId === consultation.sessionId}
+      onOpenConclude={() => setConcludeSessionId(consultation.sessionId)}
+      onCloseConclude={() => setConcludeSessionId(null)}
+    />
   );
 }
