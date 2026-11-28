@@ -12,6 +12,14 @@ import {
   ZERO_AUDIO_BANDS,
   acquirePreferredMicrophoneStream,
 } from "./audioIO";
+import {
+  activatePlayAndRecordAudioSession,
+  activatePlaybackAudioSession,
+  createSpeakerAudioElement,
+  isMobileBrowser,
+  restorePlaybackAudioSession,
+  type SpeakerAudioElementHandle,
+} from "./mobileAudioRouting";
 import { sanitizePatientOutput } from "./outputSanitizer";
 import { filterUserTranscript } from "./transcriptFilter";
 import {
@@ -93,6 +101,7 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
   readonly provider = "openai" as const;
 
   onTranscript?: VoiceAdapterCallbacks["onTranscript"];
+  onTranscriptRetract?: VoiceAdapterCallbacks["onTranscriptRetract"];
   onEmotion?: VoiceAdapterCallbacks["onEmotion"];
   onAudioAmplitude?: VoiceAdapterCallbacks["onAudioAmplitude"];
   onAudioBands?: VoiceAdapterCallbacks["onAudioBands"];
@@ -100,20 +109,25 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
   onTelemetryEvent?: VoiceAdapterCallbacks["onTelemetryEvent"];
   onStatusChange?: VoiceAdapterCallbacks["onStatusChange"];
   onError?: VoiceAdapterCallbacks["onError"];
+  onMicrophoneStatusChange?: VoiceAdapterCallbacks["onMicrophoneStatusChange"];
 
   private _status: VoiceStatus = "idle";
   private _isMuted = false;
   private _isOutputMuted = false;
   private _activeVoice = "alloy";
+  private lockedVoiceName: string | null = null;
   private _lastTurnLatencyMs: number | null = null;
 
   private session: RealtimeSession | null = null;
   private transport: OpenAIRealtimeWebRTC | null = null;
   private localStream: MediaStream | null = null;
+  private audioSender: RTCRtpSender | null = null;
   private remoteAudioEl: HTMLAudioElement | null = null;
+  private speakerElementHandle: SpeakerAudioElementHandle | null = null;
   private amplitudeMonitor: MediaStreamAmplitudeMonitor | null = null;
 
   private connectSeq = 0;
+  private micTransitionSeq = 0;
   private manualDisconnect = false;
   private pendingLatencyStartMs: number | null = null;
   private pendingTurnStartMs: number | null = null;
@@ -121,6 +135,9 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
   private connectStartedAtMs: number | null = null;
   private reconnectStartedAtMs: number | null = null;
   private isResponseActive = false;
+  private suppressingRejectedTurnResponse = false;
+  private activeRejectedUserItemId: string | null = null;
+  private rejectedMuteSafetyTimer: ReturnType<typeof setTimeout> | null = null;
 
   private lastConfig: VoiceConnectConfig | null = null;
   private reconnectAttempts = 0;
@@ -129,12 +146,15 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
   private emotionEmittedThisTurn: string | null = null;
 
   private emittedTranscripts = new Map<string, EmittedTranscriptState>();
+  private suppressedRejectedUserItemIds = new Set<string>();
+  private suppressedAssistantItemIds = new Set<string>();
   private pendingTextMessages: PendingTextMessage[] = [];
   private pendingSystemNudges: string[] = [];
 
   constructor(callbacks?: VoiceAdapterCallbacks) {
     if (callbacks) {
       this.onTranscript = callbacks.onTranscript;
+      this.onTranscriptRetract = callbacks.onTranscriptRetract;
       this.onEmotion = callbacks.onEmotion;
       this.onAudioAmplitude = callbacks.onAudioAmplitude;
       this.onAudioBands = callbacks.onAudioBands;
@@ -142,6 +162,7 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
       this.onTelemetryEvent = callbacks.onTelemetryEvent;
       this.onStatusChange = callbacks.onStatusChange;
       this.onError = callbacks.onError;
+      this.onMicrophoneStatusChange = callbacks.onMicrophoneStatusChange;
     }
   }
 
@@ -176,6 +197,9 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
 
     this.manualDisconnect = false;
     this.lastConfig = config;
+    const lockedVoice = resolveOpenAIVoiceName(config.voiceName);
+    this.lockedVoiceName = lockedVoice;
+    this._activeVoice = lockedVoice;
     this.reconnectAttempts = 0;
     this.historyTurns = config.historyTurns
       ? config.historyTurns.slice(-MAX_HISTORY_TURNS)
@@ -188,6 +212,7 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
     this.reconnectStartedAtMs = null;
     this._lastTurnLatencyMs = null;
     this.isResponseActive = false;
+    this.suppressingRejectedTurnResponse = false;
     this.onTelemetryEvent?.({
       type: "session_connect_start",
       provider: this.provider,
@@ -196,6 +221,10 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
 
     if (typeof config.initialMuted === "boolean") {
       this._isMuted = config.initialMuted;
+    }
+
+    if (isMobileBrowser() && this._isMuted) {
+      activatePlaybackAudioSession();
     }
 
     this.setStatus("connecting");
@@ -227,7 +256,9 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
           this.historyTurns
         );
       }
-      const resolvedVoice = resolveOpenAIVoiceName(config.voiceName);
+      const resolvedVoice =
+        this.lockedVoiceName ?? resolveOpenAIVoiceName(config.voiceName);
+      this.lockedVoiceName = resolvedVoice;
       this._activeVoice = resolvedVoice;
 
       const tokenRes = await fetch("/api/voice/openai-token", {
@@ -255,6 +286,10 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
         return;
       }
 
+      if (isMobileBrowser() && !this._isMuted) {
+        activatePlayAndRecordAudioSession();
+      }
+
       const localStream = await acquirePreferredMicrophoneStream();
 
       if (seq !== this.connectSeq) {
@@ -271,11 +306,12 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
       this.applyTrackMuteState();
 
       if (!this.remoteAudioEl && typeof document !== "undefined") {
-        const audioEl = document.createElement("audio");
-        audioEl.autoplay = true;
-        audioEl.muted = this._isOutputMuted;
-        audioEl.setAttribute("playsinline", "true");
-        this.remoteAudioEl = audioEl;
+        const speakerHandle = createSpeakerAudioElement({
+          muted: this._isOutputMuted,
+        });
+        this.speakerElementHandle = speakerHandle;
+        this.remoteAudioEl = speakerHandle.element;
+        void speakerHandle.setSinkToSpeaker();
       }
 
       const setEmotionTool = tool({
@@ -336,10 +372,21 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
         audioElement: this.remoteAudioEl ?? undefined,
         mediaStream: localStream,
         changePeerConnection: (pc) => {
+          this.audioSender =
+            pc.getSenders().find((s) => s.track?.kind === "audio") ?? null;
           pc.addEventListener("track", (event) => {
             if (seq !== this.connectSeq) return;
             const remoteStream =
               event.streams[0] ?? new MediaStream([event.track]);
+
+            void this.speakerElementHandle?.setSinkToSpeaker();
+            if (
+              this.remoteAudioEl &&
+              !this._isOutputMuted &&
+              !this.suppressingRejectedTurnResponse
+            ) {
+              void this.remoteAudioEl.play().catch(() => {});
+            }
 
             if (this.amplitudeMonitor) {
               void this.amplitudeMonitor.stop();
@@ -375,6 +422,9 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
           outputModalities: ["audio"],
           audio: {
             input: {
+              noiseReduction: {
+                type: "near_field",
+              },
               transcription: {
                 model: "whisper-1",
                 language: "en",
@@ -390,6 +440,7 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
             },
             output: {
               voice: resolvedVoice,
+              speed: 1.0,
             },
           },
         },
@@ -417,6 +468,9 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
 
       this.reconnectAttempts = 0;
       session.mute(this._isMuted);
+      if (isMobileBrowser() && this._isMuted) {
+        await this.releaseMobileMicTracks();
+      }
       this.setStatus("connected");
       const nowMs = performance.now();
       if (options.isReconnect && this.reconnectStartedAtMs !== null) {
@@ -538,6 +592,10 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
     session.on("agent_start", () => {
       if (seq !== this.connectSeq) return;
       this.isResponseActive = true;
+      if (this.suppressingRejectedTurnResponse) {
+        this.cancelSuppressedResponse();
+        return;
+      }
       this.recordFirstOutputLatency();
     });
 
@@ -545,10 +603,17 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
       if (seq !== this.connectSeq) return;
       this.isResponseActive = false;
       this.emotionEmittedThisTurn = null;
+      if (this.suppressingRejectedTurnResponse) {
+        this.clearRejectedTurnSuppression();
+      }
     });
 
     session.on("audio_start", () => {
       if (seq !== this.connectSeq) return;
+      if (this.suppressingRejectedTurnResponse) {
+        this.cancelSuppressedResponse();
+        return;
+      }
       this.recordFirstOutputLatency();
       if (!this.ttfaRecordedForTurn && this.pendingTurnStartMs !== null) {
         this.ttfaRecordedForTurn = true;
@@ -569,6 +634,7 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
     session.on("transport_event", (event) => {
       if (seq !== this.connectSeq) return;
       if (event.type === "input_audio_buffer.speech_started") {
+        this.clearRejectedTurnSuppression();
         if (this.isResponseActive) {
           this.onTelemetryEvent?.({
             type: "barge_in",
@@ -587,6 +653,17 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
         this.pendingLatencyStartMs = nowMs;
         this.pendingTurnStartMs = nowMs;
         this.ttfaRecordedForTurn = false;
+      } else if (event.type === "response.created") {
+        if (this.suppressingRejectedTurnResponse) {
+          this.cancelSuppressedResponse();
+        }
+      } else if (
+        event.type === "response.done" ||
+        event.type === "response.cancelled"
+      ) {
+        if (this.suppressingRejectedTurnResponse) {
+          this.clearRejectedTurnSuppression();
+        }
       }
     });
 
@@ -618,8 +695,85 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
     });
   }
 
+  private activateRejectedTurnSuppression(rejectedUserItemId: string): void {
+    this.suppressingRejectedTurnResponse = true;
+    this.activeRejectedUserItemId = rejectedUserItemId;
+    if (this.remoteAudioEl) {
+      this.remoteAudioEl.muted = true;
+    }
+    this.cancelSuppressedResponse();
+    if (this.rejectedMuteSafetyTimer !== null) {
+      clearTimeout(this.rejectedMuteSafetyTimer);
+    }
+    this.rejectedMuteSafetyTimer = setTimeout(() => {
+      this.rejectedMuteSafetyTimer = null;
+      if (this.suppressingRejectedTurnResponse && !this.isResponseActive) {
+        this.clearRejectedTurnSuppression();
+      }
+    }, 1500);
+  }
+
+  private cancelSuppressedResponse(): void {
+    try {
+      this.session?.interrupt();
+    } catch {
+      // Ignore if no active response
+    }
+    try {
+      this.transport?.sendEvent({ type: "response.cancel" });
+    } catch {
+      // Ignore if data channel not ready
+    }
+  }
+
+  private clearRejectedTurnSuppression(): void {
+    this.suppressingRejectedTurnResponse = false;
+    this.activeRejectedUserItemId = null;
+    if (this.rejectedMuteSafetyTimer !== null) {
+      clearTimeout(this.rejectedMuteSafetyTimer);
+      this.rejectedMuteSafetyTimer = null;
+    }
+    if (this.remoteAudioEl) {
+      this.remoteAudioEl.muted = this._isOutputMuted;
+    }
+  }
+
+  private isAcceptedStudentHistoryItem(item: RealtimeItem): boolean {
+    if (item.type !== "message" || item.role !== "user") {
+      return false;
+    }
+    const { text, hasInputText } = extractMessageText(item);
+    if (!text) return false;
+    const previous = this.emittedTranscripts.get(item.itemId);
+    if (previous?.id.startsWith("nudge-")) {
+      return false;
+    }
+    if (hasInputText) {
+      if (!previous && this.pendingSystemNudges.includes(text)) {
+        return false;
+      }
+      return true;
+    }
+    return filterUserTranscript(text).accepted;
+  }
+
   private handleHistoryUpdated(history: RealtimeItem[]): void {
-    for (const item of history) {
+    let activeRejectedIdx = this.activeRejectedUserItemId
+      ? history.findIndex((entry) => entry.itemId === this.activeRejectedUserItemId)
+      : -1;
+
+    if (
+      activeRejectedIdx !== -1 &&
+      history
+        .slice(activeRejectedIdx + 1)
+        .some((later) => this.isAcceptedStudentHistoryItem(later))
+    ) {
+      this.clearRejectedTurnSuppression();
+      activeRejectedIdx = -1;
+    }
+
+    for (let idx = 0; idx < history.length; idx++) {
+      const item = history[idx];
       if (item.type !== "message") continue;
       if (item.role !== "user" && item.role !== "assistant") continue;
 
@@ -633,6 +787,30 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
       if (speaker === "student" && !hasInputText) {
         const filtered = filterUserTranscript(rawText);
         if (!filtered.accepted) {
+          const previous = this.emittedTranscripts.get(item.itemId);
+          if (previous) {
+            this.emittedTranscripts.delete(item.itemId);
+            this.onTranscriptRetract?.({
+              id: previous.id,
+              speaker: "student",
+              reason: filtered.reason ?? "filtered",
+            });
+          }
+          if (!this.suppressedRejectedUserItemIds.has(item.itemId)) {
+            this.suppressedRejectedUserItemIds.add(item.itemId);
+            const hasLaterAcceptedUserTurn = history
+              .slice(idx + 1)
+              .some((later) => this.isAcceptedStudentHistoryItem(later));
+            if (!hasLaterAcceptedUserTurn) {
+              activeRejectedIdx = idx;
+              this.activateRejectedTurnSuppression(item.itemId);
+            }
+          } else if (
+            this.activeRejectedUserItemId === item.itemId &&
+            activeRejectedIdx === -1
+          ) {
+            activeRejectedIdx = idx;
+          }
           if (isFinal) {
             this.onTelemetryEvent?.({
               type: "vad_false_trigger",
@@ -644,7 +822,37 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
           continue;
         }
         text = filtered.text;
+        // Clear suppression ONLY when a NEW accepted user turn appears AFTER
+        // the active rejected user item (never when re-visiting earlier history).
+        if (
+          activeRejectedIdx !== -1 &&
+          idx > activeRejectedIdx &&
+          this.suppressingRejectedTurnResponse
+        ) {
+          this.clearRejectedTurnSuppression();
+          activeRejectedIdx = -1;
+        }
       } else if (speaker === "patient") {
+        if (this.suppressedAssistantItemIds.has(item.itemId)) {
+          continue;
+        }
+        if (
+          this.suppressingRejectedTurnResponse &&
+          activeRejectedIdx !== -1 &&
+          idx > activeRejectedIdx
+        ) {
+          const previous = this.emittedTranscripts.get(item.itemId);
+          if (previous) {
+            this.emittedTranscripts.delete(item.itemId);
+            this.onTranscriptRetract?.({
+              id: previous.id,
+              speaker: "patient",
+              reason: "rejected_user_turn",
+            });
+          }
+          this.suppressedAssistantItemIds.add(item.itemId);
+          continue;
+        }
         text = sanitizePatientOutput(rawText);
         if (!text) continue;
       }
@@ -739,6 +947,8 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
       throw new Error("OpenAI Realtime session is not connected.");
     }
 
+    this.clearRejectedTurnSuppression();
+
     if (this.isResponseActive) {
       const interruptStartMs = performance.now();
       this.session.interrupt();
@@ -779,6 +989,7 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
       return;
     }
 
+    this.clearRejectedTurnSuppression();
     this.emotionEmittedThisTurn = null;
     const nowMs = performance.now();
     this.pendingLatencyStartMs = nowMs;
@@ -793,11 +1004,86 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
     this.session.sendMessage(trimmed);
   }
 
+  private async releaseMobileMicTracks(): Promise<void> {
+    if (this.audioSender) {
+      try {
+        await this.audioSender.replaceTrack(null);
+      } catch {
+        // Ignore replaceTrack failure if peer connection is closed
+      }
+    }
+    if (this.localStream) {
+      const stream = this.localStream;
+      this.localStream = null;
+      for (const track of stream.getTracks()) {
+        track.stop();
+      }
+    }
+    restorePlaybackAudioSession();
+  }
+
+  private async acquireMobileMicTracks(
+    seq: number,
+    transitionSeq: number
+  ): Promise<void> {
+    activatePlayAndRecordAudioSession();
+    this.onMicrophoneStatusChange?.("requesting");
+    try {
+      const stream = await acquirePreferredMicrophoneStream();
+      if (
+        seq !== this.connectSeq ||
+        transitionSeq !== this.micTransitionSeq ||
+        this.manualDisconnect ||
+        this._isMuted
+      ) {
+        for (const track of stream.getTracks()) track.stop();
+        return;
+      }
+      this.localStream = stream;
+      this.applyTrackMuteState();
+      const newTrack = stream.getAudioTracks()[0] ?? null;
+      if (this.audioSender && newTrack) {
+        await this.audioSender.replaceTrack(newTrack);
+      }
+      this.session?.mute(false);
+      this.onMicrophoneStatusChange?.("ready");
+    } catch (err) {
+      if (seq !== this.connectSeq || transitionSeq !== this.micTransitionSeq) {
+        return;
+      }
+      this._isMuted = true;
+      restorePlaybackAudioSession();
+      this.onMicrophoneStatusChange?.("unavailable");
+      const error =
+        err instanceof Error
+          ? err
+          : new Error("Failed to re-acquire microphone.");
+      this.onTelemetryEvent?.({
+        type: "session_error",
+        provider: this.provider,
+        message: `Microphone unavailable: ${error.message}`,
+        meta: { nonFatal: true, source: "microphone" },
+      });
+    }
+  }
+
   setMuted(muted: boolean): void {
     const wasMuted = this._isMuted;
     this._isMuted = muted;
-    this.applyTrackMuteState();
-    this.session?.mute(muted);
+
+    if (isMobileBrowser()) {
+      const seq = this.connectSeq;
+      const transitionSeq = ++this.micTransitionSeq;
+      if (muted) {
+        this.session?.mute(true);
+        void this.releaseMobileMicTracks();
+      } else if (this._status === "connected") {
+        void this.acquireMobileMicTracks(seq, transitionSeq);
+      }
+    } else {
+      this.applyTrackMuteState();
+      this.session?.mute(muted);
+    }
 
     if (
       !wasMuted &&
@@ -814,13 +1100,18 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
 
   setOutputMuted(muted: boolean): void {
     this._isOutputMuted = muted;
-    if (this.remoteAudioEl) {
+    if (this.remoteAudioEl && !this.suppressingRejectedTurnResponse) {
       this.remoteAudioEl.muted = muted;
     }
   }
 
   resumeOutputAudio(): void {
-    if (this.remoteAudioEl && this.remoteAudioEl.paused && !this._isOutputMuted) {
+    if (
+      this.remoteAudioEl &&
+      this.remoteAudioEl.paused &&
+      !this._isOutputMuted &&
+      !this.suppressingRejectedTurnResponse
+    ) {
       void this.remoteAudioEl.play().catch(() => {});
     }
   }
@@ -857,11 +1148,16 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
   }
 
   private async cleanupResources(): Promise<void> {
+    this.micTransitionSeq++;
     this.pendingLatencyStartMs = null;
     this.isResponseActive = false;
+    this.clearRejectedTurnSuppression();
     this.emittedTranscripts.clear();
+    this.suppressedRejectedUserItemIds.clear();
+    this.suppressedAssistantItemIds.clear();
     this.pendingTextMessages = [];
     this.pendingSystemNudges = [];
+    this.audioSender = null;
 
     if (this.amplitudeMonitor) {
       const monitor = this.amplitudeMonitor;
@@ -889,7 +1185,11 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
       }
     }
 
-    if (this.remoteAudioEl) {
+    if (this.speakerElementHandle) {
+      this.speakerElementHandle.cleanup();
+      this.speakerElementHandle = null;
+      this.remoteAudioEl = null;
+    } else if (this.remoteAudioEl) {
       this.remoteAudioEl.pause();
       this.remoteAudioEl.srcObject = null;
       this.remoteAudioEl = null;
@@ -901,6 +1201,10 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
       for (const track of stream.getTracks()) {
         track.stop();
       }
+    }
+
+    if (isMobileBrowser()) {
+      restorePlaybackAudioSession();
     }
 
     this.onAudioAmplitude?.(0);

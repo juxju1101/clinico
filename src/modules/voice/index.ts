@@ -14,12 +14,25 @@ export {
   float32ToInt16Pcm,
   int16ToBase64,
   int16ToFloat32Pcm,
+  parsePcmSampleRate,
   resampleFloat32,
   selectPreferredMicDeviceId,
+  zeroIdleSilenceFrame,
   type AmbientNoiseMonitorOptions,
   type AudioVisemeBands,
   type MicrophoneCaptureOptions,
 } from "./audioIO";
+export {
+  activatePlayAndRecordAudioSession,
+  activatePlaybackAudioSession,
+  createSpeakerAudioElement,
+  isMobileBrowser,
+  restorePlaybackAudioSession,
+  setNavigatorAudioSessionType,
+  trySelectLoudspeakerSink,
+  type NavigatorAudioSessionType,
+  type SpeakerAudioElementHandle,
+} from "./mobileAudioRouting";
 export {
   AcousticEchoGuard,
   CALIBRATION_STORAGE_KEY,
@@ -49,8 +62,12 @@ export {
   type SpectralFloorBands,
 } from "./noiseCalibration";
 export {
+  SAFE_IN_CHARACTER_DEFLECTION,
   STRICT_PATIENT_VOICE_DIRECTIVES,
+  containsCharacterBreak,
   containsDisallowedDisclaimer,
+  isPromptInjectionInput,
+  sanitizePatientChatReply,
   sanitizePatientOutput,
 } from "./outputSanitizer";
 export {
@@ -89,6 +106,7 @@ export {
   type VoiceStatus,
   type MicrophoneStatus,
   type VoiceTranscriptEvent,
+  type VoiceTranscriptRetractEvent,
 } from "./types";
 export {
   useVoiceSession,

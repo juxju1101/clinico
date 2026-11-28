@@ -8,10 +8,19 @@ import {
   type NoiseCalibrationProfile,
   type NoiseMeterSnapshot,
 } from "./noiseCalibration";
+import {
+  activatePlayAndRecordAudioSession,
+  createSpeakerAudioElement,
+  isMobileBrowser,
+  restorePlaybackAudioSession,
+  type SpeakerAudioElementHandle,
+} from "./mobileAudioRouting";
 
 export const TARGET_INPUT_SAMPLE_RATE = 16000;
 export const TARGET_OUTPUT_SAMPLE_RATE = 24000;
 
+const MIN_PCM_SAMPLE_RATE = 8000;
+const MAX_PCM_SAMPLE_RATE = 192000;
 const INPUT_WORKLET_CHUNK_SAMPLES = 1024;
 const BASE64_CHUNK_SIZE = 0x8000;
 const AUDIO_RESUME_TIMEOUT_MS = 150;
@@ -22,6 +31,40 @@ const BAND_NOISE_FLOOR = 0.04;
 const BAND_ATTACK = 0.52;
 const BAND_RELEASE = 0.36;
 const BAND_EPSILON = 0.015;
+
+/**
+ * Parses `;rate=<N>` from an incoming audio mimeType (e.g. `audio/pcm;rate=24000`
+ * or `audio/pcm;rate=16000`), returning `fallback` when missing or invalid.
+ */
+export function parsePcmSampleRate(
+  mimeType?: string,
+  fallback: number = TARGET_OUTPUT_SAMPLE_RATE
+): number {
+  if (!mimeType) return fallback;
+  const match = /(?:^|[;\s,])rate\s*=\s*(\d+)/i.exec(mimeType);
+  if (!match) return fallback;
+  const parsed = Number.parseInt(match[1], 10);
+  if (
+    !Number.isFinite(parsed) ||
+    parsed < MIN_PCM_SAMPLE_RATE ||
+    parsed > MAX_PCM_SAMPLE_RATE
+  ) {
+    return fallback;
+  }
+  return parsed;
+}
+
+/**
+ * Produces a pure digital-zero silence frame when the mic is idle so ambient
+ * background voices cannot bleed into the model's audio stream.
+ */
+export function zeroIdleSilenceFrame(rawSamples: Float32Array): Float32Array {
+  return new Float32Array(rawSamples.length);
+}
+
+function isAudioContextPausedState(state: string): boolean {
+  return state === "suspended" || state === "interrupted";
+}
 
 export interface AudioVisemeBands {
   /** Smoothed overall RMS amplitude (0..1) */
@@ -418,6 +461,7 @@ export class MicrophoneCapture {
   private muteGain: GainNode | null = null;
   private workletUrl: string | null = null;
   private calibrationListenerCleanup: (() => void) | null = null;
+  private contextStateCleanup: (() => void) | null = null;
   private _muted: boolean;
   private stopped = false;
 
@@ -440,8 +484,11 @@ export class MicrophoneCapture {
 
     this.stopped = false;
 
+    if (isMobileBrowser() && !this._muted) {
+      activatePlayAndRecordAudioSession();
+    }
+
     const stream = await acquirePreferredMicrophoneStream({
-      sampleRate: { ideal: TARGET_INPUT_SAMPLE_RATE },
       echoCancellation: true,
       noiseSuppression: true,
       autoGainControl: true,
@@ -455,16 +502,25 @@ export class MicrophoneCapture {
     this.stream = stream;
     this.applyTrackMuteState();
 
+    // Use the OS native sample rate (do NOT force 16000 Hz) so the audio HAL
+    // never re-clocks or switches hardware routes mid-session; resampleFloat32
+    // converts cleanly to TARGET_INPUT_SAMPLE_RATE.
     const AudioCtx = getAudioContextConstructor();
-    let ctx: AudioContext;
-    try {
-      ctx = new AudioCtx({ sampleRate: TARGET_INPUT_SAMPLE_RATE });
-    } catch {
-      ctx = new AudioCtx();
-    }
+    const ctx = new AudioCtx();
     this.audioContext = ctx;
 
-    if (ctx.state === "suspended") {
+    const handleStateChange = () => {
+      if (this.stopped || !this.audioContext) return;
+      if (isAudioContextPausedState(this.audioContext.state)) {
+        void this.audioContext.resume().catch(() => {});
+      }
+    };
+    ctx.addEventListener?.("statechange", handleStateChange);
+    this.contextStateCleanup = () => {
+      ctx.removeEventListener?.("statechange", handleStateChange);
+    };
+
+    if (isAudioContextPausedState(ctx.state)) {
       await ctx.resume();
     }
 
@@ -571,15 +627,10 @@ export class MicrophoneCapture {
           return;
         }
 
-        // Soft ambient noise gate when idle: attenuate sub-threshold room hum and
-        // unconfirmed transient spikes while keeping continuous 16kHz silence flowing
-        // for reliable server-side end-of-speech detection.
+        // Zero out idle silence frames completely so ambient background voices
+        // never bleed into Gemini's native-audio input stream.
         if (!isPatientSpeaking && !decision.speechDetected) {
-          const attenuated = new Float32Array(rawSamples.length);
-          for (let i = 0; i < rawSamples.length; i++) {
-            attenuated[i] = rawSamples[i] * 0.05;
-          }
-          samplesToSend = attenuated;
+          samplesToSend = zeroIdleSilenceFrame(rawSamples);
         }
       }
 
@@ -660,6 +711,11 @@ export class MicrophoneCapture {
       this.calibrationListenerCleanup = null;
     }
 
+    if (this.contextStateCleanup) {
+      this.contextStateCleanup();
+      this.contextStateCleanup = null;
+    }
+
     if (this.workletNode) {
       this.workletNode.port.onmessage = null;
       this.workletNode.disconnect();
@@ -698,11 +754,16 @@ export class MicrophoneCapture {
         await ctx.close().catch(() => {});
       }
     }
+
+    if (isMobileBrowser()) {
+      restorePlaybackAudioSession();
+    }
   }
 }
 
 /**
- * Gapless 24kHz PCM AudioContext queue with instant barge-in interrupt and rAF RMS metering.
+ * Gapless PCM AudioContext queue with dynamic sample-rate handling, mobile
+ * loudspeaker routing, instant barge-in interrupt, and rAF RMS metering.
  */
 export class PcmAudioPlayer {
   private readonly onAmplitude?: (amplitude: number) => void;
@@ -710,6 +771,8 @@ export class PcmAudioPlayer {
   private audioContext: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
+  private mediaStreamDestination: MediaStreamAudioDestinationNode | null = null;
+  private speakerElementHandle: SpeakerAudioElementHandle | null = null;
   private analyserData: Float32Array<ArrayBuffer> | null = null;
   private freqData: Uint8Array<ArrayBuffer> | null = null;
   private readonly bandSmoother = new AudioBandSmoother();
@@ -722,6 +785,7 @@ export class PcmAudioPlayer {
   private interruptEpoch = 0;
   private _muted = false;
   private gestureUnlockCleanup: (() => void) | null = null;
+  private contextStateCleanup: (() => void) | null = null;
 
   constructor(
     onAmplitude?: (amplitude: number) => void,
@@ -744,11 +808,17 @@ export class PcmAudioPlayer {
     if (this.masterGain) {
       this.masterGain.gain.value = muted ? 0 : 1;
     }
+    if (this.speakerElementHandle) {
+      this.speakerElementHandle.element.muted = muted;
+    }
   }
 
   resumePlayback(): void {
     if (this.disposed) return;
-    if (this.audioContext && this.audioContext.state === "suspended") {
+    if (
+      this.audioContext &&
+      isAudioContextPausedState(this.audioContext.state)
+    ) {
       void this.audioContext
         .resume()
         .then(() => {
@@ -757,6 +827,13 @@ export class PcmAudioPlayer {
           }
         })
         .catch(() => {});
+    }
+    if (
+      this.speakerElementHandle &&
+      this.speakerElementHandle.element.paused &&
+      !this._muted
+    ) {
+      void this.speakerElementHandle.element.play().catch(() => {});
     }
   }
 
@@ -803,7 +880,52 @@ export class PcmAudioPlayer {
       analyser.smoothingTimeConstant = 0.35;
 
       gain.connect(analyser);
-      analyser.connect(ctx.destination);
+
+      let routedViaSpeakerElement = false;
+      if (
+        isMobileBrowser() &&
+        typeof ctx.createMediaStreamDestination === "function" &&
+        typeof document !== "undefined"
+      ) {
+        let speakerHandle: SpeakerAudioElementHandle | null = null;
+        try {
+          const streamDest = ctx.createMediaStreamDestination();
+          speakerHandle = createSpeakerAudioElement({
+            muted: this._muted,
+          });
+          speakerHandle.element.srcObject = streamDest.stream;
+          analyser.connect(streamDest);
+          this.mediaStreamDestination = streamDest;
+          this.speakerElementHandle = speakerHandle;
+          void speakerHandle.setSinkToSpeaker();
+          void speakerHandle.element.play().catch(() => {});
+          routedViaSpeakerElement = true;
+        } catch {
+          this.mediaStreamDestination = null;
+          if (this.speakerElementHandle) {
+            this.speakerElementHandle.cleanup();
+            this.speakerElementHandle = null;
+          } else if (speakerHandle) {
+            speakerHandle.cleanup();
+          }
+        }
+      }
+
+      if (!routedViaSpeakerElement) {
+        analyser.connect(ctx.destination);
+      }
+
+      const handleStateChange = () => {
+        if (this.disposed || !this.audioContext) return;
+        if (isAudioContextPausedState(this.audioContext.state)) {
+          this.installGestureUnlockListeners();
+          this.resumePlayback();
+        }
+      };
+      ctx.addEventListener?.("statechange", handleStateChange);
+      this.contextStateCleanup = () => {
+        ctx.removeEventListener?.("statechange", handleStateChange);
+      };
 
       this.audioContext = ctx;
       this.masterGain = gain;
@@ -817,7 +939,7 @@ export class PcmAudioPlayer {
       this.startAmplitudeLoop();
     }
 
-    if (this.audioContext.state === "suspended") {
+    if (isAudioContextPausedState(this.audioContext.state)) {
       let timer: ReturnType<typeof setTimeout> | null = null;
       try {
         await Promise.race([
@@ -832,55 +954,70 @@ export class PcmAudioPlayer {
         }
       }
 
-      if (this.audioContext && this.audioContext.state === "suspended") {
+      if (
+        this.audioContext &&
+        isAudioContextPausedState(this.audioContext.state)
+      ) {
         this.installGestureUnlockListeners();
       }
     }
   }
 
-  enqueueBase64Pcm16(base64: string): void {
+  enqueueBase64Pcm16(
+    base64: string,
+    sampleRate: number = TARGET_OUTPUT_SAMPLE_RATE
+  ): void {
     if (this.disposed || !base64) return;
     const pcm16 = base64ToInt16(base64);
     if (pcm16.length === 0) return;
-    this.enqueuePcm16(pcm16);
+    this.enqueuePcm16(pcm16, sampleRate);
   }
 
-  enqueuePcm16(pcm16: Int16Array): void {
+  enqueuePcm16(
+    pcm16: Int16Array,
+    sampleRate: number = TARGET_OUTPUT_SAMPLE_RATE
+  ): void {
     if (this.disposed || pcm16.length === 0) return;
+
+    const resolvedRate =
+      Number.isFinite(sampleRate) &&
+      sampleRate >= MIN_PCM_SAMPLE_RATE &&
+      sampleRate <= MAX_PCM_SAMPLE_RATE
+        ? sampleRate
+        : TARGET_OUTPUT_SAMPLE_RATE;
 
     if (!this.audioContext || !this.masterGain) {
       const epoch = this.interruptEpoch;
       void this.ensureReady().then(() => {
         if (!this.disposed && epoch === this.interruptEpoch) {
-          this.schedulePcm16(pcm16);
+          this.schedulePcm16(pcm16, resolvedRate);
         }
       });
       return;
     }
 
-    if (this.audioContext.state === "suspended") {
+    if (isAudioContextPausedState(this.audioContext.state)) {
       this.resumePlayback();
       this.installGestureUnlockListeners();
     }
 
-    this.schedulePcm16(pcm16);
+    this.schedulePcm16(pcm16, resolvedRate);
   }
 
-  private schedulePcm16(pcm16: Int16Array): void {
+  private schedulePcm16(
+    pcm16: Int16Array,
+    sampleRate: number = TARGET_OUTPUT_SAMPLE_RATE
+  ): void {
     const ctx = this.audioContext;
     const masterGain = this.masterGain;
     if (!ctx || !masterGain || this.disposed) return;
 
-    if (ctx.state === "suspended") {
+    if (isAudioContextPausedState(ctx.state)) {
       this.resumePlayback();
     }
 
     const float32 = int16ToFloat32Pcm(pcm16);
-    const audioBuffer = ctx.createBuffer(
-      1,
-      float32.length,
-      TARGET_OUTPUT_SAMPLE_RATE
-    );
+    const audioBuffer = ctx.createBuffer(1, float32.length, sampleRate);
     audioBuffer.getChannelData(0).set(float32);
 
     const source = ctx.createBufferSource();
@@ -980,6 +1117,11 @@ export class PcmAudioPlayer {
     this.disposed = true;
     this.removeGestureUnlockListeners();
 
+    if (this.contextStateCleanup) {
+      this.contextStateCleanup();
+      this.contextStateCleanup = null;
+    }
+
     if (this.rafId !== null && typeof cancelAnimationFrame === "function") {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
@@ -995,6 +1137,16 @@ export class PcmAudioPlayer {
     if (this.analyser) {
       this.analyser.disconnect();
       this.analyser = null;
+    }
+
+    if (this.mediaStreamDestination) {
+      this.mediaStreamDestination.disconnect();
+      this.mediaStreamDestination = null;
+    }
+
+    if (this.speakerElementHandle) {
+      this.speakerElementHandle.cleanup();
+      this.speakerElementHandle = null;
     }
 
     this.analyserData = null;

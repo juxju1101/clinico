@@ -93,6 +93,12 @@ export interface VoiceTranscriptEvent {
   source: "voice" | "text";
 }
 
+export interface VoiceTranscriptRetractEvent {
+  id: string;
+  speaker: "student" | "patient";
+  reason?: string;
+}
+
 export interface VoiceEmotionEvent {
   emotion: VoiceEmotion;
   reason?: string;
@@ -103,6 +109,7 @@ export type MicrophoneStatus = "requesting" | "ready" | "unavailable";
 
 export interface VoiceAdapterCallbacks {
   onTranscript?: (event: VoiceTranscriptEvent) => void;
+  onTranscriptRetract?: (event: VoiceTranscriptRetractEvent) => void;
   onEmotion?: (event: VoiceEmotionEvent) => void;
   /** 0..1 RMS audio amplitude for real-time avatar lip-sync */
   onAudioAmplitude?: (amplitude: number) => void;

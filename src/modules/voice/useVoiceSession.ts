@@ -42,6 +42,7 @@ import {
   type VoiceStatus,
   type MicrophoneStatus,
   type VoiceTranscriptEvent,
+  type VoiceTranscriptRetractEvent,
 } from "./types";
 
 const SPEAKING_THRESHOLD = 0.02;
@@ -277,6 +278,13 @@ export class FailoverVoiceController {
         this.recordTranscriptTurn(evt);
         this.callbacks.onTranscript?.(evt);
       },
+      onTranscriptRetract: (evt) => {
+        if (seq !== this.connectSeq || adapterToken !== this.adapterSeq) return;
+        this.transcriptTurns = this.transcriptTurns.filter(
+          (t) => t.id !== evt.id
+        );
+        this.callbacks.onTranscriptRetract?.(evt);
+      },
       onEmotion: (evt) => {
         if (seq !== this.connectSeq || adapterToken !== this.adapterSeq) return;
         this.callbacks.onEmotion?.(evt);
@@ -409,8 +417,22 @@ export class FailoverVoiceController {
     this._failoverCount += 1;
     this._lastFailoverReason = reason;
 
+    const previousProvider = this._provider;
+    const previousVoice = this.adapter?.activeVoice ?? null;
+
     this.setStatus("reconnecting");
     this.callbacks.onFailover?.(fallbackProvider, reason);
+    this.callbacks.onTelemetryEvent?.({
+      type: "provider_failover",
+      provider: fallbackProvider,
+      message: `Failing over from ${previousProvider} to ${fallbackProvider}: ${reason}`,
+      meta: {
+        fromProvider: previousProvider,
+        toProvider: fallbackProvider,
+        previousVoice,
+        reason,
+      },
+    });
 
     await this.teardownActiveAdapter();
     if (seq !== this.connectSeq || this.manualDisconnect) {
@@ -427,6 +449,23 @@ export class FailoverVoiceController {
         historyTurns:
           historyTurns.length > 0 ? historyTurns : this.lastConfig.historyTurns,
       });
+      if (seq === this.connectSeq && !this.manualDisconnect) {
+        const nextVoice = this.adapter?.activeVoice ?? null;
+        if (nextVoice && nextVoice !== previousVoice) {
+          this.callbacks.onTelemetryEvent?.({
+            type: "provider_failover",
+            provider: fallbackProvider,
+            message: `Voice changed on failover (${previousVoice ?? "unknown"} -> ${nextVoice})`,
+            meta: {
+              fromProvider: previousProvider,
+              toProvider: fallbackProvider,
+              previousVoice,
+              nextVoice,
+              voiceChanged: true,
+            },
+          });
+        }
+      }
     } catch (err) {
       if (seq === this.connectSeq && !this.manualDisconnect) {
         const errorObj =
@@ -510,6 +549,7 @@ export interface UseVoiceSessionOptions {
   sessionId?: string;
   telemetry?: VoiceTelemetryCollector;
   onTranscript?: (event: VoiceTranscriptEvent) => void;
+  onTranscriptRetract?: (event: VoiceTranscriptRetractEvent) => void;
   onEmotion?: (event: VoiceEmotionEvent) => void;
   onLatency?: (latencyMs: number) => void;
   onFailover?: (nextProvider: VoiceProvider, reason: string) => void;
@@ -599,6 +639,7 @@ export function useVoiceSession(
     sessionId = "voice-session",
     telemetry: externalTelemetry,
     onTranscript,
+    onTranscriptRetract,
     onEmotion,
     onLatency,
     onFailover,
@@ -705,6 +746,7 @@ export function useVoiceSession(
     sessionId,
     telemetryCollector,
     onTranscript,
+    onTranscriptRetract,
     onEmotion,
     onLatency,
     onFailover,
@@ -719,6 +761,7 @@ export function useVoiceSession(
       sessionId,
       telemetryCollector,
       onTranscript,
+      onTranscriptRetract,
       onEmotion,
       onLatency,
       onFailover,
@@ -731,6 +774,7 @@ export function useVoiceSession(
     sessionId,
     telemetryCollector,
     onTranscript,
+    onTranscriptRetract,
     onEmotion,
     onLatency,
     onFailover,
@@ -909,14 +953,16 @@ export function useVoiceSession(
           setError(null);
           callbacksRef.current.onFailover?.(nextProvider, reason);
         },
+        onTranscriptRetract: (evt) => {
+          setTranscript((prev) => prev.filter((item) => item.id !== evt.id));
+          callbacksRef.current.onTranscriptRetract?.(evt);
+        },
         onTranscript: (evt) => {
           let normalizedText = evt.text;
-          if (evt.speaker === "student" && evt.source === "voice") {
+          if (evt.speaker === "student") {
             const filtered = filterUserTranscript(evt.text);
             if (!filtered.accepted) {
-              if (evt.isFinal) {
-                setTranscript((prev) => prev.filter((item) => item.id !== evt.id));
-              }
+              setTranscript((prev) => prev.filter((item) => item.id !== evt.id));
               return;
             }
             normalizedText = filtered.text;
@@ -925,9 +971,7 @@ export function useVoiceSession(
           }
 
           if (isPlaceholderTranscriptText(normalizedText)) {
-            if (evt.isFinal) {
-              setTranscript((prev) => prev.filter((item) => item.id !== evt.id));
-            }
+            setTranscript((prev) => prev.filter((item) => item.id !== evt.id));
             return;
           }
 
