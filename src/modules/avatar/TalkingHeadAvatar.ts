@@ -1,24 +1,30 @@
 import { TalkingHead } from '@met4citizen/talkinghead';
-import type {
-  AvatarConfig,
-  AvatarController,
-  AvatarGesture,
-  AvatarMood,
-  EmotionEvent,
-  LipSyncBands,
+import {
+  normalizeDifficultyIntensity,
+  type AvatarConfig,
+  type AvatarController,
+  type AvatarGesture,
+  type AvatarIdleProfile,
+  type AvatarMood,
+  type EmotionEvent,
+  type LipSyncBands,
 } from './types';
 
 /**
  * AvatarController implemented with TalkingHead (three.js).
  *
- * Lip-sync: the OpenAI Realtime API gives us audio but no word timings or visemes,
- * so we analyse the audio ourselves (loudness + rough spectrum) every frame and
- * drive the mouth blendshapes directly. Looks convincing at demo distance and
- * adds zero latency.
+ * Features:
+ * - Zero-latency 3-band spectral + transcript-cue multi-viseme lip-sync
+ * - Automatic decay tail & hysteresis for zero-jitter mouth closure
+ * - Lifelike idle engine: randomized blink cadence (with double-blinks),
+ *   organic breathing, subtle head micro-sway, and smooth gaze micro-saccades
+ * - Seamless crossfades between speech visemes and facial/head gestures
+ * - Strict morph-target clamping and full WebGL/timer cleanup on dispose()
  */
 export class TalkingHeadAvatar implements AvatarController {
   private head: TalkingHead | null = null;
   private readonly container: HTMLElement;
+  private disposed = false;
 
   // audio analysis
   private ctx: AudioContext | null = null;
@@ -28,6 +34,10 @@ export class TalkingHeadAvatar implements AvatarController {
   private timeBuf: Float32Array<ArrayBuffer> | null = null;
   private freqBuf: Uint8Array<ArrayBuffer> | null = null;
   private raf = 0;
+  private idleRaf = 0;
+  private lastIdleTickMs = 0;
+  private lastExternalBandMs = 0;
+
   private smoothed = 0;
   private smoothLow = 0;
   private smoothMid = 0;
@@ -55,6 +65,8 @@ export class TalkingHeadAvatar implements AvatarController {
     targets: readonly string[];
     rafId: number;
   } | null = null;
+  private activeHeadGestureUntilMs = 0;
+  private activeGazeGestureUntilMs = 0;
 
   // per-viseme co-articulation state
   private readonly visemeState: Record<MouthTarget, number> = {
@@ -74,6 +86,23 @@ export class TalkingHeadAvatar implements AvatarController {
   private smoothHeadPitch = 0;
   private smoothHeadYaw = 0;
 
+  // lifelike idle state (blinking, breathing, micro-sway, gaze)
+  private difficultyTension = 0;
+  private personaAge = 38;
+  private nextBlinkAtMs = 0;
+  private blinkStartedAtMs = 0;
+  private blinkDurationMs = 240;
+  private doubleBlinkPending = false;
+  private blinkOwned = false;
+  private idleHeadOwned = false;
+  private breathOwned = false;
+  private gazeOwned = false;
+  private gazeTargetX = 0;
+  private gazeTargetY = 0;
+  private gazeCurrentX = 0;
+  private gazeCurrentY = 0;
+  private nextGazeShiftAtMs = 0;
+
   // optional streaming transcript phoneme cue state
   private lastCueText = '';
   private cueTimestampMs = 0;
@@ -92,17 +121,19 @@ export class TalkingHeadAvatar implements AvatarController {
   }
 
   async load(config: AvatarConfig, onProgress?: (pct: number) => void): Promise<void> {
+    if (this.disposed) return;
+
     if (!this.head) {
       this.head = new TalkingHead(this.container, {
         ttsEndpoint: null, // we never use TalkingHead's own TTS
         lipsyncModules: [], // lip-sync is driven from audio, see tick()
         cameraView: config.cameraView ?? 'full',
         cameraRotateEnable: false,
-        avatarIdleEyeContact: 0.5,
-        avatarSpeakingEyeContact: 0.7,
+        avatarIdleEyeContact: 0.55,
+        avatarSpeakingEyeContact: 0.78,
         modelFPS: 30,
         // TalkingHead multiplies this by devicePixelRatio. Supersample lower-density displays.
-        modelPixelRatio: Math.max(1, Math.min(1.5, 2 / window.devicePixelRatio)),
+        modelPixelRatio: Math.max(1, Math.min(1.5, 2 / (window.devicePixelRatio || 1))),
         lightAmbientIntensity: 2,
         lightDirectColor: 0x8899cc,
       });
@@ -120,17 +151,25 @@ export class TalkingHeadAvatar implements AvatarController {
         lipsyncLang: 'en',
       },
       (ev: ProgressEvent) => {
-        if (ev.lengthComputable && onProgress) onProgress(Math.round((ev.loaded / ev.total) * 100));
+        if (!this.disposed && ev.lengthComputable && onProgress) {
+          onProgress(Math.round((ev.loaded / ev.total) * 100));
+        }
       },
     );
+
+    if (this.disposed) return;
     this.currentMood = null;
     this.setMood(config.mood ?? 'neutral');
+    this.scheduleNextBlink(performance.now());
+    this.scheduleNextGazeShift(performance.now());
+    this.startIdleLoop();
   }
 
   setMood(mood: AvatarMood, intensity = 1): void {
     const head = this.head;
-    if (!head) return;
-    const bucket = Math.max(1, Math.min(4, Math.round(intensity * 4))); // 1..4
+    if (!head || this.disposed) return;
+    const safeIntensity = clamp(Number.isFinite(intensity) ? intensity : 1, 0, 1);
+    const bucket = Math.max(1, Math.min(4, Math.round(safeIntensity * 4))); // 1..4
     // Weaker versions of a mood: same animations, facial baseline scaled down.
     const name = bucket === 4 ? mood : `${mood}__${bucket}`;
     if (bucket < 4 && !this.registeredMoods.has(name)) {
@@ -139,7 +178,9 @@ export class TalkingHeadAvatar implements AvatarController {
       const clone = deepClone(base);
       const f = bucket / 4;
       if (clone.baseline) {
-        for (const k of Object.keys(clone.baseline)) clone.baseline[k] *= f;
+        for (const k of Object.keys(clone.baseline)) {
+          clone.baseline[k] = clampMorph(k, clone.baseline[k] * f);
+        }
       }
       head.animMoods[name] = clone;
       this.registeredMoods.add(name);
@@ -152,32 +193,64 @@ export class TalkingHeadAvatar implements AvatarController {
     this.currentMood = mood;
   }
 
+  setIdleProfile(profile: AvatarIdleProfile): void {
+    if (this.disposed) return;
+    if (profile.difficultyIntensity !== undefined) {
+      this.difficultyTension = normalizeDifficultyIntensity(profile.difficultyIntensity);
+    }
+    if (profile.age !== undefined && Number.isFinite(profile.age)) {
+      this.personaAge = clamp(profile.age, 18, 95);
+    }
+  }
+
   playGesture(gesture: AvatarGesture, durationS?: number): void {
-    if (!this.head) return;
+    if (!this.head || this.disposed) return;
     const name = GESTURE_TO_ANIM[gesture];
+    const now = performance.now();
+
     if (MOUTH_BLOCKING_GESTURES.has(gesture)) {
       if (this.isSpeaking) {
         // Queue the latest mouth-blocking gesture until speech ends.
-        this.pendingFacialGesture = { gesture, durationS, queuedAt: performance.now() };
+        this.pendingFacialGesture = { gesture, durationS, queuedAt: now };
         return;
       }
       this.startFacialGesture(name, durationS);
       return;
     }
-    // Body/head-only gestures are safe during speech.
+
+    // Head/gaze gestures need realtime head/eye targets yielded so TalkingHead can animate them.
+    const animDef = this.head.animEmojis[name];
+    const naturalMs = animDef ? animDef.dt.reduce((sum, d) => sum + d, 0) : 1400;
+    const gestureMs =
+      durationS !== undefined && Number.isFinite(durationS)
+        ? Math.max(200, durationS * 1000)
+        : naturalMs;
+
+    if (gesture === 'nod' || gesture === 'shake_head' || gesture === 'look_away') {
+      this.activeHeadGestureUntilMs = now + gestureMs + 80;
+      this.releaseHeadMotion();
+    }
+    if (gesture === 'look_away') {
+      this.activeGazeGestureUntilMs = now + gestureMs + 80;
+      this.releaseGaze();
+    }
+
     this.head.playGesture(name, durationS ?? null);
   }
 
   setView(view: NonNullable<AvatarConfig['cameraView']>): void {
+    if (this.disposed) return;
     this.head?.setView(view);
   }
 
   applyEmotion(e: EmotionEvent): void {
+    if (this.disposed) return;
     this.setMood(e.mood, e.intensity ?? 1);
     if (e.gesture) this.playGesture(e.gesture);
   }
 
   attachAudioStream(stream: MediaStream): void {
+    if (this.disposed) return;
     const ctx = this.ensureAudio();
     this.detachSource();
     // Analyse only. Playback of the Realtime stream stays with the voice module's
@@ -188,6 +261,7 @@ export class TalkingHeadAvatar implements AvatarController {
   }
 
   attachAudioElement(el: HTMLMediaElement): void {
+    if (this.disposed) return;
     const ctx = this.ensureAudio();
     this.detachSource();
     // createMediaElementSource may only be called once per element.
@@ -212,7 +286,8 @@ export class TalkingHeadAvatar implements AvatarController {
   }
 
   setMouthLevel(level: number): void {
-    const clamped = clamp(level, 0, 1);
+    if (this.disposed) return;
+    const clamped = clamp(Number.isFinite(level) ? level : 0, 0, 1);
     const t = performance.now();
     // Synthesize gentle organic spectral balance when only scalar RMS is provided.
     const low = clamped * (0.45 + 0.25 * Math.sin(t / 190));
@@ -222,20 +297,50 @@ export class TalkingHeadAvatar implements AvatarController {
   }
 
   setAudioBands(bands: LipSyncBands, cueText?: string): void {
-    if (!this.head) return;
+    if (!this.head || this.disposed) return;
     const now = performance.now();
+    this.lastExternalBandMs = now;
     this.updateTranscriptCue(cueText, now);
     this.applyVisemeBands(bands, now);
   }
 
+  getTelemetrySnapshot(): {
+    isSpeaking: boolean;
+    activeGesture: string | null;
+    visemes: Record<string, number>;
+  } {
+    return {
+      isSpeaking: this.isSpeaking,
+      activeGesture: this.activeFacialGesture?.animName ?? null,
+      visemes: { ...this.visemeState },
+    };
+  }
+
   dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+
+    cancelAnimationFrame(this.idleRaf);
+    this.idleRaf = 0;
+
     this.clearActiveFacialGestureTimer();
     this.activeFacialGesture = null;
     this.pendingFacialGesture = null;
     this.clearGestureFadeOut(false);
+
     this.detachAudio();
+    this.releaseBlink();
+    this.releaseBreathing();
+    this.releaseGaze();
+    this.releaseHeadMotion();
+
     this.head?.dispose();
     this.head = null;
+
+    this.analyser = null;
+    this.timeBuf = null;
+    this.freqBuf = null;
+    this.source = null;
     void this.ctx?.close();
     this.ctx = null;
   }
@@ -265,18 +370,196 @@ export class TalkingHeadAvatar implements AvatarController {
   }
 
   private startLoop(): void {
-    if (this.raf) return;
+    if (this.raf || this.disposed) return;
     const loop = () => {
+      if (this.disposed) return;
       this.tick();
       this.raf = requestAnimationFrame(loop);
     };
     this.raf = requestAnimationFrame(loop);
   }
 
+  private startIdleLoop(): void {
+    if (this.idleRaf || this.disposed) return;
+    const loop = (now: number) => {
+      if (this.disposed || !this.head) return;
+      if (now - this.lastIdleTickMs >= 32) {
+        this.lastIdleTickMs = now;
+        this.tickIdle(now);
+      }
+      this.idleRaf = requestAnimationFrame(loop);
+    };
+    this.idleRaf = requestAnimationFrame(loop);
+  }
+
+  private tickIdle(now: number): void {
+    const head = this.head;
+    if (!head || this.disposed) return;
+
+    // 0) External band decay tail: if setAudioBands() stopped arriving, smoothly close mouth.
+    if (!this.raf && (this.mouthActive || this.speechMotionActive) && now - this.lastExternalBandMs > 55) {
+      this.applyVisemeBands(ZERO_BANDS, now);
+    }
+
+    const baseline = head.animMoods[this.activeMoodName]?.baseline ?? {};
+    const mt = head.mtAvatar;
+    const activeAnim = this.activeFacialGesture?.animName ?? null;
+    const ageFactor = clamp(1 - (this.personaAge - 35) / 140, 0.72, 1.15);
+
+    // 1) Natural blinking cadence (suppressed when facial pain/cough/sigh/yawn owns eyelids)
+    const blinkBlocked =
+      activeAnim !== null && BLINK_BLOCKING_ANIMS.has(activeAnim);
+    if (blinkBlocked) {
+      if (this.blinkOwned) this.releaseBlink();
+    } else {
+      this.updateIdleBlink(now, mt, baseline);
+    }
+
+    // 2) Organic breathing (suppressed when sigh/yawn/cough owns chestInhale)
+    const breathBlocked =
+      activeAnim !== null && BREATH_BLOCKING_ANIMS.has(activeAnim);
+    if (breathBlocked) {
+      if (this.breathOwned) this.releaseBreathing();
+    } else {
+      const breathHz = (0.21 + this.difficultyTension * 0.1) * ageFactor;
+      const breathPhase = (now / 1000) * breathHz * Math.PI * 2;
+      const breathDepth = 0.08 + this.difficultyTension * 0.06;
+      const breathVal = clamp(
+        (baseline.chestInhale ?? 0) + (0.5 + 0.5 * Math.sin(breathPhase)) * breathDepth,
+        0,
+        1,
+      );
+      const chest = mt.chestInhale;
+      if (chest) {
+        chest.realtime = breathVal;
+        chest.needsUpdate = true;
+        this.breathOwned = true;
+      }
+    }
+
+    // 3) Subtle head micro-sway when idle (yields to speech micro-motion & head gestures)
+    const headBlocked =
+      this.speechMotionActive ||
+      now < this.activeHeadGestureUntilMs ||
+      (activeAnim !== null && HEAD_BLOCKING_ANIMS.has(activeAnim));
+    if (headBlocked) {
+      if (this.idleHeadOwned) this.releaseHeadMotion();
+    } else {
+      const swayAmp = 0.016 * ageFactor * (1 + this.difficultyTension * 0.35);
+      const pitch = Math.sin(now / 1750) * swayAmp * 0.75 + Math.sin(now / 920) * swayAmp * 0.25;
+      const yaw = Math.sin(now / 2450) * swayAmp + Math.cos(now / 1380) * swayAmp * 0.3;
+      const roll = Math.sin(now / 3100) * swayAmp * 0.45;
+
+      setRealtimeTarget(mt.headRotateX, clamp((baseline.headRotateX ?? 0) + pitch, -0.45, 0.45));
+      setRealtimeTarget(mt.headRotateY, clamp((baseline.headRotateY ?? 0) + yaw, -0.45, 0.45));
+      setRealtimeTarget(mt.headRotateZ, clamp((baseline.headRotateZ ?? 0) + roll, -0.35, 0.35));
+      this.idleHeadOwned = true;
+    }
+
+    // 4) Smooth gaze tracking & micro-saccades (yields to look_away)
+    if (now < this.activeGazeGestureUntilMs) {
+      if (this.gazeOwned) this.releaseGaze();
+    } else {
+      this.updateIdleGaze(now, mt, baseline);
+    }
+  }
+
+  private updateIdleBlink(
+    now: number,
+    mt: TalkingHead['mtAvatar'],
+    baseline: Record<string, number>,
+  ): void {
+    if (this.blinkStartedAtMs === 0 && now >= this.nextBlinkAtMs) {
+      this.blinkStartedAtMs = now;
+      this.blinkDurationMs = 210 + Math.random() * 65;
+    }
+
+    let blinkAmount = 0;
+    if (this.blinkStartedAtMs > 0) {
+      const elapsed = now - this.blinkStartedAtMs;
+      if (elapsed >= this.blinkDurationMs) {
+        this.blinkStartedAtMs = 0;
+        if (this.doubleBlinkPending) {
+          this.doubleBlinkPending = false;
+          this.nextBlinkAtMs = now + 120 + Math.random() * 70;
+        } else {
+          this.scheduleNextBlink(now);
+        }
+      } else {
+        const p = elapsed / this.blinkDurationMs;
+        blinkAmount = Math.sin(Math.PI * clamp(p, 0, 1));
+      }
+    }
+
+    const baseL = baseline.eyeBlinkLeft ?? 0;
+    const baseR = baseline.eyeBlinkRight ?? 0;
+    if (blinkAmount > 0.005 || this.blinkOwned) {
+      setRealtimeTarget(mt.eyeBlinkLeft, clamp(Math.max(baseL, blinkAmount), 0, 1));
+      setRealtimeTarget(mt.eyeBlinkRight, clamp(Math.max(baseR, blinkAmount), 0, 1));
+      this.blinkOwned = blinkAmount > 0.005;
+      if (!this.blinkOwned) {
+        this.releaseBlink();
+      }
+    }
+  }
+
+  private scheduleNextBlink(now: number): void {
+    const tensionScale = 1 - this.difficultyTension * 0.32;
+    const baseInterval = (2400 + Math.random() * 3200) * tensionScale;
+    this.nextBlinkAtMs = now + baseInterval;
+    this.doubleBlinkPending = Math.random() < 0.16;
+  }
+
+  private updateIdleGaze(
+    now: number,
+    mt: TalkingHead['mtAvatar'],
+    baseline: Record<string, number>,
+  ): void {
+    if (now >= this.nextGazeShiftAtMs) {
+      this.scheduleNextGazeShift(now);
+    }
+
+    // Smooth exponential interpolation for zero-snap gaze shifts
+    this.gazeCurrentX += (this.gazeTargetX - this.gazeCurrentX) * 0.09;
+    this.gazeCurrentY += (this.gazeTargetY - this.gazeCurrentY) * 0.09;
+
+    setRealtimeTarget(
+      mt.eyesRotateX,
+      clamp((baseline.eyesRotateX ?? 0) + this.gazeCurrentX, -0.4, 0.4),
+    );
+    setRealtimeTarget(
+      mt.eyesRotateY,
+      clamp((baseline.eyesRotateY ?? 0) + this.gazeCurrentY, -0.5, 0.5),
+    );
+    this.gazeOwned = true;
+  }
+
+  private scheduleNextGazeShift(now: number): void {
+    const anxiousMood = this.currentMood === 'anxious' || this.currentMood === 'fear' || this.currentMood === 'tired';
+    const aversion = clamp(this.difficultyTension * 0.45 + (anxiousMood ? 0.35 : 0), 0, 0.8);
+
+    if (this.isSpeaking && Math.random() > aversion * 0.5) {
+      // Focused eye contact with subtle micro-saccade while speaking
+      this.gazeTargetX = (Math.random() - 0.5) * 0.05;
+      this.gazeTargetY = (Math.random() - 0.5) * 0.06;
+      this.nextGazeShiftAtMs = now + 1800 + Math.random() * 2200;
+    } else if (Math.random() < 0.35 + aversion * 0.45) {
+      // Natural brief glance away / downward thought
+      this.gazeTargetX = 0.04 + Math.random() * 0.12;
+      this.gazeTargetY = (Math.random() > 0.5 ? 1 : -1) * (0.12 + Math.random() * 0.18);
+      this.nextGazeShiftAtMs = now + 1200 + Math.random() * 1800;
+    } else {
+      // Return to calm eye contact
+      this.gazeTargetX = (Math.random() - 0.5) * 0.04;
+      this.gazeTargetY = (Math.random() - 0.5) * 0.05;
+      this.nextGazeShiftAtMs = now + 2200 + Math.random() * 2600;
+    }
+  }
+
   private tick(): void {
     const head = this.head;
     const an = this.analyser;
-    if (!head || !an || !this.timeBuf || !this.freqBuf || !this.ctx) return;
+    if (!head || !an || !this.timeBuf || !this.freqBuf || !this.ctx || this.disposed) return;
 
     // 1) loudness -> overall speech envelope
     an.getFloatTimeDomainData(this.timeBuf);
@@ -298,13 +581,18 @@ export class TalkingHeadAvatar implements AvatarController {
 
   private applyVisemeBands(bands: LipSyncBands, now: number): void {
     const head = this.head;
-    if (!head) return;
+    if (!head || this.disposed) return;
+
+    const safeRms = Number.isFinite(bands.rms) ? bands.rms : 0;
+    const safeLow = Number.isFinite(bands.low) ? bands.low : 0;
+    const safeMid = Number.isFinite(bands.mid) ? bands.mid : 0;
+    const safeHigh = Number.isFinite(bands.high) ? bands.high : 0;
 
     // Noise-gate / deadzone on incoming bands so micro-noise never holds the jaw open.
-    const gatedRms = gateAndRescale(bands.rms, BAND_NOISE_FLOOR);
-    const gatedLow = gatedRms === 0 ? 0 : gateAndRescale(bands.low, BAND_NOISE_FLOOR * 0.75);
-    const gatedMid = gatedRms === 0 ? 0 : gateAndRescale(bands.mid, BAND_NOISE_FLOOR * 0.75);
-    const gatedHigh = gatedRms === 0 ? 0 : gateAndRescale(bands.high, BAND_NOISE_FLOOR * 0.6);
+    const gatedRms = gateAndRescale(safeRms, BAND_NOISE_FLOOR);
+    const gatedLow = gatedRms === 0 ? 0 : gateAndRescale(safeLow, BAND_NOISE_FLOOR * 0.75);
+    const gatedMid = gatedRms === 0 ? 0 : gateAndRescale(safeMid, BAND_NOISE_FLOOR * 0.75);
+    const gatedHigh = gatedRms === 0 ? 0 : gateAndRescale(safeHigh, BAND_NOISE_FLOOR * 0.6);
 
     // Tuned asymmetric smoothing: fast attack (~0.52), snappy release (~0.38) for syllable dips.
     this.smoothed = smoothAsymmetric(this.smoothed, gatedRms, AUDIO_ATTACK, AUDIO_RELEASE);
@@ -318,7 +606,8 @@ export class TalkingHeadAvatar implements AvatarController {
     if (gatedHigh === 0 && this.smoothHigh < 0.015) this.smoothHigh = 0;
 
     const open = this.smoothed;
-    const isSilent = open < 0.025;
+    // Hysteresis threshold prevents jittery oscillation around the silence boundary.
+    const isSilent = this.isSpeaking ? open < 0.022 : open < 0.036;
 
     let targets: Record<MouthTarget, number>;
     if (isSilent) {
@@ -391,7 +680,11 @@ export class TalkingHeadAvatar implements AvatarController {
     // Second-stage per-viseme co-articulation smoothing: smooth vowels, fast closure on dips
     let maxActive = 0;
     for (const name of MOUTH_TARGETS) {
-      const next = smoothAsymmetric(this.visemeState[name], targets[name], VISEME_ATTACK, VISEME_RELEASE);
+      const next = clamp(
+        smoothAsymmetric(this.visemeState[name], targets[name], VISEME_ATTACK, VISEME_RELEASE),
+        0,
+        1,
+      );
       this.visemeState[name] = next < 0.008 && targets[name] === 0 ? 0 : next;
       if (this.visemeState[name] > maxActive) maxActive = this.visemeState[name];
     }
@@ -413,7 +706,7 @@ export class TalkingHeadAvatar implements AvatarController {
     isSilent: boolean,
   ): void {
     const head = this.head;
-    if (!head) return;
+    if (!head || this.disposed) return;
 
     const targetBrow = isSilent ? 0 : clamp((open * 0.55 + midEnergy * 0.45) * 0.14, 0, 0.14);
     const targetPitch = isSilent ? 0 : Math.sin(now / 430) * 0.032 * open;
@@ -435,19 +728,22 @@ export class TalkingHeadAvatar implements AvatarController {
 
     const baseline = head.animMoods[this.activeMoodName]?.baseline ?? {};
     const mt = head.mtAvatar;
-    const motionValues: Record<SpeechMotionTarget, number> = {
+    const yieldHead = now < this.activeHeadGestureUntilMs;
+
+    const motionValues: Partial<Record<SpeechMotionTarget, number>> = {
       browInnerUp: clamp((baseline.browInnerUp ?? 0) + this.smoothBrowLift, 0, 1),
       browOuterUpLeft: clamp((baseline.browOuterUpLeft ?? 0) + this.smoothBrowLift * 0.65, 0, 1),
       browOuterUpRight: clamp((baseline.browOuterUpRight ?? 0) + this.smoothBrowLift * 0.65, 0, 1),
-      headRotateX: clamp((baseline.headRotateX ?? 0) + this.smoothHeadPitch, -0.45, 0.45),
-      headRotateY: clamp((baseline.headRotateY ?? 0) + this.smoothHeadYaw, -0.45, 0.45),
     };
 
+    if (!yieldHead) {
+      motionValues.headRotateX = clamp((baseline.headRotateX ?? 0) + this.smoothHeadPitch, -0.45, 0.45);
+      motionValues.headRotateY = clamp((baseline.headRotateY ?? 0) + this.smoothHeadYaw, -0.45, 0.45);
+    }
+
     for (const [name, v] of Object.entries(motionValues)) {
-      const t = mt[name];
-      if (!t) continue;
-      t.realtime = v;
-      t.needsUpdate = true;
+      if (v === undefined) continue;
+      setRealtimeTarget(mt[name], v);
     }
     this.speechMotionActive = true;
   }
@@ -478,12 +774,10 @@ export class TalkingHeadAvatar implements AvatarController {
   }
 
   private setMouth(values: Record<string, number>): void {
-    const mt = this.head!.mtAvatar;
+    const mt = this.head?.mtAvatar;
+    if (!mt) return;
     for (const [name, v] of Object.entries(values)) {
-      const t = mt[name];
-      if (!t) continue;
-      t.realtime = v;
-      t.needsUpdate = true;
+      setRealtimeTarget(mt[name], clamp(v, 0, 1));
     }
     this.mouthActive = true;
   }
@@ -491,6 +785,7 @@ export class TalkingHeadAvatar implements AvatarController {
   private handleSpeechStarted(): void {
     if (this.isSpeaking) return;
     this.isSpeaking = true;
+    this.scheduleNextGazeShift(performance.now());
     if (this.activeFacialGesture) {
       this.cancelActiveFacialGesture(GESTURE_INTERRUPT_FADE_MS);
     }
@@ -499,6 +794,7 @@ export class TalkingHeadAvatar implements AvatarController {
   private handleSpeechEnded(now: number): void {
     if (!this.isSpeaking) return;
     this.isSpeaking = false;
+    this.scheduleNextGazeShift(now);
     const pending = this.pendingFacialGesture;
     this.pendingFacialGesture = null;
     if (pending && now - pending.queuedAt < PENDING_GESTURE_MAX_AGE_MS) {
@@ -508,7 +804,7 @@ export class TalkingHeadAvatar implements AvatarController {
 
   private startFacialGesture(animName: string, durationS?: number): void {
     const head = this.head;
-    if (!head) return;
+    if (!head || this.disposed) return;
 
     if (this.activeFacialGesture) {
       this.cancelActiveFacialGesture(80);
@@ -533,7 +829,7 @@ export class TalkingHeadAvatar implements AvatarController {
   }
 
   private finishFacialGesture(animName: string): void {
-    if (this.activeFacialGesture?.animName !== animName || !this.head) return;
+    if (this.disposed || this.activeFacialGesture?.animName !== animName || !this.head) return;
     const { targets } = this.activeFacialGesture;
     this.clearActiveFacialGestureTimer();
     this.activeFacialGesture = null;
@@ -541,15 +837,12 @@ export class TalkingHeadAvatar implements AvatarController {
     const mt = this.head.mtAvatar;
     for (const name of targets) {
       if (this.mouthActive && MOUTH_TARGET_SET.has(name)) continue;
-      const t = mt[name];
-      if (!t) continue;
-      t.realtime = null;
-      t.needsUpdate = true;
+      releaseRealtimeTarget(mt[name]);
     }
   }
 
   private cancelActiveFacialGesture(fadeMs = GESTURE_INTERRUPT_FADE_MS): void {
-    if (!this.activeFacialGesture || !this.head) return;
+    if (this.disposed || !this.activeFacialGesture || !this.head) return;
     const { targets } = this.activeFacialGesture;
     this.clearActiveFacialGestureTimer();
     this.activeFacialGesture = null;
@@ -563,7 +856,7 @@ export class TalkingHeadAvatar implements AvatarController {
       if (MOUTH_TARGET_SET.has(name)) continue;
       const t = mt[name];
       if (!t) continue;
-      from[name] = t.value ?? 0;
+      from[name] = clampMorph(name, t.value ?? 0);
       fadeTargets.push(name);
     }
 
@@ -572,7 +865,7 @@ export class TalkingHeadAvatar implements AvatarController {
     this.clearGestureFadeOut(false);
     const startedAt = performance.now();
     const step = () => {
-      if (!this.head || !this.gestureFadeOut) return;
+      if (this.disposed || !this.head || !this.gestureFadeOut) return;
       const elapsed = performance.now() - this.gestureFadeOut.startedAt;
       const progress = clamp(elapsed / this.gestureFadeOut.durationMs, 0, 1);
       const baseline = this.head.animMoods[this.activeMoodName]?.baseline ?? {};
@@ -582,13 +875,11 @@ export class TalkingHeadAvatar implements AvatarController {
         const t = avatarMt[name];
         if (!t) continue;
         if (progress >= 1) {
-          t.realtime = null;
-          t.needsUpdate = true;
+          releaseRealtimeTarget(t);
         } else {
           const startVal = this.gestureFadeOut.from[name] ?? 0;
           const endVal = baseline[name] ?? 0;
-          t.realtime = startVal + (endVal - startVal) * progress;
-          t.needsUpdate = true;
+          setRealtimeTarget(t, clampMorph(name, startVal + (endVal - startVal) * progress));
         }
       }
 
@@ -621,22 +912,44 @@ export class TalkingHeadAvatar implements AvatarController {
     if (releaseTargets && this.head) {
       const mt = this.head.mtAvatar;
       for (const name of this.gestureFadeOut.targets) {
-        const t = mt[name];
-        if (!t) continue;
-        t.realtime = null;
-        t.needsUpdate = true;
+        releaseRealtimeTarget(mt[name]);
       }
     }
     this.gestureFadeOut = null;
   }
 
+  private releaseBlink(): void {
+    if (!this.head) return;
+    releaseRealtimeTarget(this.head.mtAvatar.eyeBlinkLeft);
+    releaseRealtimeTarget(this.head.mtAvatar.eyeBlinkRight);
+    this.blinkOwned = false;
+  }
+
+  private releaseBreathing(): void {
+    if (!this.head) return;
+    releaseRealtimeTarget(this.head.mtAvatar.chestInhale);
+    this.breathOwned = false;
+  }
+
+  private releaseHeadMotion(): void {
+    if (!this.head) return;
+    releaseRealtimeTarget(this.head.mtAvatar.headRotateX);
+    releaseRealtimeTarget(this.head.mtAvatar.headRotateY);
+    releaseRealtimeTarget(this.head.mtAvatar.headRotateZ);
+    this.idleHeadOwned = false;
+  }
+
+  private releaseGaze(): void {
+    if (!this.head) return;
+    releaseRealtimeTarget(this.head.mtAvatar.eyesRotateX);
+    releaseRealtimeTarget(this.head.mtAvatar.eyesRotateY);
+    this.gazeOwned = false;
+  }
+
   private releaseSpeechMotion(): void {
     if (!this.speechMotionActive || !this.head) return;
     for (const name of SPEECH_MOTION_TARGETS) {
-      const t = this.head.mtAvatar[name];
-      if (!t) continue;
-      t.realtime = null;
-      t.needsUpdate = true;
+      releaseRealtimeTarget(this.head.mtAvatar[name]);
     }
     this.speechMotionActive = false;
   }
@@ -645,10 +958,7 @@ export class TalkingHeadAvatar implements AvatarController {
     this.releaseSpeechMotion();
     if (!this.mouthActive || !this.head) return;
     for (const name of MOUTH_TARGETS) {
-      const t = this.head.mtAvatar[name];
-      if (!t) continue;
-      t.realtime = null;
-      t.needsUpdate = true;
+      releaseRealtimeTarget(this.head.mtAvatar[name]);
       this.visemeState[name] = 0;
     }
     this.mouthActive = false;
@@ -657,6 +967,7 @@ export class TalkingHeadAvatar implements AvatarController {
 
 // ---------------------------------------------------------------- helpers
 
+const ZERO_BANDS: LipSyncBands = { rms: 0, low: 0, mid: 0, high: 0 };
 const BAND_NOISE_FLOOR = 0.04;
 const AUDIO_ATTACK = 0.52;
 const AUDIO_RELEASE = 0.38;
@@ -682,6 +993,9 @@ type MouthTarget = (typeof MOUTH_TARGETS)[number];
 const MOUTH_TARGET_SET = new Set<string>(MOUTH_TARGETS);
 
 const MOUTH_BLOCKING_GESTURES = new Set<AvatarGesture>(['grimace', 'wince', 'cough', 'sigh']);
+const BLINK_BLOCKING_ANIMS = new Set<string>(['vip_grimace', 'vip_wince', 'vip_cough', 'vip_sigh', 'vip_yawn']);
+const BREATH_BLOCKING_ANIMS = new Set<string>(['vip_cough', 'vip_sigh', 'vip_yawn']);
+const HEAD_BLOCKING_ANIMS = new Set<string>(['vip_wince', 'vip_cough', 'vip_sigh', 'vip_yawn']);
 
 const FACIAL_ANIM_TARGETS: Record<string, readonly string[]> = {
   vip_grimace: [
@@ -755,6 +1069,26 @@ interface PhonemeCueBias {
 }
 
 const ZERO_CUE_BIAS: PhonemeCueBias = { round: 0, spread: 0, hiss: 0, closed: 0 };
+
+function setRealtimeTarget(target: { realtime: number | null; needsUpdate: boolean } | undefined, value: number): void {
+  if (!target || !Number.isFinite(value)) return;
+  target.realtime = value;
+  target.needsUpdate = true;
+}
+
+function releaseRealtimeTarget(target: { realtime: number | null; needsUpdate: boolean } | undefined): void {
+  if (!target) return;
+  target.realtime = null;
+  target.needsUpdate = true;
+}
+
+function clampMorph(name: string, value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  if (name.startsWith('headRotate') || name.startsWith('bodyRotate') || name.startsWith('eyesRotate')) {
+    return clamp(value, -0.5, 0.5);
+  }
+  return clamp(value, 0, 1);
+}
 
 function smoothAsymmetric(prev: number, target: number, attack: number, release: number): number {
   const alpha = target > prev ? attack : release;
