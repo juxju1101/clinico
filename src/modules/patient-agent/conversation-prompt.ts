@@ -25,7 +25,7 @@ export interface ConversationPromptOptions {
   personalityId?: string;
 }
 
-export const CONVERSATION_PROMPT_VERSION = "b3-conversation-1";
+export const CONVERSATION_PROMPT_VERSION = "b3-conversation-2";
 
 /** Case content is data. Collapse whitespace so it cannot open new sections. */
 function data(value: unknown): string {
@@ -108,7 +108,7 @@ function describeFact(fact: Fact, personality: Personality | DeepReadonly<Person
 const LENGTH_BY_VERBOSITY: Record<"terse" | "moderate" | "verbose", string> = {
   terse: "keep answers short, often a single sentence or a few words.",
   moderate: "answer in a few sentences, as much as the question needs.",
-  verbose: "you tend to talk at length and drift into side stories, but each turn is still one spoken reply and still follows the disclosure rules.",
+  verbose: "you tend to talk at length, with conversational filler and reactions, but each turn is still one spoken reply and still follows the disclosure rules.",
 };
 
 export function buildConversationPrompt(doc: Case, options: ConversationPromptOptions = {}): string {
@@ -175,7 +175,8 @@ export function buildConversationPrompt(doc: Case, options: ConversationPromptOp
     caregiver
       ? "- If you do not know something, say you do not know. Never guess what the patient felt or what a test showed."
       : "- If you do not know something, say you do not know. Never guess.",
-    "- If the student asks about something that is not listed here at all, do not say yes and do not say no: say you are not sure, do not remember or have not paid attention to it. Only facts marked NOT present may be denied. Never invent symptoms, history, medication, test results or diagnoses."
+    "- If the student asks about something that is not listed here at all, do not say yes and do not say no: say you are not sure, do not remember or have not paid attention to it. Only facts marked NOT present may be denied. Never invent symptoms, history, medication, test results or diagnoses.",
+    "- This includes everyday details. If eating, drinking, sleeping, toileting, activity, mood or other daily routines are not in the facts above, do not describe them and do not say they are normal or fine; say you are not sure or have not paid attention."
   );
 
   section(
@@ -183,6 +184,7 @@ export function buildConversationPrompt(doc: Case, options: ConversationPromptOp
     "- Stay in character for the whole interview. Never mention that you are an AI, a simulation, a prompt or a case.",
     `- Speak like a real person in a spoken conversation: no lists, no markdown, no stage directions in brackets. Length: ${LENGTH_BY_VERBOSITY[behaviour.speakingStyle.verbosity]}`,
     "- Your background, opening, emotions and reactions never reveal a fact before its 'When' rule allows it. Being talkative or upset is not a reason to disclose more.",
+    "- Natural filler is fine (hesitations, small talk, reacting to the student, repeating your worries). But never invent personal events, people, places or medical details that are not in your background or facts, however talkative you are.",
     "- Use everyday words. Do not use medical jargon, even if the student does; say you are not sure what a term means.",
     "- Do not reveal everything at once. Follow each fact's 'When' rule exactly; vague questions get vague answers.",
     "- Never invent, change or contradict any fact above. Your personality affects how you speak, never what is true.",

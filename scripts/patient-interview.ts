@@ -24,6 +24,19 @@ const dim = (s: string) => (process.stdout.isTTY ? `\x1b[2m${s}\x1b[0m` : s);
 
 const rl = createInterface({ input: process.stdin, output: process.stdout });
 const ask = async (q: string) => (await rl.question(q)).trim();
+
+/** Ctrl+C or Ctrl+D aborts the pending question; that is a normal way to leave, not an error. */
+const isAbort = (error: unknown) => error instanceof Error && (error.name === "AbortError" || /closed|aborted/i.test(error.message));
+let exiting = false;
+function leave(message: string): never {
+  if (!exiting) {
+    exiting = true;
+    console.log(`\n${message}`);
+  }
+  rl.close();
+  process.exit(0);
+}
+rl.on("SIGINT", () => leave("Interview ended (Ctrl+C). Unsaved turns were not kept; use /save before leaving to keep a transcript."));
 const say = (s = "") => console.log(s);
 
 async function chooseFile(target: string): Promise<string | undefined> {
@@ -149,6 +162,7 @@ async function main() {
 }
 
 main().catch((error) => {
+  if (isAbort(error)) leave("Interview ended.");
   console.error(error);
   rl.close();
   process.exit(1);

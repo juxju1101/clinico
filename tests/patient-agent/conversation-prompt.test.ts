@@ -218,6 +218,30 @@ describe("caregiver negatives and response length", () => {
   });
 });
 
+describe("no invented facts (b3-conversation-2)", () => {
+  test("the prompt version was incremented", async () => {
+    const { CONVERSATION_PROMPT_VERSION } = await import("../../src/modules/patient-agent");
+    assert.equal(CONVERSATION_PROMPT_VERSION, "b3-conversation-2");
+  });
+
+  test("unspecified daily activities are neither described nor assumed normal", () => {
+    for (const doc of [baseCase(), loadFixture("infant-caregiver-interview.json")]) {
+      const text = prompt(doc);
+      assert.ok(text.includes("If eating, drinking, sleeping, toileting, activity, mood or other daily routines are not in the facts above"));
+      assert.ok(text.includes("do not describe them and do not say they are normal or fine"));
+    }
+  });
+
+  test("filler is allowed, but invented events and medical details are not, even for verbose speakers", () => {
+    const doc: any = baseCase();
+    doc.personalities[0].behaviour.speakingStyle.verbosity = "verbose";
+    const text = prompt(doc);
+    assert.ok(text.includes("Natural filler is fine"));
+    assert.ok(text.includes("never invent personal events, people, places or medical details that are not in your background or facts, however talkative you are"));
+    assert.ok(!text.includes("side stories"), "verbose speakers are no longer invited to tell side stories");
+  });
+});
+
 describe("background, opening and reactions respect disclosure", () => {
   const text = prompt(loadFixture("chest-tightness-acs.json"));
 
