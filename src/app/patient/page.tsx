@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { DesktopPatientSessionView } from "@/components/desktop/DesktopPatientSessionView";
 import { ResponsiveView } from "@/components/layout/ResponsiveView";
 import { PatientSessionView } from "@/components/patient/PatientSessionView";
+
+export const metadata: Metadata = { title: "Consultation" };
 
 export default function PatientPage() {
   return (

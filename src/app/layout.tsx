@@ -23,8 +23,16 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Avelios KIS — Clinical Voice Simulation",
-  description: "Avelios Health KIS clinical voice simulation and anamnesis workspace",
+  title: { default: "Clinico — Clinical Simulation", template: "%s · Clinico" },
+  description: "Real-time clinical anamnesis and diagnostic simulation.",
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "any" },
+    ],
+    apple: "/apple-touch-icon.png",
+  },
+  manifest: "/manifest.webmanifest",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

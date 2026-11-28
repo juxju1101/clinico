@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { DesktopResultsView } from "@/components/desktop/DesktopResultsView";
 import { ResponsiveView } from "@/components/layout/ResponsiveView";
 import { MobileResultsView } from "@/components/results/MobileResultsView";
+
+export const metadata: Metadata = { title: "Evaluation" };
 
 export default function ResultsPage() {
   return (
