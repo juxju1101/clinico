@@ -28,7 +28,9 @@ export class TalkingHeadAvatar implements AvatarController {
   private freqBuf: Uint8Array<ArrayBuffer> | null = null;
   private raf = 0;
   private smoothed = 0;
-  private silentFrames = 0;
+  private quietMs = 0;
+  private previousFrame = 0;
+  private readonly mouth = new Float32Array(MOUTH_TARGETS.length);
   private mouthActive = false;
 
   private readonly registeredMoods = new Set<string>();
@@ -149,6 +151,8 @@ export class TalkingHeadAvatar implements AvatarController {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
     this.smoothed = 0;
+    this.quietMs = 0;
+    this.previousFrame = 0;
   }
 
   dispose(): void {
@@ -165,8 +169,10 @@ export class TalkingHeadAvatar implements AvatarController {
     if (!this.ctx) {
       this.ctx = new AudioContext();
       this.analyser = this.ctx.createAnalyser();
-      this.analyser.fftSize = 1024;
-      this.analyser.smoothingTimeConstant = 0.3;
+      this.analyser.fftSize = 2048;
+      this.analyser.smoothingTimeConstant = 0.12;
+      this.analyser.minDecibels = -90;
+      this.analyser.maxDecibels = -15;
       this.timeBuf = new Float32Array(this.analyser.fftSize);
       this.freqBuf = new Uint8Array(this.analyser.frequencyBinCount);
     }
@@ -185,66 +191,70 @@ export class TalkingHeadAvatar implements AvatarController {
 
   private startLoop(): void {
     if (this.raf) return;
-    const loop = () => {
-      this.tick();
+    const loop = (now: number) => {
+      this.tick(now);
       this.raf = requestAnimationFrame(loop);
     };
     this.raf = requestAnimationFrame(loop);
   }
 
-  private tick(): void {
+  private tick(now: number): void {
     const head = this.head;
     const an = this.analyser;
     if (!head || !an || !this.timeBuf || !this.freqBuf || !this.ctx) return;
 
-    // 1) loudness -> how far the mouth opens
+    const dt = this.previousFrame ? Math.min(now - this.previousFrame, 100) : 16.7;
+    this.previousFrame = now;
+
     an.getFloatTimeDomainData(this.timeBuf);
     let sum = 0;
-    for (let i = 0; i < this.timeBuf.length; i++) sum += this.timeBuf[i] * this.timeBuf[i];
-    const rms = Math.sqrt(sum / this.timeBuf.length);
-    const db = 20 * Math.log10(rms + 1e-8);
-    const target = clamp((db + 52) / 30, 0, 1); // ~-52 dB = closed, ~-22 dB = fully open
-    const k = target > this.smoothed ? 0.55 : 0.25; // fast attack, slower release
-    this.smoothed += (target - this.smoothed) * k;
-    const open = this.smoothed;
-
-    if (open < 0.04) {
-      if (++this.silentFrames > 12) this.releaseMouth(); // hand the face back to idle anims
+    for (const sample of this.timeBuf) sum += sample * sample;
+    const db = 10 * Math.log10(sum / this.timeBuf.length + 1e-12);
+    const target = clamp((db + 54) / 36, 0, 1);
+    const levelTau = target > this.smoothed ? 22 : 44;
+    this.smoothed += (target - this.smoothed) * (1 - Math.exp(-dt / levelTau));
+    this.quietMs = db < -53 ? this.quietMs + dt : 0;
+    if (this.quietMs > 120 && this.smoothed < 0.035) {
+      this.releaseMouth();
       return;
     }
-    this.silentFrames = 0;
 
-    // 2) rough spectrum -> mouth shape
     an.getByteFrequencyData(this.freqBuf);
     const hz = this.ctx.sampleRate / an.fftSize;
-    const low = band(this.freqBuf, hz, 100, 600);
-    const mid = band(this.freqBuf, hz, 600, 2500);
-    const high = band(this.freqBuf, hz, 3500, 8000);
-    const total = low + mid + high + 1e-6;
-    const round = clamp(((low / total) - 0.45) * 3, 0, 1); // dark vowels: o, u
-    const spread = clamp(((mid / total) - 0.35) * 3, 0, 1); // bright vowels: e, i
-    const hiss = clamp(((high / total) - 0.15) * 4, 0, 1); // s, f, sh
+    const voicing = band(this.freqBuf, hz, 95, 420);
+    const lowFormant = band(this.freqBuf, hz, 420, 950);
+    const upperFormants = band(this.freqBuf, hz, 950, 2900);
+    const friction = band(this.freqBuf, hz, 3000, 8000);
 
-    const wobble = 0.9 + 0.1 * Math.sin(performance.now() / 70);
-    this.setMouth({
-      jawOpen: open * 0.3,
-      viseme_aa: open * (1 - round) * (1 - hiss) * 0.85 * wobble,
-      viseme_O: open * round * 0.8,
-      viseme_U: open * round * 0.3,
-      viseme_E: open * spread * 0.5,
-      viseme_I: open * spread * 0.3,
-      viseme_SS: open * hiss * 0.7,
-      viseme_FF: open * hiss * 0.25,
-    });
-  }
+    // Estimate articulation from the spectral envelope. Cross-fade shape weights
+    // so consonants can narrow the mouth without a hard cut between poses.
+    const vowelBody = Math.max(voicing, lowFormant, upperFormants, 1);
+    const hiss = clamp((friction / vowelBody - 0.48) * 2.4, 0, 1);
+    const round = clamp((lowFormant - upperFormants + 15) / 65, 0, 1);
+    const spread = clamp((upperFormants - lowFormant + 10) / 65, 0, 1);
+    const opening = clamp((lowFormant / Math.max(voicing, 1) - 0.32) * 1.35, 0, 1);
+    const vowel = this.smoothed * (1 - hiss);
+    const tight = this.smoothed * hiss;
+    const weights = [
+      vowel * (0.075 + 0.21 * opening),
+      vowel * opening * (1 - round * 0.75) * 0.58,
+      vowel * spread * opening * 0.56,
+      vowel * spread * (1 - opening * 0.65) * 0.55,
+      vowel * round * opening * 0.65,
+      vowel * round * (1 - opening * 0.72) * 0.57,
+      tight * 0.68,
+      tight * (1 - opening * 0.7) * 0.2,
+    ];
 
-  private setMouth(values: Record<string, number>): void {
-    const mt = this.head!.mtAvatar;
-    for (const [name, v] of Object.entries(values)) {
-      const t = mt[name];
-      if (!t) continue;
-      t.realtime = v;
-      t.needsUpdate = true;
+    if (target === 0 && !this.mouthActive) return;
+
+    const blend = 1 - Math.exp(-dt / 36);
+    for (const [index, name] of MOUTH_TARGETS.entries()) {
+      this.mouth[index] += (weights[index] - this.mouth[index]) * blend;
+      const morph = head.mtAvatar[name];
+      if (!morph) continue;
+      morph.realtime = this.mouth[index];
+      morph.needsUpdate = true;
     }
     this.mouthActive = true;
   }
@@ -257,6 +267,7 @@ export class TalkingHeadAvatar implements AvatarController {
       t.realtime = null;
       t.needsUpdate = true;
     }
+    this.mouth.fill(0);
     this.mouthActive = false;
   }
 }

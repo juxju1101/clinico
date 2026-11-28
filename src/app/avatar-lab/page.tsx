@@ -33,6 +33,7 @@ function AvatarLabControls() {
   const [mood, setMood] = useState<AvatarMood>('neutral');
   const [intensity, setIntensity] = useState(1);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [audioRate, setAudioRate] = useState(0.85);
   const [micPending, setMicPending] = useState(false);
   const [micOn, setMicOn] = useState(false);
   const [eventJson, setEventJson] = useState(JSON.stringify(SAMPLE_EVENT, null, 2));
@@ -57,6 +58,14 @@ function AvatarLabControls() {
   useEffect(() => {
     if (audioUrl) return () => URL.revokeObjectURL(audioUrl);
   }, [audioUrl]);
+
+  useEffect(() => {
+    const audio = audioEl.current;
+    if (!audio) return;
+    audio.defaultPlaybackRate = audioRate;
+    audio.playbackRate = audioRate;
+    audio.preservesPitch = true;
+  }, [audioRate, audioUrl]);
 
   // level meter
   useEffect(() => {
@@ -151,6 +160,7 @@ function AvatarLabControls() {
               onReady={(a) => {
                 avatar.current = a;
                 if (micStream.current) a.attachAudioStream(micStream.current);
+                else if (audioEl.current && !audioEl.current.paused) a.attachAudioElement(audioEl.current);
                 a.setMood(mood, intensity);
                 say('Loaded Brunette');
               }}
@@ -233,16 +243,30 @@ function AvatarLabControls() {
                 )}
               </div>
               {audioUrl && (
-                <audio
-                  className="w-full"
-                  ref={audioEl}
-                  src={audioUrl}
-                  controls
-                  onPlay={() => {
-                  stopMic();
-                  if (audioEl.current) avatar.current?.attachAudioElement(audioEl.current);
-                }}
-                />
+                <>
+                  <label className="flex items-center gap-2 text-sm text-vip-muted">
+                    Playback speed
+                    <select
+                      className="rounded-vip border border-vip-border bg-vip-surface-dark px-2 py-1 text-white"
+                      value={audioRate}
+                      onChange={(event) => setAudioRate(Number(event.target.value))}
+                    >
+                      <option value={0.7}>0.7×</option>
+                      <option value={0.85}>0.85×</option>
+                      <option value={1}>1×</option>
+                    </select>
+                  </label>
+                  <audio
+                    className="w-full"
+                    ref={audioEl}
+                    src={audioUrl}
+                    controls
+                    onPlay={(event) => {
+                      stopMic();
+                      avatar.current?.attachAudioElement(event.currentTarget);
+                    }}
+                  />
+                </>
               )}
               <p className="text-xs text-vip-muted [&_code]:text-vip-accent">
                 Real app: pass the Realtime API&apos;s remote <code>MediaStream</code> to <code>attachAudioStream()</code>.
