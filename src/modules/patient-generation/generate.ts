@@ -53,6 +53,17 @@ export interface Attempt {
   patch?: { applied: string[]; ignored: string[] };
 }
 
+export interface GenerationProgressEvent {
+  step: number;
+  totalSteps: number;
+  label: string;
+  elapsedMs: number;
+  attempt?: number;
+  mode?: "full" | "patch";
+}
+
+export const GENERATION_TOTAL_STEPS = 4;
+
 export interface GenerationOptions {
   llm: LlmClient;
   /** Validation attempts in total. Default 3. */
@@ -66,6 +77,8 @@ export interface GenerationOptions {
   seed?: string;
   /** Called as soon as each attempt finishes, before the next one starts. */
   onAttempt?: (attempt: Attempt) => void;
+  /** Called at each generation stage for live UI progress streaming. */
+  onProgress?: (event: GenerationProgressEvent) => void;
 }
 
 export type GenerationResult =
@@ -101,12 +114,26 @@ export async function generatePatientCase(
 ): Promise<GenerationResult> {
   const started = performance.now();
   const elapsed = () => Math.round(performance.now() - started);
+  const emitProgress = (
+    step: number,
+    label: string,
+    extra?: { attempt?: number; mode?: "full" | "patch" }
+  ) => {
+    options.onProgress?.({
+      step,
+      totalSteps: GENERATION_TOTAL_STEPS,
+      label,
+      elapsedMs: elapsed(),
+      ...extra,
+    });
+  };
 
   const parsedRequest = validateGenerationRequest(input);
   if (!parsedRequest.ok) {
     return { ok: false, reason: "invalid_request", issues: parsedRequest.issues, attempts: [], latencyMs: elapsed() };
   }
   const request = parsedRequest.request;
+  emitProgress(1, "Validating clinical parameters");
 
   const maxAttempts = options.maxAttempts ?? 3;
   const maxTransportRetries = options.maxTransportRetries ?? 2;
@@ -117,13 +144,27 @@ export async function generatePatientCase(
 
   const attempts: Attempt[] = [];
   let retry: RetryContext | undefined;
-  let nextPatch: { kind: PatchKind; issues: ValidationIssue[]; doc: unknown } | undefined;
+  let nextPatch:
+    | { kind: PatchKind; issues: ValidationIssue[]; doc: unknown; extraMissingAreas?: ValidationIssue[] }
+    | undefined;
   let lastIssues: ValidationIssue[] = [];
 
   for (let number = 1; number <= maxAttempts; number++) {
     const activePatch = nextPatch;
     nextPatch = undefined;
-    const prompt = activePatch ? buildPatchPrompt(activePatch.kind, activePatch.issues, activePatch.doc) : buildGenerationPrompt(request, retry);
+    const mode: "full" | "patch" = activePatch ? "patch" : "full";
+    emitProgress(
+      2,
+      activePatch
+        ? "Refining clinical history"
+        : number === 1
+          ? "Synthesizing clinical vignette"
+          : `Retrying clinical synthesis (attempt ${number})`,
+      { attempt: number, mode }
+    );
+    const prompt = activePatch
+      ? buildPatchPrompt(activePatch.kind, activePatch.issues, activePatch.doc, activePatch.extraMissingAreas)
+      : buildGenerationPrompt(request, retry);
     const attemptStart = performance.now();
     const record = (outcome: AttemptOutcome, extra: Partial<Attempt> = {}) => {
       const attempt: Attempt = {
@@ -134,7 +175,7 @@ export async function generatePatientCase(
         systemPrompt: prompt.system,
         userPrompt: prompt.user,
         issues: [],
-        mode: activePatch ? "patch" : "full",
+        mode,
         ...extra,
       };
       attempts.push(attempt);
@@ -169,6 +210,8 @@ export async function generatePatientCase(
       continue;
     }
 
+    emitProgress(3, "Building anamnesis domains", { attempt: number, mode });
+
     let parsed: unknown;
     try {
       parsed = JSON.parse(response.content);
@@ -192,8 +235,8 @@ export async function generatePatientCase(
       parsed = merged.doc;
       patchInfo = { applied: merged.applied, ignored: merged.ignored };
     }
-    // What a later full retry should see as "your previous answer": the merged case, not the patch.
-    const candidateJson = activePatch ? JSON.stringify(parsed) : response.content;
+    // Lazy serialization: only stringify merged doc when a full retry actually needs previousJson.
+    const getCandidateJson = () => (activePatch ? JSON.stringify(parsed) : response.content);
 
     const repaired = repairModelOutput(parsed);
     repairs = repaired.repairs;
@@ -209,8 +252,25 @@ export async function generatePatientCase(
       lastIssues = loaded.issues;
       record("invalid_case", { ...responseMeta(response), rawResponse: response.content, issues: lastIssues, repairs, patch: patchInfo });
       const kind = patchKindFor("invalid_case", lastIssues);
-      if (kind) nextPatch = { kind, issues: lastIssues, doc: repaired.value };
-      else retry = { kind: "validation", issues: lastIssues, previousJson: candidateJson, previousDoc: parsed };
+      if (kind === "interviewee_knowledge") {
+        // Check preferences before patching: if preferences fail, a patch cannot fix them, so do a full retry.
+        const earlyPrefIssues = checkPreferences(request, stamped.doc as PatientCaseV1);
+        if (earlyPrefIssues.length > 0) {
+          lastIssues = [...lastIssues, ...earlyPrefIssues];
+          retry = { kind: "validation", issues: lastIssues, previousJson: getCandidateJson(), previousDoc: parsed };
+        } else {
+          // Combine missing history areas into the same patch round-trip if any exist.
+          const earlyHistoryIssues = checkHistoryCompleteness(stamped.doc as PatientCaseV1);
+          nextPatch = {
+            kind,
+            issues: lastIssues,
+            doc: repaired.value,
+            ...(earlyHistoryIssues.length > 0 ? { extraMissingAreas: earlyHistoryIssues } : {}),
+          };
+        }
+      } else {
+        retry = { kind: "validation", issues: lastIssues, previousJson: getCandidateJson(), previousDoc: parsed };
+      }
       continue;
     }
 
@@ -226,10 +286,11 @@ export async function generatePatientCase(
     if (preferenceIssues.length > 0) {
       lastIssues = preferenceIssues;
       record("preference_mismatch", { ...responseMeta(response), rawResponse: response.content, issues: lastIssues, repairs, patch: patchInfo });
-      retry = { kind: "preference", issues: lastIssues, previousJson: candidateJson, previousDoc: parsed };
+      retry = { kind: "preference", issues: lastIssues, previousJson: getCandidateJson(), previousDoc: parsed };
       continue;
     }
 
+    emitProgress(4, "Calibrating voice & persona", { attempt: number, mode });
     record("ok", { ...responseMeta(response), rawResponse: response.content, repairs, patch: patchInfo });
     return {
       ok: true,

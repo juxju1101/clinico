@@ -112,6 +112,7 @@ export function buildGenerationPrompt(
   } else {
     lines.push("Anything not listed above is the generator's choice.");
   }
+  lines.push("Keep descriptions concise and clinically focused.");
 
   const feedbackBlock = retry ? `\n\n${formatRetryFeedback(retry)}` : "";
 

@@ -2,6 +2,10 @@ import type {
   LoadedProductionCase,
   ProductionCaseEntry,
 } from "./patient-engine-server";
+import {
+  behaviourForDifficulty,
+  personalityForDifficulty,
+} from "@/modules/patient-generation/difficulty";
 
 export type { LoadedProductionCase, ProductionCaseEntry };
 
@@ -117,6 +121,7 @@ export interface GeneratePatientCaseOptions {
   age?: number | null;
   sex?: CustomizerSex | null;
   personality?: string | null;
+  personalityId?: string | null;
   chiefComplaint?: string | null;
   promptHint?: string | null;
 }
@@ -165,6 +170,15 @@ export async function generateProductionCaseClient(
     }
     if (opts.personality && opts.personality.toLowerCase() !== "any") {
       body.personality = opts.personality;
+    } else if (opts.personalityId && opts.personalityId.trim()) {
+      body.personalityId = opts.personalityId.trim();
+    } else if (typeof opts.difficulty === "number" && Number.isFinite(opts.difficulty)) {
+      const roundedDifficulty = Math.round(opts.difficulty);
+      body.personalityId = personalityForDifficulty(roundedDifficulty);
+      const mappedBehaviour = behaviourForDifficulty(roundedDifficulty);
+      if (mappedBehaviour) {
+        body.behaviours = [mappedBehaviour];
+      }
     }
     const hint = opts.promptHint?.trim() || opts.chiefComplaint?.trim();
     if (hint) {

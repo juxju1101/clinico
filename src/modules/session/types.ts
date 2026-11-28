@@ -103,6 +103,7 @@ export interface ClinicalAvatarStageProps {
   /** Defaults to "avatar". With "audio_only", no avatar is loaded and `avatarUrl` is ignored. */
   avatarMode?: AvatarMode;
   cameraView?: AvatarCameraView;
+  onCameraViewChange?: (view: AvatarCameraView) => void;
   onControllerReady?: (controller: AvatarController) => void;
   className?: string;
   children?: React.ReactNode;

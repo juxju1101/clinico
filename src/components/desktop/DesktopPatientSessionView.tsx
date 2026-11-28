@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, FileText, Lightbulb, X } from "lucide-react";
 import { usePatientConsultation } from "@/hooks/usePatientConsultation";
 import { AvatarViewport } from "@/modules/avatar";
+import { VoiceDevInspector } from "@/components/patient/VoiceDevInspector";
 import {
   Button,
   ChatTranscript,
@@ -23,6 +24,10 @@ export function DesktopPatientSessionView() {
     avatarMode,
     avatarUrl,
     avatarStageProps,
+    cameraView,
+    setCameraView,
+    voiceStatus,
+    voiceProvider,
     coachHint,
     difficulty,
     mode,
@@ -167,6 +172,8 @@ export function DesktopPatientSessionView() {
             onControllerReady={avatarStageProps.onControllerReady}
             avatarMode={avatarMode}
             avatarUrl={avatarUrl}
+            cameraView={cameraView}
+            onCameraViewChange={setCameraView}
             difficultyLevel={difficulty}
             discoveredFactsCount={discoveredFactsCount}
             totalFactsCount={anamnesisFacts.length}
@@ -185,6 +192,11 @@ export function DesktopPatientSessionView() {
               {profile.summary}
             </p>
           </div>
+
+          <VoiceDevInspector
+            connectionState={voiceStatus}
+            provider={voiceProvider}
+          />
         </div>
 
         {/* Right: Calm Unboxed Consultation Transcript Stream + Interaction Dock */}

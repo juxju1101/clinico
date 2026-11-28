@@ -78,3 +78,35 @@ export function difficultyGuideline(difficulty: number): string {
   if (difficulty <= 6) return "some ambiguity, additional medical history, follow-up questions needed";
   return "complex or atypical presentation, communication challenges, incomplete or indirect answers";
 }
+
+/**
+ * Maps a requested difficulty (1-10 or null/undefined for auto) to a fitting
+ * default personalityId when no explicit personalityId was provided.
+ */
+export function personalityForDifficulty(difficulty?: number | null): string {
+  if (difficulty === undefined || difficulty === null) {
+    return "cooperative";
+  }
+  const level = Math.min(10, Math.max(1, Math.round(difficulty)));
+  if (level <= 3) {
+    return level === 2 ? "talkative" : "cooperative";
+  }
+  if (level <= 6) {
+    return level === 4 ? "anxious" : "guarded-minimalist";
+  }
+  if (level >= 9) return "evasive";
+  if (level === 8) return "guarded";
+  return "defensive";
+}
+
+/**
+ * Maps an explicit difficulty (1-10) to a single-word behaviour hint compatible
+ * with prompt/preference checking, or undefined when difficulty is auto.
+ */
+export function behaviourForDifficulty(difficulty?: number | null): string | undefined {
+  if (difficulty === undefined || difficulty === null) {
+    return undefined;
+  }
+  const id = personalityForDifficulty(difficulty);
+  return id === "guarded-minimalist" ? "guarded" : id;
+}

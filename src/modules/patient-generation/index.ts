@@ -18,8 +18,10 @@ export { repairModelOutput, MIN_PROBES_DEFAULT, type Repair, type RepairResult }
 export {
   generatePatientCase,
   DEFAULT_GENERATOR_LABEL,
+  GENERATION_TOTAL_STEPS,
   type Attempt,
   type AttemptOutcome,
   type GenerationOptions,
+  type GenerationProgressEvent,
   type GenerationResult,
 } from "./generate";

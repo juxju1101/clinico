@@ -1102,6 +1102,8 @@ export function usePatientConsultation() {
     avatarMode,
     avatarUrl,
     avatarStageProps: clinicalSession.avatarStageProps,
+    cameraView: clinicalSession.cameraView,
+    setCameraView: clinicalSession.setCameraView,
     voiceStatus: clinicalSession.voiceStatus,
     voiceProvider: clinicalSession.provider,
     isVoiceConnected: clinicalSession.isConnected,

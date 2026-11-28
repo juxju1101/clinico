@@ -11,10 +11,13 @@ import {
 import {
   buildSurpriseMeOptions,
   fetchProductionCases,
-  generateProductionCaseClient,
   loadProductionCaseClient,
   type ProductionCaseEntry,
 } from "@/lib/patient-engine-client";
+import {
+  generateProductionCaseStream,
+  type GenerationStreamProgress,
+} from "@/lib/patient-engine-stream";
 import {
   CaseCustomizerPanel,
   INITIAL_CUSTOMIZER_STATE,
@@ -38,6 +41,9 @@ export function DesktopConfigureView() {
   const [launchKind, setLaunchKind] = useState<"start" | "surprise" | null>(
     null
   );
+  const [generationProgress, setGenerationProgress] =
+    useState<GenerationStreamProgress | null>(null);
+  const [launchError, setLaunchError] = useState<string | null>(null);
   const isLaunchingRef = useRef(false);
 
   useEffect(() => {
@@ -49,18 +55,27 @@ export function DesktopConfigureView() {
   async function handleStartConsultation() {
     if (isLaunchingRef.current) return;
     isLaunchingRef.current = true;
+    setLaunchError(null);
     setIsLaunching(true);
     setLaunchKind("start");
+    setGenerationProgress(
+      customizer.mode === "prebuilt"
+        ? null
+        : {
+            step: 1,
+            totalSteps: 4,
+            label: "Validating clinical parameters",
+            elapsedMs: 0,
+          }
+    );
     let navigated = false;
     try {
-      const parsedAge =
-        customizer.age.trim() !== "" ? Number(customizer.age) : null;
       const validAge =
-        parsedAge !== null &&
-        Number.isInteger(parsedAge) &&
-        parsedAge >= 0 &&
-        parsedAge <= 120
-          ? parsedAge
+        typeof customizer.age === "number" &&
+        Number.isInteger(customizer.age) &&
+        customizer.age >= 18 &&
+        customizer.age <= 90
+          ? customizer.age
           : null;
 
       const resolvedCaseKey =
@@ -71,12 +86,11 @@ export function DesktopConfigureView() {
               resolvedCaseKey,
               customizer.selectedPersonalityId || undefined
             )
-          : await generateProductionCaseClient(selectedRole.id, {
+          : await generateProductionCaseStream(selectedRole.id, {
               difficulty: customizer.difficulty,
               age: validAge,
               sex: customizer.sex,
-              personality: customizer.personality,
-              chiefComplaint: customizer.chiefComplaint,
+              onProgress: setGenerationProgress,
             });
 
       const params = new URLSearchParams({
@@ -89,6 +103,8 @@ export function DesktopConfigureView() {
       }
       navigated = true;
       router.push(`/patient?${params.toString()}`);
+    } catch {
+      setLaunchError("Unable to launch consultation. Please try again.");
     } finally {
       if (!navigated) {
         isLaunchingRef.current = false;
@@ -101,27 +117,22 @@ export function DesktopConfigureView() {
   async function handleSurpriseMe() {
     if (isLaunchingRef.current) return;
     isLaunchingRef.current = true;
-    const surprise = buildSurpriseMeOptions(selectedRole.id);
-    setCustomizer((prev) => ({
-      ...prev,
-      mode: "generate",
-      difficulty: surprise.difficulty ?? null,
-      age:
-        surprise.age !== undefined && surprise.age !== null
-          ? String(surprise.age)
-          : "",
-      sex: surprise.sex ?? "any",
-      personality: surprise.personality ?? "Any",
-      chiefComplaint: "",
-    }));
+    setLaunchError(null);
     setIsLaunching(true);
     setLaunchKind("surprise");
+    setGenerationProgress({
+      step: 1,
+      totalSteps: 4,
+      label: "Validating clinical parameters",
+      elapsedMs: 0,
+    });
     let navigated = false;
     try {
-      const loaded = await generateProductionCaseClient(
-        selectedRole.id,
-        surprise
-      );
+      const surprise = buildSurpriseMeOptions(selectedRole.id);
+      const loaded = await generateProductionCaseStream(selectedRole.id, {
+        ...surprise,
+        onProgress: setGenerationProgress,
+      });
       const params = new URLSearchParams({
         role: selectedRole.id,
         difficulty: String(loaded?.difficulty ?? surprise.difficulty ?? 5),
@@ -132,6 +143,8 @@ export function DesktopConfigureView() {
       }
       navigated = true;
       router.push(`/patient?${params.toString()}`);
+    } catch {
+      setLaunchError("Unable to launch Surprise Me consultation. Please try again.");
     } finally {
       if (!navigated) {
         isLaunchingRef.current = false;
@@ -261,6 +274,8 @@ export function DesktopConfigureView() {
                 availableCases={availableCases}
                 isLaunching={isLaunching}
                 launchKind={launchKind}
+                generationProgress={generationProgress}
+                error={launchError}
                 onStartConsultation={() => void handleStartConsultation()}
                 onSurpriseMe={() => void handleSurpriseMe()}
               />

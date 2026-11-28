@@ -45,5 +45,6 @@ export interface AvatarViewportProps {
   avatarUrl?: string;
   avatarMode?: "avatar" | "audio_only";
   cameraView?: AvatarCameraView;
+  onCameraViewChange?: (view: AvatarCameraView) => void;
   onControllerReady?: (controller: AvatarController) => void;
 }

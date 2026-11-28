@@ -61,6 +61,7 @@ export function AvatarViewport({
   avatarUrl,
   avatarMode = "avatar",
   cameraView = "upper",
+  onCameraViewChange,
   onControllerReady,
 }: AvatarViewportProps) {
   const fallbackBandsRef = useRef<LipSyncBands>({ ...ZERO_LIP_SYNC_BANDS });
@@ -219,6 +220,7 @@ export function AvatarViewport({
             avatarUrl={avatarUrl}
             avatarMode={avatarMode}
             cameraView={cameraView}
+            onCameraViewChange={onCameraViewChange}
             onControllerReady={onControllerReady}
             className="h-full w-full"
           />

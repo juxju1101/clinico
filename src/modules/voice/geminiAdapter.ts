@@ -72,6 +72,8 @@ export class GeminiLiveAdapter implements VoiceAdapter {
   private _status: VoiceStatus = "idle";
   private _isMuted = false;
   private _lastTurnLatencyMs: number | null = null;
+  private _activeModel: string = DEFAULT_GEMINI_LIVE_MODEL;
+  private _activeVoice: string = resolveGeminiVoiceName();
 
   private session: Session | null = null;
   private micCapture: MicrophoneCapture | null = null;
@@ -133,6 +135,14 @@ export class GeminiLiveAdapter implements VoiceAdapter {
 
   get lastTurnLatencyMs(): number | null {
     return this._lastTurnLatencyMs;
+  }
+
+  get activeModel(): string {
+    return this._activeModel;
+  }
+
+  get activeVoice(): string {
+    return this._activeVoice;
   }
 
   private setStatus(status: VoiceStatus): void {
@@ -266,6 +276,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       }
 
       const model = tokenJson.model?.trim() || DEFAULT_GEMINI_LIVE_MODEL;
+      this._activeModel = model;
 
       if (seq !== this.connectSeq) return;
       if (this.manualDisconnect) {
@@ -279,6 +290,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       });
 
       const voiceName = resolveGeminiVoiceName(config.voiceName);
+      this._activeVoice = voiceName;
       let systemPrompt = enrichSystemPromptWithEmotionTool(config.systemPrompt);
       if (
         (options.includeHistoryFallback || !options.isReconnect) &&
