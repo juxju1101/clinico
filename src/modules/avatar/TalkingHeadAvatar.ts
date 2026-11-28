@@ -1,4 +1,4 @@
-import { BRUNETTE_CHILD_URL, BRUNETTE_OLDER_URL, styleBrunetteVariant } from './brunetteVariants';
+import { BRUNETTE_ADULT_URL, BRUNETTE_CHILD_URL, BRUNETTE_OLDER_URL, styleBrunetteVariant } from './brunetteVariants';
 import { TalkingHead } from '@met4citizen/talkinghead';
 import {
   normalizeDifficultyIntensity,
@@ -151,6 +151,7 @@ export class TalkingHeadAvatar implements AvatarController {
 
     const child = config.url === BRUNETTE_CHILD_URL;
     const older = config.url === BRUNETTE_OLDER_URL;
+    const brunette = child || older || config.url === BRUNETTE_ADULT_URL;
     this.registeredMoods.clear();
     await this.head.showAvatar(
       {
@@ -169,7 +170,7 @@ export class TalkingHeadAvatar implements AvatarController {
           onProgress(Math.round((ev.loaded / ev.total) * 100));
         }
       },
-      child || older ? ({ scene }) => styleBrunetteVariant(scene, child) : undefined,
+      brunette ? ({ scene }) => styleBrunetteVariant(scene, child ? 'child' : older ? 'older' : 'adult') : undefined,
     );
 
     if (this.disposed) return;
