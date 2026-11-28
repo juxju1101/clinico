@@ -57,6 +57,15 @@ function formatSpecialtyLabel(entry: ProductionCaseEntry): string {
   return entry.specialty?.trim() || entry.department;
 }
 
+const SPECIALTY_BADGE = "rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em]";
+
+/** Conflict cases (specialty "Conflict · …" in the case file) get a red badge. */
+function specialtyBadgeClass(entry: ProductionCaseEntry): string {
+  return /^conflict\b/i.test(entry.specialty?.trim() ?? "")
+    ? `${SPECIALTY_BADGE} border-red-500/50 bg-red-500/10 text-red-400`
+    : `${SPECIALTY_BADGE} border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]`;
+}
+
 export interface CaseCustomizerPanelProps {
   idPrefix: string;
   state: CaseCustomizerState;
@@ -305,7 +314,7 @@ export function CaseCustomizerPanel({
                           </span>
                         </span>
                         <span className="flex shrink-0 items-center gap-1.5">
-                          <span className="rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-secondary)]">
+                          <span className={specialtyBadgeClass(effectiveCaseEntry)}>
                             {formatSpecialtyLabel(effectiveCaseEntry)}
                           </span>
                           <span className="font-mono text-xs font-medium tabular-nums text-[var(--accent-primary)]">
@@ -379,7 +388,7 @@ export function CaseCustomizerPanel({
                               </span>
                             </span>
                             <span className="flex shrink-0 items-center gap-1.5">
-                              <span className="rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-secondary)]">
+                              <span className={specialtyBadgeClass(entry)}>
                                 {formatSpecialtyLabel(entry)}
                               </span>
                               <span className="font-mono text-xs font-medium tabular-nums text-[var(--accent-primary)]">
