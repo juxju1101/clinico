@@ -1,5 +1,7 @@
 "use client";
 
+import { BRUNETTE_CHILD_MIN_AGE } from "@/modules/avatar/brunetteVariants";
+
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -75,7 +77,7 @@ export function MobileConfigureView() {
       const validAge =
         typeof customizer.age === "number" &&
         Number.isInteger(customizer.age) &&
-        customizer.age >= 18 &&
+        customizer.age >= BRUNETTE_CHILD_MIN_AGE &&
         customizer.age <= 90
           ? customizer.age
           : null;

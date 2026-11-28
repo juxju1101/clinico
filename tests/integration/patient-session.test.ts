@@ -59,6 +59,21 @@ describe("avatar: body, age and asset come from the speaker (useClinicalSession)
     assert.equal(resolveAvatarBody(p.sex), "F");
   });
 
+  test("female patient age boundaries reach the consultation avatar URL", () => {
+    for (const [age, suffix] of [[17, "?variant=child"], [18, ""], [49, ""], [50, "?variant=older"], [120, "?variant=older"]] as const) {
+      const fixture = loadFixture("er-minimal.json");
+      fixture.profile.age = age;
+      for (const personality of fixture.personalities) {
+        personality.voice.profile.ageImpression = age < 18 ? "adolescent" : age >= 55 ? "older_adult" : "adult";
+      }
+      const result = validatePatientCase(fixture);
+      assert.ok(result.ok, String(age));
+      const presentation = resolveSpeakerPresentation(toSessionPayload(result.patientCase).payload);
+      assert.equal(presentation.avatarMode, "avatar");
+      assert.equal(presentation.avatarUrl, `/avatars/brunette.glb${suffix}`);
+    }
+  });
+
   test("child self-interview: audio-only", () => {
     const p = resolveSpeakerPresentation(payloadOf("gp-childhood-asthma-teacher.json").payload);
     assert.equal(p.avatarMode, "audio_only");
