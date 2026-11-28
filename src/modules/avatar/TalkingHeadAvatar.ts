@@ -1,3 +1,4 @@
+import { BRUNETTE_CHILD_URL, BRUNETTE_OLDER_URL, styleBrunetteVariant } from './brunetteVariants';
 import { TalkingHead } from '@met4citizen/talkinghead';
 import {
   normalizeDifficultyIntensity,
@@ -148,6 +149,8 @@ export class TalkingHeadAvatar implements AvatarController {
       registerCustomExpressions(this.head);
     }
 
+    const child = config.url === BRUNETTE_CHILD_URL;
+    const older = config.url === BRUNETTE_OLDER_URL;
     this.registeredMoods.clear();
     await this.head.showAvatar(
       {
@@ -155,12 +158,18 @@ export class TalkingHeadAvatar implements AvatarController {
         body: config.body,
         avatarMood: 'neutral',
         lipsyncLang: 'en',
+        ...(child ? { retarget: { scaleToEyesLevel: 0.8 } } : {}),
+        ...(older ? {
+          baseline: { eyeSquintLeft: 0.04, eyeSquintRight: 0.04, browInnerUp: 0.07 },
+          retarget: { scaleToEyesLevel: 0.94 },
+        } : {}),
       },
       (ev: ProgressEvent) => {
         if (!this.disposed && ev.lengthComputable && onProgress) {
           onProgress(Math.round((ev.loaded / ev.total) * 100));
         }
       },
+      child || older ? ({ scene }) => styleBrunetteVariant(scene, child) : undefined,
     );
 
     if (this.disposed) return;

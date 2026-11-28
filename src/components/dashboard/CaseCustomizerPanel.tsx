@@ -1,5 +1,7 @@
 "use client";
 
+import { BRUNETTE_CHILD_MIN_AGE } from "@/modules/avatar/brunetteVariants";
+
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ChevronDown } from "lucide-react";
 import {
@@ -31,7 +33,7 @@ export const INITIAL_CUSTOMIZER_STATE: CaseCustomizerState = {
   selectedPersonalityId: "",
 };
 
-const AGE_MIN = 18;
+const AGE_MIN = BRUNETTE_CHILD_MIN_AGE;
 const AGE_MAX = 90;
 const AGE_DEFAULT_PREVIEW = 45;
 
@@ -451,7 +453,7 @@ export function CaseCustomizerPanel({
             }
           />
 
-          {/* Age LiDAR Slider (18-90) + Any pill */}
+          {/* Age slider + Any pill */}
           <div className="flex flex-col gap-2.5 border-t border-[var(--border-hairline)] pt-4">
             <div className="flex items-center justify-between gap-3">
               <label

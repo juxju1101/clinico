@@ -1,3 +1,4 @@
+import { BRUNETTE_CHILD_MIN_AGE, BRUNETTE_CHILD_URL, BRUNETTE_OLDER_MIN_AGE, BRUNETTE_OLDER_URL } from "../avatar/brunetteVariants";
 import type { DeepReadonly, Sex, VoiceProfile } from "../patient-case/types";
 import {
   DEFAULT_AVATAR_URL,
@@ -92,11 +93,12 @@ export function selectVoice(speaker: SpeakerAttributes): VoiceSelection {
 }
 
 /**
- * Avatar assets that exist on a teammate branch. The age range is our reading
- * of the model (an adult woman); there is no age metadata in the GLB.
+ * Brunette and the age variants of her shared facial rig.
  */
 export const AVATAR_ASSETS: readonly { url: string; body: "F" | "M"; sex: "female" | "male"; ages: [number, number]; description: string }[] = [
-  { url: DEFAULT_AVATAR_URL, body: "F", sex: "female", ages: [18, 64], description: "Ready Player Me adult woman (brunette, glasses)" },
+  { url: BRUNETTE_CHILD_URL, body: "F", sex: "female", ages: [BRUNETTE_CHILD_MIN_AGE, 17], description: "Younger Brunette" },
+  { url: DEFAULT_AVATAR_URL, body: "F", sex: "female", ages: [18, BRUNETTE_OLDER_MIN_AGE - 1], description: "Adult Brunette" },
+  { url: BRUNETTE_OLDER_URL, body: "F", sex: "female", ages: [BRUNETTE_OLDER_MIN_AGE, 120], description: "Older Brunette" },
 ];
 
 export type AvatarSelection =

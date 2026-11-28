@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { selectAvatar } from '@/modules/patient-agent/presentation';
+import { BRUNETTE_CHILD_MIN_AGE } from '@/modules/avatar/brunetteVariants';
 import {
   Activity,
   Moon,
@@ -112,6 +114,7 @@ export default function AvatarQaPage() {
   const abortSuiteRef = useRef(false);
   const logSeqRef = useRef(1);
 
+  const previewAvatar = selectAvatar({ age, sex: sex === 'F' ? 'female' : 'male' });
   const {
     containerRef,
     loadState,
@@ -124,6 +127,7 @@ export default function AvatarQaPage() {
     emotion,
     emotionIntensity,
     difficultyIntensity,
+    avatarUrl: previewAvatar.supported ? previewAvatar.avatarUrl : undefined,
     personaPresentation: { sex, age },
     isSpeaking,
     audioBands,
@@ -684,7 +688,7 @@ export default function AvatarQaPage() {
                     <span style={{ color: 'var(--av-text-muted)' }}>Age</span>
                     <input
                       type="number"
-                      min={18}
+                      min={BRUNETTE_CHILD_MIN_AGE}
                       max={95}
                       value={age}
                       onChange={(e) => setAge(Number(e.target.value) || 40)}

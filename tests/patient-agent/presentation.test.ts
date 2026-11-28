@@ -105,15 +105,22 @@ describe("voice selection (Gemini Live and OpenAI Realtime fallback)", () => {
 });
 
 describe("avatar selection", () => {
-  test("the only asset is an adult woman: supported for female speakers aged 18-64", () => {
-    for (const age of [18, 40, 64]) {
+  test("adult Brunette is selected for female speakers aged 18–49", () => {
+    for (const age of [18, 40, 49]) {
       const a = selectAvatar({ age, sex: "female" });
       assert.ok(a.supported && a.avatarUrl === "/avatars/brunette.glb" && a.body === "F", String(age));
     }
   });
 
-  test("men, children, older adults and intersex speakers are unsupported, with the reason", () => {
-    for (const [age, sex] of [[40, "male"], [9, "female"], [70, "female"], [40, "intersex"]] as const) {
+  test("selects younger and older Brunette variants at age boundaries", () => {
+    for (const [age, variant] of [[1, "child"], [17, "child"], [50, "older"], [120, "older"]] as const) {
+      const avatar = selectAvatar({ age, sex: "female" });
+      assert.ok(avatar.supported && avatar.avatarUrl === `/avatars/brunette.glb?variant=${variant}`);
+    }
+  });
+
+  test("unmatched speakers remain audio-only", () => {
+    for (const [age, sex] of [[40, "male"], [0, "female"], [9, "male"], [40, "intersex"]] as const) {
       const a = selectAvatar({ age, sex });
       assert.equal(a.supported, false, `${sex} ${age}`);
       assert.ok(!a.supported && a.reason.includes("audio-only"));
