@@ -157,28 +157,59 @@ export function buildLoadedCase(
   const redFlagSet = new Set(
     doc.medical.clinicalAssessment.redFlags.map((rf) => rf.factId)
   );
-  const facts: FactItem[] = doc.medical.facts.map((fact) => ({
-    id: fact.id,
-    category: redFlagSet.has(fact.id)
-      ? "red_flag"
-      : (FACT_CATEGORY_MAP[fact.category] ?? "hpi"),
-    label: fact.groundTruth.description,
-    detail:
-      fact.layPhrasing.answer ??
-      fact.layPhrasing.unknownAnswer ??
-      fact.groundTruth.description,
-    isCritical: redFlagSet.has(fact.id) || essentialSet.has(fact.id),
-    points: redFlagSet.has(fact.id) ? 15 : essentialSet.has(fact.id) ? 10 : 5,
-    disclosure: {
-      condition:
-        fact.disclosure.strategy === "volunteer"
-          ? "always"
-          : fact.disclosure.strategy === "when_asked"
-            ? "when_asked"
-            : "when_pressed",
-      requiredKeywords: [...fact.topics],
-    },
-  }));
+  const onFileExtIds = Array.isArray(doc.extensions?.onFileFactIds)
+    ? new Set(
+        doc.extensions.onFileFactIds.filter(
+          (id): id is string => typeof id === "string"
+        )
+      )
+    : new Set<string>();
+
+  const facts: FactItem[] = doc.medical.facts.map((fact) => {
+    const rawFact = fact as unknown as {
+      onFile?: boolean;
+      preRevealed?: boolean;
+    };
+    const isOnFile =
+      onFileExtIds.has(fact.id) ||
+      rawFact.onFile === true ||
+      rawFact.preRevealed === true;
+
+    return {
+      id: fact.id,
+      category: redFlagSet.has(fact.id)
+        ? "red_flag"
+        : (FACT_CATEGORY_MAP[fact.category] ?? "hpi"),
+      label: fact.groundTruth.description,
+      detail:
+        fact.layPhrasing.answer ??
+        fact.layPhrasing.unknownAnswer ??
+        fact.groundTruth.description,
+      isCritical: redFlagSet.has(fact.id) || essentialSet.has(fact.id),
+      points: redFlagSet.has(fact.id) ? 15 : essentialSet.has(fact.id) ? 10 : 5,
+      disclosure: {
+        condition:
+          fact.disclosure.strategy === "volunteer"
+            ? "always"
+            : fact.disclosure.strategy === "when_asked"
+              ? "when_asked"
+              : "when_pressed",
+        requiredKeywords: [...fact.topics],
+      },
+      ...(isOnFile ? { onFile: true } : {}),
+      tags: [fact.category, ...fact.topics],
+    };
+  });
+
+  const onFileAllergies = facts
+    .filter((f) => f.onFile && f.category === "allergies")
+    .map((f) => f.label);
+  const onFilePmh = facts
+    .filter((f) => f.onFile && f.category === "pmh")
+    .map((f) => f.label);
+  const onFileMeds = facts
+    .filter((f) => f.onFile && f.category === "medications")
+    .map((f) => f.label);
 
   const sexLabel =
     doc.profile.sex === "male"
@@ -193,21 +224,29 @@ export function buildLoadedCase(
       ? `Interviewee: ${doc.interviewee?.name ? `${doc.interviewee.name} (${intervieweeRel})` : intervieweeRel}. `
       : "";
 
+  const rawVitals = doc.studentBrief.vitals;
   const chart: PatientChart = {
     recordId: doc.metadata.id.toUpperCase().slice(0, 14),
     ageSex: `${doc.profile.age}y · ${sexLabel}`,
     setting: doc.studentBrief.setting,
     chiefComplaint: doc.studentBrief.referralReason,
     vitals: {
-      bp: "Pending triage",
-      hr: "Pending triage",
-      rr: "Pending triage",
-      temp: "Pending triage",
-      spo2: "Pending triage",
+      bp: rawVitals?.bp ?? "Pending triage",
+      hr: rawVitals?.hr != null ? `${rawVitals.hr} bpm` : "Pending triage",
+      rr: rawVitals?.rr != null ? `${rawVitals.rr}/min` : "Pending triage",
+      temp: rawVitals?.tempC != null ? `${rawVitals.tempC} °C` : "Pending triage",
+      spo2: rawVitals?.spo2 != null ? `${rawVitals.spo2}%` : "Pending triage",
     },
-    allergies: "Ask during anamnesis",
-    priorHistory: ["Gather during clinical interview"],
-    medicationsOnFile: ["Confirm current medications with patient"],
+    allergies:
+      onFileAllergies.length > 0
+        ? onFileAllergies.join(", ")
+        : "Ask during anamnesis",
+    priorHistory:
+      onFilePmh.length > 0 ? onFilePmh : ["Gather during clinical interview"],
+    medicationsOnFile:
+      onFileMeds.length > 0
+        ? onFileMeds
+        : ["Confirm current medications with patient"],
     triageNote: `${intervieweeNote}${doc.studentBrief.referralReason}`,
   };
 
