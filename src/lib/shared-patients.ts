@@ -306,6 +306,7 @@ const FactItemSchema = z
       })
       .strip(),
     onFile: z.boolean().optional(),
+    finding: z.enum(["present", "absent"]).optional(),
     tags: z.array(z.string()).optional(),
   })
   .strip();

@@ -17,9 +17,12 @@ import {
   type PatientPronounSet,
 } from "@/lib/coach-hint";
 import {
+  buildLoadedCase,
   getCaseFactsByKey,
   loadProductionCaseV1,
 } from "@/lib/patient-engine-server";
+import { parseSharedToken, toSharedCaseKey } from "@/lib/shared-patients";
+import { getSharedPatientByToken } from "@/lib/shared-patients-server";
 import { createDeepSeekChat, readDeepSeekConfig } from "@/modules/llm/deepseek";
 import { DEFAULT_CLINICAL_CATEGORIES } from "@/modules/session/adapters";
 
@@ -228,7 +231,58 @@ export async function POST(request: Request) {
   let intervieweeRelationship = parsedBody.intervieweeRelationship;
   const forbiddenTerms: string[] = [];
 
-  if (parsedBody.caseKey) {
+  const sharedToken = parseSharedToken(parsedBody.caseKey);
+  if (sharedToken) {
+    try {
+      const shared = await getSharedPatientByToken(sharedToken);
+      if (shared) {
+        const doc = shared.patientCaseV1 ?? undefined;
+        const engineFacts = doc
+          ? buildLoadedCase(
+              toSharedCaseKey(shared.token),
+              doc,
+              shared.personalityId
+            ).facts
+          : shared.loadedCase.facts;
+        const v1FactMap = new Map(
+          (doc?.medical.facts ?? []).map((f) => [f.id, f])
+        );
+        resolvedFacts = engineFacts.map((f) => {
+          const v1 = v1FactMap.get(f.id);
+          return {
+            id: f.id,
+            category: f.category,
+            label: f.label,
+            layDescription: f.detail,
+            isCritical: Boolean(f.isCritical),
+            onFile: Boolean(f.onFile),
+            finding: v1?.groundTruth.finding ?? f.finding,
+            topics: v1 ? [...v1.topics] : f.tags,
+            points: f.points,
+          };
+        });
+        patientSex =
+          patientSex ??
+          doc?.profile.sex ??
+          shared.patientSex ??
+          shared.loadedCase.payload.patientMeta?.sex ??
+          undefined;
+        patientName = patientName ?? doc?.profile.name ?? shared.patientName;
+        intervieweeRelationship =
+          intervieweeRelationship ??
+          doc?.interviewee?.relationship ??
+          shared.loadedCase.intervieweeRelationship;
+        if (doc) {
+          forbiddenTerms.push(
+            doc.medical.clinicalAssessment.expectedDiagnosis,
+            ...doc.medical.clinicalAssessment.differentialDiagnoses
+          );
+        }
+      }
+    } catch {
+      // DB optional in offline/test mode; fall through cleanly
+    }
+  } else if (parsedBody.caseKey) {
     const doc = loadProductionCaseV1(parsedBody.caseKey);
     const engineFacts = getCaseFactsByKey(parsedBody.caseKey);
     if (doc && engineFacts) {

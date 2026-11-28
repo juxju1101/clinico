@@ -37,6 +37,8 @@ import {
   MobileResultsContent,
   type MobileResultsContentProps,
 } from "../../src/components/results/MobileResultsView";
+import { POST as extractFactsPost } from "../../src/app/api/engine/extract-facts/route";
+import { POST as coachHintPost } from "../../src/app/api/voice/coach-hint/route";
 import type { StoredChatSession } from "../../src/lib/chat-sessions";
 
 function loadSampleBlueprint() {
@@ -158,6 +160,21 @@ describe("Shared patients Zod schema & student-safe projection", () => {
     assert.doesNotMatch(serialized, /secretExtraField/);
     assert.doesNotMatch(serialized, /session-secret-123/);
     assert.doesNotMatch(serialized, /should-be-stripped/);
+
+    // Preserves FactItem.finding for pertinent negatives
+    const withAbsent = CreateSharedPatientRequestSchema.parse({
+      caseKey: loaded.key,
+      loadedCase: {
+        ...loaded,
+        facts: [
+          {
+            ...loaded.facts[0],
+            finding: "absent",
+          },
+        ],
+      },
+    });
+    assert.equal(withAbsent.loadedCase?.facts[0]?.finding, "absent");
   });
 
   test("CreateSharedPatientRequestSchema rejects payloads missing both loadedCase and caseKey", () => {
@@ -389,5 +406,73 @@ describe("Shared patient UI SSR rendering", () => {
       assert.match(html, /Share patient/);
       assert.match(html, /Redo/);
     }
+  });
+});
+
+describe("Shared patient cross-issue route wiring (offline fallback & 404 guards)", () => {
+  test("extract-facts and coach-hint accept shared:<token> keys and handle missing/offline DB gracefully", async () => {
+    const extractReq = new Request(
+      "http://localhost/api/engine/extract-facts",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          caseKey: "shared:NonExistent99",
+          transcript: [
+            { speaker: "patient", text: "Hello doctor." },
+            { speaker: "student", text: "Do you have any chest pain?" },
+            { speaker: "patient", text: "Yes, squeezing chest pain since morning." },
+          ],
+          facts: [
+            {
+              id: "f-chest",
+              category: "red_flag",
+              label: "Squeezing chest pain",
+              layDescription: "Squeezing chest pain since morning",
+              isCritical: true,
+              finding: "present",
+              topics: ["chest pain"],
+            },
+          ],
+        }),
+      }
+    );
+
+    const extractRes = await extractFactsPost(extractReq);
+    // Either 404 (if DB is reachable and token doesn't exist) or 200 via fallbackFacts (if DB unavailable)
+    assert.ok(extractRes.status === 404 || extractRes.status === 200);
+
+    const hintReq = new Request("http://localhost/api/voice/coach-hint", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        caseKey: "shared:NonExistent99",
+        patientSex: "female",
+        patientName: "Clara",
+        transcript: [
+          { speaker: "patient", text: "Hello doctor." },
+          { speaker: "student", text: "How can I help today?" },
+        ],
+        facts: [
+          {
+            id: "f-red",
+            category: "red_flag",
+            label: "Sudden thunderclap headache",
+            isCritical: true,
+            finding: "present",
+            topics: ["headache", "onset"],
+          },
+        ],
+      }),
+    });
+
+    const hintRes = await coachHintPost(hintReq);
+    assert.equal(hintRes.status, 200);
+    const hintData = (await hintRes.json()) as {
+      hint: string;
+      targetTopic: string;
+    };
+    assert.ok(hintData.hint.length > 0);
+    assert.ok(!/\b(he|him|his|himself)\b/i.test(hintData.hint));
   });
 });
