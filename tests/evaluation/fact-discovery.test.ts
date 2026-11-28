@@ -8,7 +8,6 @@ import {
   isQuoteVerifiedInExchange,
   isQuoteVerifiedInPostInquiryTurn,
   isSubstantiveClinicianInquiry,
-  verifyFactDiscoveryInExchange,
   type DiscoveryFactCandidate,
 } from "../../src/lib/fact-discovery";
 import { evaluateWithHeuristicFallback } from "../../src/lib/session-evaluation";
@@ -594,18 +593,6 @@ describe("In-session fact discovery tightening", () => {
       discovered.map((d) => d.factId),
       ["fh-mother-asthma"]
     );
-    assert.equal(
-      verifyFactDiscoveryInExchange(
-        asthmaFact,
-        {
-          exchangeIndex: 0,
-          inquiryText: "do you know someone with asthmas",
-          patientText: "My mum has asthma too. She has an inhaler as well.",
-        },
-        "My mum has asthma too."
-      ),
-      true
-    );
   });
 
   test("valid ASR prompts, contractions, stems, ellipses, and sticky 1-turn clarification window do not yield 0/10", () => {
@@ -694,44 +681,192 @@ describe("In-session fact discovery tightening", () => {
       clarifiedDiscovered.map((d) => d.factId),
       ["f-ibuprofen"]
     );
+  });
 
-    // 5. Granular category preservation via tags[0] prevents pmh/surgical_history bleed
-    const collapsedSurgicalFact: DiscoveryFactCandidate = {
-      id: "f-collapsed-surg",
-      category: "pmh",
-      label: "Appendectomy in 2015",
-      layDescription: "Had my appendix removed in 2015",
-      isCritical: false,
-      finding: "present",
-      topics: ["appendectomy"],
-      tags: ["surgical_history", "appendectomy"],
-    };
-    const pmhOnlyExchange = {
-      exchangeIndex: 0,
-      inquiryText: "Do you have any chronic medical conditions?",
-      patientText: "I had my appendix removed in 2015.",
-    };
-    assert.equal(
-      verifyFactDiscoveryInExchange(
-        collapsedSurgicalFact,
-        pmhOnlyExchange,
-        "appendix removed in 2015"
-      ),
-      false
-    );
-    const surgicalExchange = {
-      exchangeIndex: 0,
-      inquiryText: "Have you ever had any surgeries?",
-      patientText: "Yes, I had my appendix removed in 2015.",
-    };
-    assert.equal(
-      verifyFactDiscoveryInExchange(
-        collapsedSurgicalFact,
-        surgicalExchange,
-        "appendix removed in 2015"
-      ),
-      true
-    );
+  test("semantic LLM extractions accept lay phrasing and paraphrases without keyword blocking while keeping unasked facts locked", async () => {
+    const prevDeepSeek = process.env.DEEPSEEK_API_KEY;
+    const prevGemini = process.env.GEMINI_API_KEY;
+    const prevOpenAi = process.env.OPENAI_API_KEY;
+    const prevProvider = process.env.LLM_PROVIDER;
+    const prevFetch = globalThis.fetch;
+
+    delete process.env.DEEPSEEK_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.LLM_PROVIDER;
+    process.env.OPENAI_API_KEY = "test-openai-key";
+
+    const semanticFacts: DiscoveryFactCandidate[] = [
+      {
+        id: "f-salbutamol",
+        category: "medications",
+        label: "Uses salbutamol rescue inhaler daily",
+        layDescription: "Uses a blue reliever inhaler every day",
+        isCritical: true,
+        finding: "present",
+      },
+      {
+        id: "f-nocturnal-cough",
+        category: "symptom",
+        label: "Nocturnal cough disturbing sleep",
+        layDescription: "Wakes up coughing at night",
+        isCritical: false,
+        finding: "present",
+      },
+      {
+        id: "f-fh-asthma",
+        category: "family_history",
+        label: "Maternal history of asthma",
+        layDescription: "Mother has asthma",
+        isCritical: false,
+        finding: "present",
+      },
+      {
+        id: "f-unasked-smoking",
+        category: "social_history",
+        label: "Non-smoker",
+        layDescription: "Does not smoke",
+        isCritical: false,
+        finding: "absent",
+      },
+      {
+        id: "f-already-revealed",
+        category: "chief_complaint",
+        label: "Shortness of breath",
+        layDescription: "Difficulty breathing",
+        isCritical: true,
+        finding: "present",
+      },
+    ];
+
+    let capturedUserPayload: Record<string, unknown> | null = null;
+
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as {
+        messages?: Array<{ role: string; content: string }>;
+      };
+      const userMsg = body.messages?.find((m) => m.role === "user")?.content;
+      if (userMsg) {
+        capturedUserPayload = JSON.parse(userMsg) as Record<string, unknown>;
+      }
+
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  newlyRevealedFacts: [
+                    {
+                      factId: "f-salbutamol",
+                      evidenceQuote: "blue puffer almost every day",
+                      confidence: 0.91,
+                    },
+                    {
+                      factId: "f-nocturnal-cough",
+                      evidenceQuote: "wake up coughing",
+                      confidence: 0.85,
+                    },
+                    {
+                      factId: "f-fh-asthma",
+                      evidenceQuote: "mum has asthma",
+                      confidence: 0.65,
+                    },
+                    {
+                      factId: "f-unasked-smoking",
+                      evidenceQuote: "never smoked",
+                      confidence: 0.95,
+                    },
+                  ],
+                  isStuck: false,
+                  hint: null,
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }) as typeof fetch;
+
+    try {
+      const req = new Request("http://localhost/api/engine/extract-facts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          facts: semanticFacts,
+          revealedFactIds: ["f-already-revealed"],
+          transcript: [
+            {
+              speaker: "patient",
+              text: "Hello doctor, I have been feeling wheezy.",
+            },
+            {
+              speaker: "student",
+              text: "Do you use anything to help with your breathing?",
+            },
+            {
+              speaker: "patient",
+              text: "Yeah, I use my blue puffer almost every day now.",
+            },
+            {
+              speaker: "student",
+              text: "How have you been sleeping lately?",
+            },
+            {
+              speaker: "patient",
+              text: "Not great, I wake up coughing around 3am.",
+            },
+            {
+              speaker: "student",
+              text: "Does anyone close to you have breathing problems?",
+            },
+            {
+              speaker: "patient",
+              text: "My mum has asthma, she has had it for years.",
+            },
+          ],
+        }),
+      });
+
+      const res = await extractFactsPost(req);
+      assert.equal(res.status, 200);
+      const data = (await res.json()) as {
+        newlyRevealedFacts: Array<{ factId: string; evidenceQuote: string }>;
+        allRevealedFactIds: string[];
+      };
+
+      // Only undiscovered facts (id, category, label) were sent to the LLM
+      const sentFacts = (
+        capturedUserPayload as { unrevealedFacts?: Array<Record<string, unknown>> } | null
+      )?.unrevealedFacts;
+      assert.ok(Array.isArray(sentFacts));
+      assert.equal(
+        sentFacts.some((f) => f.id === "f-already-revealed"),
+        false
+      );
+      assert.deepEqual(Object.keys(sentFacts[0] ?? {}).sort(), [
+        "category",
+        "id",
+        "label",
+      ]);
+
+      // Lay phrasing accepted without keyword blocking; hallucinated quote rejected; unasked fact stays locked
+      assert.deepEqual(
+        data.newlyRevealedFacts.map((f) => f.factId),
+        ["f-salbutamol", "f-nocturnal-cough", "f-fh-asthma"]
+      );
+      assert.equal(
+        data.allRevealedFactIds.includes("f-unasked-smoking"),
+        false
+      );
+    } finally {
+      globalThis.fetch = prevFetch;
+      if (prevDeepSeek !== undefined) process.env.DEEPSEEK_API_KEY = prevDeepSeek;
+      if (prevGemini !== undefined) process.env.GEMINI_API_KEY = prevGemini;
+      if (prevOpenAi !== undefined) process.env.OPENAI_API_KEY = prevOpenAi;
+      else delete process.env.OPENAI_API_KEY;
+      if (prevProvider !== undefined) process.env.LLM_PROVIDER = prevProvider;
+    }
   });
 
   test("deduplicateFacts merges near-identical facts within the same category and rewires essentialFactIds, redFlags, and afterFactIds", () => {
