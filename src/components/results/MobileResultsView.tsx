@@ -814,6 +814,7 @@ export function MobileResultsContent({
                     facts={anamnesisFacts}
                     revealedFactIds={effectiveRevealedFactIds}
                     revealAll
+                    defaultCollapsed
                   />
                 )
               ) : (

@@ -880,6 +880,7 @@ export function DesktopResultsContent({
                     facts={anamnesisFacts}
                     revealedFactIds={effectiveRevealedFactIds}
                     revealAll
+                    defaultCollapsed
                   />
                 )
               ) : (
