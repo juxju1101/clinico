@@ -20,12 +20,22 @@ import {
 import { cn } from "@/lib/utils";
 import { Button, Panel, ProfileAvatar } from "@/components/ui";
 
+export interface ProfileSummaryItem {
+  label: string;
+  value: string;
+}
+
 export interface ProfileCardProps {
   compact?: boolean;
+  summaryItems?: ProfileSummaryItem[];
   className?: string;
 }
 
-export function ProfileCard({ compact = false, className }: ProfileCardProps) {
+export function ProfileCard({
+  compact = false,
+  summaryItems,
+  className,
+}: ProfileCardProps) {
   const { profile, hasProfile, saveProfile } = useUserProfile();
 
   const [isEditing, setIsEditing] = useState(false);
@@ -114,73 +124,129 @@ export function ProfileCard({ compact = false, className }: ProfileCardProps) {
   }
 
   if (!showForm && profile) {
+    const hasSummary = Boolean(summaryItems && summaryItems.length > 0);
     return (
       <Panel
         className={cn(
-          compact ? "p-4" : "p-6",
-          "flex flex-col justify-between gap-4 sm:flex-row sm:items-center",
+          compact
+            ? "p-4"
+            : hasSummary
+              ? "p-5 lg:p-6"
+              : "p-4 lg:px-5 lg:py-4",
+          "flex flex-col",
+          hasSummary ? "justify-between gap-6" : "justify-center",
           className
         )}
       >
-        <div className="flex min-w-0 items-center gap-3.5 sm:gap-4">
-          <ProfileAvatar
-            avatarDataUrl={profile.avatarDataUrl}
-            name={profile.name}
-            size={compact ? "lg" : "xl"}
-          />
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 items-center gap-3.5">
+            <ProfileAvatar
+              avatarDataUrl={profile.avatarDataUrl}
+              name={profile.name}
+              size={compact ? "lg" : hasSummary ? "xl" : "lg"}
+              className="border-primary/40"
+            />
 
-          <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-[10px] uppercase tracking-wider text-secondary">
-                Student Profile
-              </span>
-              {justSaved && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 font-mono text-[10px] font-medium text-foreground dark:text-primary">
-                  <Check className="h-2.5 w-2.5 text-primary" />
-                  Saved
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-[10px] uppercase tracking-widest text-secondary">
+                  Practitioner Profile
                 </span>
-              )}
-            </div>
+                {justSaved && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 font-mono text-[10px] font-medium text-foreground dark:text-primary">
+                    <Check className="h-2.5 w-2.5 text-primary" />
+                    Saved
+                  </span>
+                )}
+              </div>
 
-            <h2
+              <h2
+                className={cn(
+                  "truncate font-semibold tracking-tight text-foreground",
+                  compact
+                    ? "text-base"
+                    : hasSummary
+                      ? "text-xl sm:text-2xl"
+                      : "text-lg sm:text-xl"
+                )}
+              >
+                {profile.name}
+              </h2>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-secondary/40 bg-secondary/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-secondary">
+                  <GraduationCap className="h-3.5 w-3.5" />
+                  Semester {profile.semester}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              variant="outline"
+              size={compact || !hasSummary ? "sm" : "md"}
+              onClick={startEditing}
               className={cn(
-                "truncate font-semibold tracking-tight text-foreground",
-                compact ? "text-base" : "text-xl"
+                "rounded-full px-3.5",
+                compact && "w-full sm:w-auto"
               )}
             >
-              {profile.name}
-            </h2>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-secondary/40 bg-secondary/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-secondary">
-                <GraduationCap className="h-3.5 w-3.5" />
-                Semester {profile.semester}
-              </span>
-            </div>
+              <Pencil className="h-3.5 w-3.5 text-primary" />
+              Edit Profile
+            </Button>
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
-          <Button
-            variant="outline"
-            size={compact ? "sm" : "md"}
-            onClick={startEditing}
-            className={compact ? "w-full sm:w-auto" : undefined}
-          >
-            <Pencil className="h-3.5 w-3.5 text-primary" />
-            Edit Profile
-          </Button>
-        </div>
+        {summaryItems && summaryItems.length > 0 && (
+          <div className="relative px-4 py-3">
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute left-0 top-0 h-2.5 w-2.5 border-l border-t border-border-strong"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute right-0 top-0 h-2.5 w-2.5 border-r border-t border-border-strong"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-0 left-0 h-2.5 w-2.5 border-b border-l border-border-strong"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-0 right-0 h-2.5 w-2.5 border-b border-r border-border-strong"
+            />
+            <dl className="grid grid-cols-2 gap-y-3 divide-border sm:grid-cols-4 sm:divide-x">
+              {summaryItems.map((item, idx) => (
+                <div
+                  key={item.label}
+                  className={cn(
+                    idx === 0
+                      ? "sm:pr-3"
+                      : idx === summaryItems.length - 1
+                        ? "sm:pl-3"
+                        : "sm:px-3"
+                  )}
+                >
+                  <dt className="text-[11px] text-muted">{item.label}</dt>
+                  <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-foreground">
+                    {item.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
       </Panel>
     );
   }
 
   return (
-    <Panel className={cn(compact ? "p-4" : "p-6", className)}>
+    <Panel className={cn(compact ? "p-4" : "p-6 lg:p-7", className)}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-primary/40 bg-primary/10 text-primary">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-primary/40 bg-primary/10 text-primary">
               {hasProfile ? (
                 <Pencil className="h-4 w-4" />
               ) : (
@@ -191,7 +257,7 @@ export function ProfileCard({ compact = false, className }: ProfileCardProps) {
               <h2
                 className={cn(
                   "font-semibold tracking-tight text-foreground",
-                  compact ? "text-sm" : "text-base"
+                  compact ? "text-sm" : "text-lg"
                 )}
               >
                 {hasProfile ? "Edit Profile" : "Create Your Profile"}
@@ -204,7 +270,7 @@ export function ProfileCard({ compact = false, className }: ProfileCardProps) {
               type="button"
               onClick={handleCancel}
               aria-label="Cancel editing"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-surface-muted/60 text-muted transition-colors hover:border-primary hover:text-foreground"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface-muted/60 text-muted transition-colors hover:border-primary hover:text-foreground"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -214,7 +280,9 @@ export function ProfileCard({ compact = false, className }: ProfileCardProps) {
         <div
           className={cn(
             "flex gap-4",
-            compact ? "flex-col" : "flex-col md:flex-row md:items-start md:gap-6"
+            compact
+              ? "flex-col"
+              : "flex-col md:flex-row md:items-start md:gap-6"
           )}
         >
           {/* Avatar Upload Control */}
@@ -252,6 +320,7 @@ export function ProfileCard({ compact = false, className }: ProfileCardProps) {
                 size="sm"
                 disabled={isProcessingImage}
                 onClick={() => fileInputRef.current?.click()}
+                className="rounded-full"
               >
                 <Camera className="h-3.5 w-3.5 text-primary" />
                 {isProcessingImage
@@ -268,7 +337,7 @@ export function ProfileCard({ compact = false, className }: ProfileCardProps) {
                   size="sm"
                   onClick={() => setDraftAvatarDataUrl(null)}
                   aria-label="Remove profile photo"
-                  className="text-muted hover:text-foreground"
+                  className="rounded-full text-muted hover:text-foreground"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   Remove
@@ -346,6 +415,7 @@ export function ProfileCard({ compact = false, className }: ProfileCardProps) {
               variant="outline"
               size={compact ? "sm" : "md"}
               onClick={handleCancel}
+              className="rounded-full px-4"
             >
               Cancel
             </Button>
@@ -355,6 +425,7 @@ export function ProfileCard({ compact = false, className }: ProfileCardProps) {
             variant="primary"
             size={compact ? "sm" : "md"}
             disabled={isProcessingImage}
+            className="rounded-full px-5"
           >
             <Check className="h-3.5 w-3.5" />
             {hasProfile ? "Save Changes" : "Create Profile"}

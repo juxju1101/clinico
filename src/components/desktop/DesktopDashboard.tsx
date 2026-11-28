@@ -3,7 +3,7 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Stethoscope } from "lucide-react";
+import { Check, ChevronRight, Shuffle, Stethoscope } from "lucide-react";
 import {
   getChatSessionsServerSnapshot,
   getChatSessionsSnapshot,
@@ -12,6 +12,7 @@ import {
 } from "@/lib/chat-sessions";
 import {
   PRACTITIONER_ROLES,
+  ROLE_PATIENTS,
   getDifficultySummary,
   type PractitionerRole,
 } from "@/lib/clinical-presets";
@@ -22,7 +23,6 @@ import {
   ChatSessionCard,
   ChatTranscript,
   ClinicoLogo,
-  DepartmentCard,
   DesktopFrame,
   DesktopHeader,
   DifficultySlider,
@@ -81,10 +81,25 @@ export function DesktopDashboard() {
     return [...stats.skillAverages].sort((a, b) => b.percentage - a.percentage)[0];
   }, [stats.completedCount, stats.skillAverages]);
 
+  const selectedSpecialtyStat = selectedRole
+    ? stats.specialtyStats.find((item) => item.role.id === selectedRole.id)
+    : undefined;
+
+  function handlePickRandomRole() {
+    const randomRole =
+      PRACTITIONER_ROLES[
+        Math.floor(Math.random() * PRACTITIONER_ROLES.length)
+      ];
+    if (randomRole) setSelectedRole(randomRole);
+  }
+
   const SelectedIcon = selectedRole?.icon;
 
   return (
-    <DesktopFrame label="Practitioner desktop dashboard">
+    <DesktopFrame
+      label="Practitioner desktop dashboard"
+      className={view === "specialties" ? "h-dvh overflow-hidden" : undefined}
+    >
       <DesktopHeader
         brand="Clinico"
         showBrand={view !== "home"}
@@ -235,105 +250,203 @@ export function DesktopDashboard() {
 
       {/* VIEW 2: Specialty Selection & Difficulty Configurator */}
       {view === "specialties" && (
-        <main className="flex w-full flex-1 flex-col px-6 py-8 sm:px-8 lg:px-12 lg:py-10">
-          <div className="grid w-full flex-1 grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-10">
-            {/* Left Column: Practitioner Roles */}
+        <main className="flex min-h-0 w-full flex-1 flex-col overflow-hidden px-6 py-5 sm:px-8 lg:px-12 lg:py-6">
+          {/* Editorial Section Header */}
+          <div className="mb-5 flex shrink-0 flex-col gap-1.5">
+            <span className="font-mono text-[11px] uppercase tracking-widest text-secondary">
+              Clinical Simulation Setup
+            </span>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+              Choose a Specialty
+            </h1>
+            <p className="max-w-xl text-sm text-muted">
+              Select a medical department to configure patient difficulty and
+              begin your consultation.
+            </p>
+          </div>
+
+          <div className="grid min-h-0 w-full flex-1 grid-cols-1 gap-6 overflow-hidden lg:grid-cols-12 lg:gap-8">
+            {/* Left Column: Rich 2x3 Specialty Cards (independently scrollable if needed) */}
             <section
               aria-label="Role selection"
-              className="lg:col-span-7 xl:col-span-8"
+              className="min-h-0 overflow-y-auto pr-1 lg:col-span-7 xl:col-span-8"
             >
-              <div className="mb-5">
-                <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-                  Choose a Specialty
-                </h1>
-                <p className="mt-1 text-sm text-muted">
-                  Select a medical specialty to configure difficulty and begin a
-                  consultation.
-                </p>
-              </div>
-
               <ul className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
                 {PRACTITIONER_ROLES.map((role) => {
                   const Icon = role.icon;
                   const isSelected = selectedRole?.id === role.id;
+                  const patient = ROLE_PATIENTS[role.id];
+                  const specialtyStat = stats.specialtyStats.find(
+                    (item) => item.role.id === role.id
+                  );
+
                   return (
                     <li key={role.id}>
-                      <DepartmentCard
-                        name={role.name}
-                        description={role.subtitle}
-                        icon={<Icon className="h-4 w-4" />}
-                        selected={isSelected}
-                        trailing={
-                          <ChevronRight className="h-4 w-4 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+                      <button
+                        type="button"
+                        onClick={() => setSelectedRole(role)}
+                        aria-pressed={isSelected}
+                        className={
+                          isSelected
+                            ? "group flex h-full w-full flex-col justify-between rounded-xl border border-primary bg-surface-elevated p-5 text-left shadow-subtle ring-1 ring-primary/30 transition-colors"
+                            : "group flex h-full w-full flex-col justify-between rounded-xl border border-border bg-surface p-5 text-left shadow-subtle transition-colors hover:border-primary/45 hover:bg-surface-elevated"
                         }
-                        onSelect={() => setSelectedRole(role)}
-                      />
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-3">
+                            <div
+                              className={
+                                isSelected
+                                  ? "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-primary bg-primary/15 text-primary transition-colors"
+                                  : "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-primary/35 bg-primary/10 text-primary transition-colors group-hover:border-primary/60 dark:border-border dark:bg-background/70"
+                              }
+                            >
+                              <Icon className="h-5 w-5" />
+                            </div>
+
+                            {isSelected ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/15 px-2.5 py-0.5 font-mono text-[10px] font-medium text-primary">
+                                <Check className="h-3 w-3" />
+                                Selected
+                              </span>
+                            ) : (
+                              <ChevronRight className="mt-1 h-4 w-4 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+                            )}
+                          </div>
+
+                          <h2 className="mt-3.5 text-base font-semibold tracking-tight text-foreground">
+                            {role.name}
+                          </h2>
+                          <p className="mt-1 text-xs leading-relaxed text-muted">
+                            {role.subtitle}
+                          </p>
+                        </div>
+
+                        <div className="mt-4 flex items-center justify-between gap-2 border-t border-border/80 pt-3 font-mono text-[11px]">
+                          <span className="truncate text-muted">
+                            {patient?.chart.recordId ?? role.id}
+                          </span>
+                          <span
+                            className={
+                              specialtyStat && specialtyStat.completedCount > 0
+                                ? "shrink-0 text-primary"
+                                : "shrink-0 text-secondary"
+                            }
+                          >
+                            {specialtyStat && specialtyStat.completedCount > 0
+                              ? `${specialtyStat.completedCount} cases · ${specialtyStat.averagePct}%`
+                              : "Ready"}
+                          </span>
+                        </div>
+                      </button>
                     </li>
                   );
                 })}
               </ul>
             </section>
 
-            {/* Right Column: Difficulty Selection & Launch Panel */}
+            {/* Right Column: Compact Consultation Setup Panel (independently scrollable if needed) */}
             <aside
               aria-label="Consultation setup"
-              className="flex flex-col lg:col-span-5 xl:col-span-4"
+              className="flex min-h-0 flex-col lg:col-span-5 xl:col-span-4"
             >
-              <Panel className="flex flex-1 flex-col justify-between gap-6 p-6 lg:p-8">
+              <Panel className="flex max-h-full min-h-0 flex-col gap-5 overflow-y-auto p-5 lg:p-6">
                 {selectedRole ? (
                   <>
-                    <div className="space-y-6">
-                      <div className="flex items-center gap-3.5 border-b border-border pb-4">
-                        {SelectedIcon && (
-                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-primary/40 bg-primary/10 text-primary dark:bg-background/70">
-                            <SelectedIcon className="h-5 w-5" />
-                          </div>
-                        )}
-                        <div className="min-w-0">
-                          <span className="font-mono text-[10px] uppercase tracking-wider text-secondary">
-                            Selected Role
-                          </span>
-                          <h2 className="truncate text-lg font-semibold text-foreground">
-                            {selectedRole.name}
-                          </h2>
-                          <p className="truncate text-xs text-muted">
-                            {selectedRole.subtitle}
-                          </p>
+                    <div className="flex items-center gap-3.5 border-b border-border pb-4">
+                      {SelectedIcon && (
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-primary/40 bg-primary/10 text-primary dark:bg-background/70">
+                          <SelectedIcon className="h-5 w-5" />
                         </div>
+                      )}
+                      <div className="min-w-0">
+                        <span className="font-mono text-[10px] uppercase tracking-wider text-secondary">
+                          Selected Specialty
+                        </span>
+                        <h2 className="truncate text-lg font-semibold text-foreground">
+                          {selectedRole.name}
+                        </h2>
+                        <p className="truncate text-xs text-muted">
+                          {selectedRole.subtitle}
+                        </p>
                       </div>
-
-                      <DifficultySlider
-                        label="Difficulty Level"
-                        value={difficulty}
-                        onChange={setDifficulty}
-                        showPresets
-                        helperText={getDifficultySummary(difficulty)}
-                      />
                     </div>
 
-                    <Button
-                      variant="primary"
-                      size="lg"
-                      className="w-full rounded-full"
-                      onClick={handleStartConsultation}
-                    >
-                      Start Consultation
-                    </Button>
+                    <dl className="grid grid-cols-3 divide-x divide-border rounded-lg border border-border bg-surface-muted/50 px-3 py-2.5 text-center">
+                      <div className="pr-2">
+                        <dt className="text-[10px] text-muted">Completed</dt>
+                        <dd className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-foreground">
+                          {selectedSpecialtyStat?.completedCount ?? 0}
+                        </dd>
+                      </div>
+                      <div className="px-2">
+                        <dt className="text-[10px] text-muted">Specialty Avg</dt>
+                        <dd className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-foreground">
+                          {selectedSpecialtyStat &&
+                          selectedSpecialtyStat.completedCount > 0
+                            ? `${selectedSpecialtyStat.averagePct}%`
+                            : "—"}
+                        </dd>
+                      </div>
+                      <div className="pl-2">
+                        <dt className="text-[10px] text-muted">Difficulty</dt>
+                        <dd className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-primary">
+                          Lv.{difficulty}
+                        </dd>
+                      </div>
+                    </dl>
+
+                    <DifficultySlider
+                      label="Difficulty Level"
+                      value={difficulty}
+                      onChange={setDifficulty}
+                      showPresets
+                      helperText={getDifficultySummary(difficulty)}
+                    />
+
+                    <div className="space-y-2.5 pt-1">
+                      <Button
+                        variant="primary"
+                        size="lg"
+                        className="w-full rounded-full"
+                        onClick={handleStartConsultation}
+                      >
+                        Start Consultation
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="w-full rounded-full"
+                        onClick={handlePickRandomRole}
+                      >
+                        <Shuffle className="h-3.5 w-3.5" />
+                        Switch Randomly
+                      </Button>
+                    </div>
                   </>
                 ) : (
-                  <div className="flex flex-1 flex-col items-center justify-center gap-3 py-12 text-center">
+                  <div className="flex flex-col items-center justify-center gap-4 py-10 text-center">
                     <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-primary/35 bg-primary/10 text-primary">
                       <Stethoscope className="h-6 w-6" />
                     </div>
                     <div className="max-w-xs space-y-1.5">
                       <h2 className="text-base font-semibold text-foreground">
-                        Choose a Practitioner Role
+                        Select a Specialty
                       </h2>
                       <p className="text-xs leading-relaxed text-muted">
-                        Select any specialty on the left to adjust the patient
-                        difficulty level and start your consultation.
+                        Click any medical department on the left to choose a
+                        difficulty level and launch your session.
                       </p>
                     </div>
+                    <Button
+                      variant="outline"
+                      size="md"
+                      className="mt-1 rounded-full px-5"
+                      onClick={handlePickRandomRole}
+                    >
+                      <Shuffle className="h-3.5 w-3.5" />
+                      Random Specialty
+                    </Button>
                   </div>
                 )}
               </Panel>

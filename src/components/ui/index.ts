@@ -65,5 +65,9 @@ export {
   type ProfileAvatarSize,
 } from "./ProfileAvatar";
 export { ProgressBar, type ProgressBarProps } from "./ProgressBar";
+export {
+  SlideOverDrawer,
+  type SlideOverDrawerProps,
+} from "./SlideOverDrawer";
 export { StatCard, type StatCardProps } from "./StatCard";
 export { TimerBadge, type TimerBadgeProps } from "./TimerBadge";
