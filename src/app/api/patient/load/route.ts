@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { ensureLoadedCaseAvatar } from "@/lib/avatar-resolver";
 import {
   buildLoadedCase,
   loadProductionCase,
@@ -41,7 +42,10 @@ export async function POST(request: Request) {
               shared.patientCaseV1,
               parsed.data.personalityId
             )
-          : { ...shared.loadedCase, key: toSharedCaseKey(shared.token) };
+          : ensureLoadedCaseAvatar({
+              ...shared.loadedCase,
+              key: toSharedCaseKey(shared.token),
+            });
       return NextResponse.json(loaded);
     }
 

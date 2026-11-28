@@ -84,15 +84,15 @@ export function LeaderCallout({
   const vector = getLeaderVector(direction, compact);
 
   const boxClassName = cn(
-    "relative inline-flex max-w-full flex-col rounded-none border bg-[#0B0E11]/88 text-left backdrop-blur-[2px] transition-colors",
+    "relative inline-flex max-w-full flex-col rounded-none border bg-[var(--bg-canvas)]/90 text-left backdrop-blur-[2px] transition-colors",
     compact ? "px-2 py-1" : "px-2.5 py-1.5",
-    active ? "border-[#C2F038]/45" : "border-white/15",
+    active ? "border-[var(--accent-primary)]/50" : "border-[var(--border-input)]",
     onClick
       ? cn(
           "pointer-events-auto cursor-pointer",
           active
-            ? "hover:border-[#C2F038]/80"
-            : "hover:border-white/35"
+            ? "hover:border-[var(--accent-primary)]/80"
+            : "hover:border-[var(--border-bracket)]"
         )
       : "pointer-events-none"
   );
@@ -103,12 +103,12 @@ export function LeaderCallout({
         <span
           className={cn(
             "h-[4px] w-[4px] shrink-0 rounded-full",
-            active ? "bg-[#C2F038]" : "bg-white/25"
+            active ? "bg-[var(--accent-primary)]" : "bg-[var(--dot-subtle)]"
           )}
         />
         <span
           className={cn(
-            "truncate font-mono uppercase tracking-[0.14em] text-[#646D78]",
+            "truncate font-mono uppercase tracking-[0.14em] text-[var(--text-muted)]",
             compact ? "text-[8px]" : "text-[9px]"
           )}
         >
@@ -118,7 +118,7 @@ export function LeaderCallout({
       <div className="mt-0.5 flex min-w-0 items-baseline gap-1.5">
         <span
           className={cn(
-            "truncate font-mono font-normal tabular-nums text-[#F3F5F7]",
+            "truncate font-mono font-normal tabular-nums text-[var(--text-primary)]",
             compact ? "text-[10px]" : "text-[11px]"
           )}
         >
@@ -127,7 +127,7 @@ export function LeaderCallout({
         {subvalue && (
           <span
             className={cn(
-              "shrink-0 font-mono tabular-nums text-[#646D78]",
+              "shrink-0 font-mono tabular-nums text-[var(--text-muted)]",
               compact ? "text-[9px]" : "text-[10px]"
             )}
           >
@@ -164,14 +164,14 @@ export function LeaderCallout({
         <polyline
           fill="none"
           points={vector.points}
-          stroke={active ? "#C2F038" : "rgba(255,255,255,0.22)"}
+          stroke={active ? "var(--accent-primary)" : "var(--border-input)"}
           strokeWidth={1}
         />
         <circle
           cx={vector.dotCx}
           cy={vector.dotCy}
           r={2}
-          fill={active ? "#C2F038" : "rgba(243,245,247,0.55)"}
+          fill={active ? "var(--accent-primary)" : "var(--dot-subtle)"}
         />
       </svg>
     </div>

@@ -46,10 +46,15 @@ describe("session contract: the payload is the session module's own type", () =>
 });
 
 describe("avatar: body, age and asset come from the speaker (useClinicalSession)", () => {
-  test("adult male patient: male body, his age, audio-only (never the woman's avatar)", () => {
+  test("adult male patient: male body, his age, deterministic fallback avatar", () => {
     const { payload } = payloadOf("chest-tightness-acs.json");
     const p = resolveSpeakerPresentation(payload);
-    assert.deepEqual(p, { sex: "male", age: 58, avatarUrl: undefined, avatarMode: "audio_only" });
+    assert.deepEqual(p, {
+      sex: "male",
+      age: 58,
+      avatarUrl: "/avatars/brunette.glb?variant=older",
+      avatarMode: "avatar",
+    });
     assert.equal(resolveAvatarBody(p.sex), "M");
   });
 
@@ -74,9 +79,10 @@ describe("avatar: body, age and asset come from the speaker (useClinicalSession)
     }
   });
 
-  test("child self-interview: audio-only", () => {
+  test("child self-interview: deterministic child fallback avatar", () => {
     const p = resolveSpeakerPresentation(payloadOf("gp-childhood-asthma-teacher.json").payload);
-    assert.equal(p.avatarMode, "audio_only");
+    assert.equal(p.avatarMode, "avatar");
+    assert.equal(p.avatarUrl, "/avatars/brunette.glb?variant=child");
     assert.equal(p.age, 9);
   });
 
@@ -87,14 +93,15 @@ describe("avatar: body, age and asset come from the speaker (useClinicalSession)
     assert.deepEqual([payload.patientMeta!.name, payload.patientMeta!.age, payload.patientMeta!.sex], ["Oskar Lind", 1, "male"]);
   });
 
-  test("a speaker without a mappable sex is never given the patient's sex or a default avatar", () => {
+  test("a speaker without a mappable sex is never given the patient's sex and gets fallback avatar", () => {
     const { payload } = payloadOf("infant-caregiver-interview.json");
     const speaker = { ...payload.speakerMeta };
     delete speaker.sex;
     delete speaker.avatarUrl;
     const p = resolveSpeakerPresentation({ ...payload, speakerMeta: speaker });
     assert.equal(p.sex, undefined, "not the infant's 'male'");
-    assert.equal(p.avatarMode, "audio_only");
+    assert.equal(p.avatarMode, "avatar");
+    assert.equal(p.avatarUrl, "/avatars/brunette.glb");
   });
 
   test("backward compatible: a payload without speakerMeta keeps the previous defaults", () => {
@@ -104,10 +111,11 @@ describe("avatar: body, age and asset come from the speaker (useClinicalSession)
   });
 
   for (const name of FIXTURES) {
-    test(`${name}: the session's avatar mode matches the B4.1 avatar selection`, () => {
+    test(`${name}: the session always resolves an avatar and matches B4.1 when directly supported`, () => {
       const r = payloadOf(name);
       const p = resolveSpeakerPresentation(r.payload);
-      assert.equal(p.avatarMode === "avatar", r.presentation.avatar.supported);
+      assert.equal(p.avatarMode, "avatar");
+      assert.ok(p.avatarUrl && /^\/avatars\/brunette\.glb(\?variant=(child|older))?$/.test(p.avatarUrl));
       if (r.presentation.avatar.supported) assert.equal(p.avatarUrl, r.presentation.avatar.avatarUrl);
     });
   }

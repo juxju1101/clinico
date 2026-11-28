@@ -83,7 +83,7 @@ export function SharePatientModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="share-patient-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-backdrop)] p-4 backdrop-blur-[2px]"
     >
       <div
         aria-hidden="true"
@@ -123,9 +123,9 @@ export function SharePatientModal({
           ) : error ? (
             <div
               role="alert"
-              className="flex items-start gap-2.5 border border-rose-500/40 bg-rose-500/10 px-3.5 py-3 text-xs leading-relaxed text-[var(--text-primary)]"
+              className="flex items-start gap-2.5 border border-rose-600/40 bg-rose-500/10 px-3.5 py-3 text-xs leading-relaxed text-[var(--text-primary)] dark:border-rose-500/40"
             >
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
               <span>{error}</span>
             </div>
           ) : preview ? (

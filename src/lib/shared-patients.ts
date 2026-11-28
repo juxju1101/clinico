@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { resolveAvatarAsset } from "@/lib/avatar-resolver";
 import {
   PRACTITIONER_ROLES,
   ROLE_PATIENTS,
@@ -378,6 +379,20 @@ export function buildLoadedCaseBlueprintFromProfile(
       ? "male"
       : undefined;
 
+  const isMotherCaregiver =
+    profile.roleId === "pediatrician" ||
+    /\b(?:accompanied by mother|with mother)\b/i.test(combinedMeta);
+  const intervieweeRelationship = isMotherCaregiver ? "mother" : "self";
+  const patientSex: "male" | "female" | undefined = sex;
+  const speakerAge = isMotherCaregiver && age < 18 ? 34 : age;
+  const speakerSex: "male" | "female" | undefined = isMotherCaregiver
+    ? "female"
+    : patientSex;
+  const resolvedAvatar = resolveAvatarAsset({
+    age: speakerAge,
+    sex: speakerSex,
+  });
+
   const department: LoadedProductionCase["department"] =
     profile.roleId === "emergency-physician"
       ? "ER"
@@ -427,30 +442,35 @@ export function buildLoadedCaseBlueprintFromProfile(
     personalityId,
     personalityLabel:
       personalityId.charAt(0).toUpperCase() + personalityId.slice(1),
-    intervieweeRelationship: "self",
+    intervieweeRelationship,
     payload: {
       systemPrompt: [
-        `You are ${profile.patientName} (${profile.patientMeta}), a simulated patient consulting a ${profile.roleName}.`,
+        isMotherCaregiver
+          ? `You are the mother speaking on behalf of ${profile.patientName} (${profile.patientMeta}), consulting a ${profile.roleName}.`
+          : `You are ${profile.patientName} (${profile.patientMeta}), a simulated patient consulting a ${profile.roleName}.`,
         `Chief complaint / context: ${profile.summary}`,
         `Your opening line was: "${profile.openingLine}"`,
         `Difficulty level: ${clampedDifficulty}/10 (higher means more guarded, terse, or emotionally complex until rapport is built).`,
-        "Stay strictly in character as the patient. Respond naturally in 1–3 concise spoken sentences.",
+        isMotherCaregiver
+          ? "Stay strictly in character as the mother/caregiver. Respond naturally in 1–3 concise spoken sentences."
+          : "Stay strictly in character as the patient. Respond naturally in 1–3 concise spoken sentences.",
         "Call set_emotion whenever your emotional state shifts during the consultation.",
       ].join("\n"),
       difficultyLevel: clampedDifficulty,
       patientMeta: {
         name: profile.patientName,
         age,
-        ...(sex ? { sex } : {}),
+        ...(patientSex ? { sex: patientSex } : {}),
         department: profile.roleName,
         chiefComplaint: profile.summary,
         baselineEmotion: voiceEmotion,
+        avatarUrl: resolvedAvatar.avatarUrl,
       },
       speakerMeta: {
-        relationship: "self",
-        name: profile.patientName,
-        age,
-        ...(sex ? { sex } : {}),
+        relationship: isMotherCaregiver ? "parent" : "self",
+        name: isMotherCaregiver ? "Mother" : profile.patientName,
+        age: speakerAge,
+        ...(speakerSex ? { sex: speakerSex } : {}),
         baselineEmotion: voiceEmotion,
         emotionalBaseline: profile.initialEmotion,
         voiceProfile: {
@@ -458,26 +478,34 @@ export function buildLoadedCaseBlueprintFromProfile(
             timbre: "medium",
             speakingRate: 1,
             locale: "en-US",
-            ageImpression: age < 18 ? "child" : age >= 65 ? "older_adult" : "adult",
+            ageImpression:
+              speakerAge < 18
+                ? "child"
+                : speakerAge >= 65
+                  ? "older_adult"
+                  : "adult",
           },
           emotionalExpression: {
             intensity: 0.4,
           },
         },
-        voiceName: sex === "male" ? "Charon" : "Kore",
+        voiceName: speakerSex === "male" ? "Charon" : "Kore",
+        avatarUrl: resolvedAvatar.avatarUrl,
       },
     },
     presentation: {
       voice: {
-        voiceName: sex === "male" ? "Charon" : "Kore",
-        gemini: sex === "male" ? "Charon" : "Kore",
-        openai: sex === "male" ? "ash" : "alloy",
+        voiceName: speakerSex === "male" ? "Charon" : "Kore",
+        gemini: speakerSex === "male" ? "Charon" : "Kore",
+        openai: speakerSex === "male" ? "ash" : "alloy",
         fit: "matched",
         notes: [],
       },
       avatar: {
-        supported: false,
-        reason: "Preset clinical scenario",
+        supported: true,
+        avatarUrl: resolvedAvatar.avatarUrl,
+        body: resolvedAvatar.body,
+        description: resolvedAvatar.description,
       },
       emotion: {
         baseline: profile.initialEmotion,

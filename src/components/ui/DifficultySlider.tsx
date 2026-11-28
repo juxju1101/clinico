@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useState, useSyncExternalStore, type CSSProperties } from "react";
 import { cn } from "@/lib/utils";
 
 export interface DifficultySliderProps {
@@ -17,9 +17,34 @@ export interface DifficultySliderProps {
   className?: string;
 }
 
-const COLOR_SKY: [number, number, number] = [105, 209, 250]; // #69D1FA
-const COLOR_LIME: [number, number, number] = [155, 226, 90]; // #9BE25A
-const COLOR_AMBER: [number, number, number] = [229, 181, 79]; // #E5B54F
+const DARK_COLOR_SKY: [number, number, number] = [105, 209, 250]; // #69D1FA
+const DARK_COLOR_LIME: [number, number, number] = [155, 226, 90]; // #9BE25A
+const DARK_COLOR_AMBER: [number, number, number] = [229, 181, 79]; // #E5B54F
+
+const LIGHT_COLOR_SKY: [number, number, number] = [12, 98, 154]; // #0c629a
+const LIGHT_COLOR_MINT: [number, number, number] = [10, 107, 89]; // #0a6b59
+const LIGHT_COLOR_AMBER: [number, number, number] = [180, 83, 9]; // #b45309
+
+function subscribeDarkMode(callback: () => void) {
+  if (typeof document === "undefined" || typeof MutationObserver === "undefined") {
+    return () => {};
+  }
+  const observer = new MutationObserver(() => callback());
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["class"],
+  });
+  return () => observer.disconnect();
+}
+
+function getDarkModeSnapshot(): boolean {
+  if (typeof document === "undefined") return true;
+  return document.documentElement.classList.contains("dark");
+}
+
+function getDarkModeServerSnapshot(): boolean {
+  return true;
+}
 
 function lerpChannel(a: number, b: number, t: number): number {
   return Math.round(a + (b - a) * t);
@@ -34,19 +59,26 @@ function interpolateRgb(
   return `rgb(${lerpChannel(from[0], to[0], clamped)}, ${lerpChannel(from[1], to[1], clamped)}, ${lerpChannel(from[2], to[2], clamped)})`;
 }
 
-function getLidarAccentColor(level: number, min: number, max: number): string {
+function getLidarAccentColor(
+  level: number,
+  min: number,
+  max: number,
+  isDark: boolean
+): string {
   const span = Math.max(1, max - min);
   const normalized = Math.max(0, Math.min(1, (level - min) / span));
-  // 1..5 (0..0.44): sky-blue (#69D1FA) -> lime-sage (#9BE25A)
-  // 5..8 (0.44..0.78): lime-sage (#9BE25A) -> warm amber (#E5B54F)
-  // 8..10 (0.78..1): warm amber (#E5B54F)
+  const sky = isDark ? DARK_COLOR_SKY : LIGHT_COLOR_SKY;
+  const mid = isDark ? DARK_COLOR_LIME : LIGHT_COLOR_MINT;
+  const amber = isDark ? DARK_COLOR_AMBER : LIGHT_COLOR_AMBER;
+  // Dark: #69D1FA -> #9BE25A -> #E5B54F
+  // Light: #0c629a -> #0a6b59 -> #b45309
   if (normalized <= 0.45) {
-    return interpolateRgb(COLOR_SKY, COLOR_LIME, normalized / 0.45);
+    return interpolateRgb(sky, mid, normalized / 0.45);
   }
   if (normalized <= 0.78) {
-    return interpolateRgb(COLOR_LIME, COLOR_AMBER, (normalized - 0.45) / 0.33);
+    return interpolateRgb(mid, amber, (normalized - 0.45) / 0.33);
   }
-  return "#E5B54F";
+  return isDark ? "#E5B54F" : "#b45309";
 }
 
 export function DifficultySlider({
@@ -59,6 +91,11 @@ export function DifficultySlider({
   className,
 }: DifficultySliderProps) {
   const [dragValue, setDragValue] = useState<number | null>(null);
+  const isDark = useSyncExternalStore(
+    subscribeDarkMode,
+    getDarkModeSnapshot,
+    getDarkModeServerSnapshot
+  );
 
   const isAuto = value === null && dragValue === null;
   const numericValue = dragValue ?? value ?? 5;
@@ -68,7 +105,7 @@ export function DifficultySlider({
   );
   const accentColor = isAuto
     ? "var(--text-muted)"
-    : getLidarAccentColor(numericValue, min, max);
+    : getLidarAccentColor(numericValue, min, max, isDark);
 
   const ticks = Array.from({ length: max - min + 1 }, (_, idx) => min + idx);
 
@@ -170,7 +207,7 @@ export function DifficultySlider({
           const isCurrent = !isAuto && tick === numericValue;
           const isLit = !isAuto && tick <= numericValue;
           const tickColor = isCurrent
-            ? getLidarAccentColor(tick, min, max)
+            ? getLidarAccentColor(tick, min, max, isDark)
             : undefined;
           return (
             <button
@@ -198,7 +235,7 @@ export function DifficultySlider({
                     ? {
                         backgroundColor: isCurrent
                           ? tickColor
-                          : getLidarAccentColor(tick, min, max),
+                          : getLidarAccentColor(tick, min, max, isDark),
                       }
                     : undefined
                 }

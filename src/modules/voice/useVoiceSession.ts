@@ -85,6 +85,7 @@ export class FailoverVoiceController {
   private isFailingOver = false;
   private hasFailedOver = false;
   private reconnectDrops = 0;
+  private sawReconnectTelemetryForCurrentDrop = false;
 
   private _provider: VoiceProvider = "gemini";
   private _status: VoiceStatus = "idle";
@@ -198,6 +199,7 @@ export class FailoverVoiceController {
     this.isFailingOver = false;
     this.hasFailedOver = false;
     this.reconnectDrops = 0;
+    this.sawReconnectTelemetryForCurrentDrop = false;
     this.lastConfig = config;
     this.currentPreference = options.preference;
 
@@ -304,6 +306,9 @@ export class FailoverVoiceController {
       onTelemetryEvent: (evt) => {
         if (seq !== this.connectSeq || adapterToken !== this.adapterSeq) return;
         this.callbacks.onTelemetryEvent?.(evt);
+        if (evt.type === "reconnect_start") {
+          this.handleReconnectStartTelemetry(seq);
+        }
       },
       onMicrophoneStatusChange: (status) => {
         if (seq !== this.connectSeq || adapterToken !== this.adapterSeq) return;
@@ -339,6 +344,35 @@ export class FailoverVoiceController {
     }
   }
 
+  private handleReconnectStartTelemetry(seq: number): void {
+    if (seq !== this.connectSeq || this.manualDisconnect || this.isFailingOver) {
+      return;
+    }
+
+    const shouldAttemptFailover =
+      !this.isConnectingInitial &&
+      this.currentPreference === "auto" &&
+      this.canFailoverToFallback &&
+      !this.hasFailedOver;
+
+    if (!shouldAttemptFailover) {
+      return;
+    }
+
+    this.reconnectDrops += 1;
+    this.sawReconnectTelemetryForCurrentDrop = true;
+    if (this.reconnectDrops >= MAX_PRIMARY_RECONNECT_DROPS) {
+      const fallback = getFallbackProvider(this._provider);
+      void this.executeFailover(
+        seq,
+        fallback,
+        `Primary ${this._provider} dropped repeatedly (${this.reconnectDrops} reconnects)`
+      ).catch(() => {});
+      return;
+    }
+    this.setStatus("reconnecting");
+  }
+
   private handleAdapterStatusChange(
     seq: number,
     nextStatus: VoiceStatus
@@ -349,6 +383,7 @@ export class FailoverVoiceController {
 
     if (nextStatus === "connected") {
       this.reconnectDrops = 0;
+      this.sawReconnectTelemetryForCurrentDrop = false;
       this.setStatus("connected");
       return;
     }
@@ -364,6 +399,11 @@ export class FailoverVoiceController {
       !this.hasFailedOver;
 
     if (nextStatus === "reconnecting" && shouldAttemptFailover) {
+      if (this.sawReconnectTelemetryForCurrentDrop) {
+        this.sawReconnectTelemetryForCurrentDrop = false;
+        this.setStatus("reconnecting");
+        return;
+      }
       this.reconnectDrops += 1;
       if (this.reconnectDrops >= MAX_PRIMARY_RECONNECT_DROPS) {
         const fallback = getFallbackProvider(this._provider);
@@ -414,6 +454,7 @@ export class FailoverVoiceController {
     this.isFailingOver = true;
     this.hasFailedOver = true;
     this.reconnectDrops = 0;
+    this.sawReconnectTelemetryForCurrentDrop = false;
     this._failoverCount += 1;
     this._lastFailoverReason = reason;
 
@@ -508,10 +549,18 @@ export class FailoverVoiceController {
     await this.adapter.sendText(text);
   }
 
-  async sendSystemNudge(prompt: string): Promise<void> {
-    if (this.adapter?.sendSystemNudge) {
-      await this.adapter.sendSystemNudge(prompt);
+  async sendSystemNudge(prompt: string): Promise<boolean> {
+    if (
+      this._status !== "connected" ||
+      !this.adapter ||
+      this.adapter.status !== "connected" ||
+      !this.adapter.sendSystemNudge ||
+      !prompt.trim()
+    ) {
+      return false;
     }
+    await this.adapter.sendSystemNudge(prompt);
+    return true;
   }
 
   setMuted(muted: boolean): void {
@@ -594,6 +643,7 @@ export interface UseVoiceSessionReturn {
   connect: (config: VoiceConnectConfig) => Promise<void>;
   disconnect: () => Promise<void>;
   sendText: (text: string) => Promise<void>;
+  sendSystemNudge: (instruction: string) => Promise<boolean>;
   setMuted: (muted: boolean) => void;
   setOutputMuted: (muted: boolean) => void;
   resumeOutputAudio: () => void;
@@ -1174,6 +1224,17 @@ export function useVoiceSession(
     [clearSilenceNudgeTimer, clearSpeakingTimer]
   );
 
+  const sendSystemNudge = useCallback(
+    async (instruction: string): Promise<boolean> => {
+      const controller = controllerRef.current;
+      if (!controller) {
+        return false;
+      }
+      return controller.sendSystemNudge(instruction);
+    },
+    []
+  );
+
   const setMuted = useCallback((muted: boolean): void => {
     isMutedRef.current = muted;
     setIsMuted(muted);
@@ -1452,6 +1513,7 @@ export function useVoiceSession(
     connect,
     disconnect,
     sendText,
+    sendSystemNudge,
     setMuted,
     setOutputMuted,
     resumeOutputAudio,

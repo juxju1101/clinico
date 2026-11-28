@@ -189,7 +189,7 @@ export function MobileSessionActionsMenu({
               setOpen(false);
               onDelete();
             }}
-            className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium text-rose-400 transition-colors hover:bg-rose-500/10 disabled:opacity-45"
+            className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium text-rose-700 transition-colors hover:bg-rose-500/10 disabled:opacity-45 dark:text-rose-400"
           >
             <Trash2 className="h-3.5 w-3.5 shrink-0" />
             <span>Delete Session</span>
@@ -203,6 +203,7 @@ export function MobileSessionActionsMenu({
 export interface PatientSessionContentProps {
   sessionId: string;
   profile: ConsultationData["profile"];
+  speakerLabel?: string | null;
   facts: FactItem[];
   revealedFactIds: string[];
   avatarMode: "avatar" | "audio_only";
@@ -215,6 +216,7 @@ export interface PatientSessionContentProps {
   mode: InteractionMode;
   messages: ConsultationData["messages"];
   draftText: string;
+  chatError?: string | null;
   setDraftText: (text: string) => void;
   interimVoiceText: string;
   isListening: boolean;
@@ -250,6 +252,7 @@ export interface PatientSessionContentProps {
 export function PatientSessionContent({
   sessionId,
   profile,
+  speakerLabel,
   facts,
   revealedFactIds,
   avatarMode,
@@ -262,6 +265,7 @@ export function PatientSessionContent({
   mode,
   messages,
   draftText,
+  chatError,
   setDraftText,
   interimVoiceText,
   isListening,
@@ -327,6 +331,7 @@ export function PatientSessionContent({
     () => parsePatientMeta(profile.patientMeta),
     [profile.patientMeta]
   );
+  const resolvedSpeakerLabel = speakerLabel ?? proxySpeaker;
 
   return (
     <MobileFrame
@@ -401,8 +406,8 @@ export function PatientSessionContent({
 
         {/* Compact Patient Summary & Quick-Action Bar */}
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5">
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-xs text-[var(--text-secondary)]">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+            <div className="min-w-0 truncate text-xs text-[var(--text-secondary)]">
               <span className="font-medium text-[var(--text-primary)]">
                 {profile.patientName}
               </span>
@@ -417,10 +422,10 @@ export function PatientSessionContent({
                 Lv.{difficulty}
               </span>
             </div>
-            {proxySpeaker && (
-              <div className="truncate text-[11px] text-[var(--text-muted)]">
-                {proxySpeaker}
-              </div>
+            {resolvedSpeakerLabel && (
+              <span className="inline-flex max-w-[140px] shrink-0 items-center truncate rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-1.5 py-0.5 font-mono text-[10px] leading-none text-[var(--text-muted)]">
+                {resolvedSpeakerLabel}
+              </span>
             )}
           </div>
 
@@ -523,6 +528,11 @@ export function PatientSessionContent({
       </div>
 
       <MobileFrameFooter className="relative shrink-0">
+        {mode === "write" && chatError && (
+          <p role="alert" className="px-1 pb-2 text-xs text-[var(--text-primary)]">
+            {chatError}
+          </p>
+        )}
         <InteractionDock
           mode={mode}
           onModeChange={handleModeChange}
@@ -553,10 +563,15 @@ export function PatientSessionContent({
       <ConcludeConsultationModal
         key={`conclude-${sessionId}`}
         open={isConcludeOpen}
-        onClose={onCloseConclude}
+        onClose={() => {
+          if (!isCompleting) onCloseConclude();
+        }}
         onSubmit={async (wrapUp) => {
-          onCloseConclude();
-          await handleCompleteSession(wrapUp);
+          try {
+            await handleCompleteSession(wrapUp);
+          } finally {
+            onCloseConclude();
+          }
         }}
         patientName={profile.patientName}
         roleName={profile.roleName}
@@ -606,6 +621,7 @@ export function PatientSessionView() {
       <PatientSessionContent
         sessionId={consultation.sessionId}
         profile={consultation.profile}
+        speakerLabel={consultation.speakerLabel}
         facts={consultation.facts}
         revealedFactIds={consultation.revealedFactIds}
         avatarMode={consultation.avatarMode}
@@ -618,6 +634,7 @@ export function PatientSessionView() {
         mode={consultation.mode}
         messages={consultation.messages}
         draftText={consultation.draftText}
+        chatError={consultation.chatError}
         setDraftText={consultation.setDraftText}
         interimVoiceText={consultation.interimVoiceText}
         isListening={consultation.isListening}

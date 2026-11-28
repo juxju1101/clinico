@@ -226,9 +226,10 @@ export async function POST(request: Request) {
   const startMs = Date.now();
 
   let resolvedFacts: CoachHintFact[] | null = null;
-  let patientSex = parsedBody.patientSex;
-  let patientName = parsedBody.patientName;
-  let intervieweeRelationship = parsedBody.intervieweeRelationship;
+  let patientSex = parsedBody.patientSex?.trim() || undefined;
+  let patientName = parsedBody.patientName?.trim() || undefined;
+  let intervieweeRelationship =
+    parsedBody.intervieweeRelationship?.trim() || undefined;
   const forbiddenTerms: string[] = [];
 
   const sharedToken = parseSharedToken(parsedBody.caseKey);
@@ -258,20 +259,26 @@ export async function POST(request: Request) {
             onFile: Boolean(f.onFile),
             finding: v1?.groundTruth.finding ?? f.finding,
             topics: v1 ? [...v1.topics] : f.tags,
+            tags: v1 ? [v1.category, ...v1.topics] : f.tags,
             points: f.points,
           };
         });
         patientSex =
-          patientSex ??
-          doc?.profile.sex ??
-          shared.patientSex ??
-          shared.loadedCase.payload.patientMeta?.sex ??
+          patientSex ||
+          doc?.profile.sex?.trim() ||
+          shared.patientSex?.trim() ||
+          shared.loadedCase.payload.patientMeta?.sex?.trim() ||
           undefined;
-        patientName = patientName ?? doc?.profile.name ?? shared.patientName;
+        patientName =
+          patientName ||
+          doc?.profile.name?.trim() ||
+          shared.patientName?.trim() ||
+          undefined;
         intervieweeRelationship =
-          intervieweeRelationship ??
-          doc?.interviewee?.relationship ??
-          shared.loadedCase.intervieweeRelationship;
+          intervieweeRelationship ||
+          doc?.interviewee?.relationship?.trim() ||
+          shared.loadedCase.intervieweeRelationship?.trim() ||
+          undefined;
         if (doc) {
           forbiddenTerms.push(
             doc.medical.clinicalAssessment.expectedDiagnosis,
@@ -298,19 +305,28 @@ export async function POST(request: Request) {
           onFile: Boolean(f.onFile),
           finding: v1?.groundTruth.finding ?? f.finding,
           topics: v1 ? [...v1.topics] : f.tags,
+          tags: v1 ? [v1.category, ...v1.topics] : f.tags,
           points: f.points,
         };
       });
-      patientSex = patientSex ?? doc.profile.sex;
-      patientName = patientName ?? doc.profile.name;
+      patientSex = patientSex || doc.profile.sex?.trim() || undefined;
+      patientName = patientName || doc.profile.name?.trim() || undefined;
       intervieweeRelationship =
-        intervieweeRelationship ?? doc.interviewee?.relationship;
+        intervieweeRelationship ||
+        doc.interviewee?.relationship?.trim() ||
+        undefined;
       forbiddenTerms.push(
         doc.medical.clinicalAssessment.expectedDiagnosis,
         ...doc.medical.clinicalAssessment.differentialDiagnoses
       );
     }
-  } else if (parsedBody.caseId && (!parsedBody.facts || parsedBody.facts.length === 0)) {
+  } else if (
+    parsedBody.caseId &&
+    (!parsedBody.facts ||
+      parsedBody.facts.length === 0 ||
+      !patientSex ||
+      !patientName)
+  ) {
     try {
       const db = getDb();
       const [found] = await db
@@ -320,25 +336,29 @@ export async function POST(request: Request) {
         .limit(1);
 
       if (found) {
-        resolvedFacts = found.medicalTruth.facts.map((f) => {
-          const extra = f as {
-            onFile?: boolean;
-            finding?: "present" | "absent";
-            topics?: string[];
-          };
-          return {
-            id: f.id,
-            category: f.category,
-            label: f.label,
-            layDescription: f.layDescription,
-            isCritical: f.isCritical,
-            onFile: Boolean(extra.onFile),
-            finding: extra.finding,
-            topics: extra.topics,
-          };
-        });
-        patientSex = patientSex ?? found.persona.sex;
-        patientName = patientName ?? found.persona.name;
+        if (!parsedBody.facts || parsedBody.facts.length === 0) {
+          resolvedFacts = found.medicalTruth.facts.map((f) => {
+            const extra = f as {
+              onFile?: boolean;
+              finding?: "present" | "absent";
+              topics?: string[];
+              tags?: string[];
+            };
+            return {
+              id: f.id,
+              category: f.category,
+              label: f.label,
+              layDescription: f.layDescription,
+              isCritical: f.isCritical,
+              onFile: Boolean(extra.onFile),
+              finding: extra.finding,
+              topics: extra.topics,
+              tags: extra.tags,
+            };
+          });
+        }
+        patientSex = patientSex || found.persona.sex?.trim() || undefined;
+        patientName = patientName || found.persona.name?.trim() || undefined;
         if (found.diagnosis) {
           forbiddenTerms.push(found.diagnosis);
         }
@@ -358,12 +378,20 @@ export async function POST(request: Request) {
       onFile: Boolean(f.onFile),
       finding: f.finding,
       topics: f.topics ?? f.tags,
+      tags: f.tags,
       points: f.points,
     }));
   }
 
   const pronouns = resolvePatientPronouns(patientSex, intervieweeRelationship);
   const previousHintTopics = parsedBody.previousHintTopics ?? [];
+
+  const sexDirective =
+    pronouns.sexCategory === "female"
+      ? "Patient sex: female — refer to the patient ONLY as she/her/hers (NEVER he/him/his)."
+      : pronouns.sexCategory === "male"
+        ? "Patient sex: male — refer to the patient ONLY as he/him/his (NEVER she/her/hers)."
+        : "Patient sex: neutral/unspecified — refer to the patient ONLY as they/them/their (NEVER he/him/his or she/her/hers).";
 
   // Case-grounded flow: never fall back to GENERIC_OPEN_TOPICS when facts are resolved
   if (resolvedFacts !== null) {
@@ -390,6 +418,11 @@ export async function POST(request: Request) {
       selectNextHintTarget(rankedUnrevealed, previousHintTopics) ??
       rankedUnrevealed[0];
     const primaryTopic = deriveFactTopicLabel(nextTarget);
+    const targetGroup = rankedUnrevealed.filter(
+      (f) => deriveFactTopicLabel(f) === primaryTopic
+    );
+    const validationTargets =
+      targetGroup.length > 0 ? targetGroup : [nextTarget];
     const orderedTopics = Array.from(
       new Set([primaryTopic, ...rankedUnrevealed.map(deriveFactTopicLabel)])
     );
@@ -411,8 +444,8 @@ export async function POST(request: Request) {
         : "(Interview just started.)";
 
     const pronounDirective = pronouns.isCaregiverInterview
-      ? `Patient pronouns: ${pronouns.subject}/${pronouns.object}/${pronouns.possessive}. Interviewee is ${pronouns.intervieweeLabel}; phrase the hint as asking ${pronouns.intervieweeLabel} about the patient using ${pronouns.subject}/${pronouns.object}/${pronouns.possessive}.`
-      : `Patient pronouns: ${pronouns.subject}/${pronouns.object}/${pronouns.possessive} (use ONLY ${pronouns.subject}/${pronouns.object}/${pronouns.possessive}, never wrong gender pronouns).`;
+      ? `${sexDirective} Interviewee is ${pronouns.intervieweeLabel}; phrase the hint as asking ${pronouns.intervieweeLabel} about the patient using ${pronouns.subject}/${pronouns.object}/${pronouns.possessive}.`
+      : sexDirective;
 
     const prompt = [
       patientName ? `Patient: ${patientName}` : null,
@@ -457,20 +490,16 @@ export async function POST(request: Request) {
         ? normalizeSingleSentenceHint(candidateRaw)
         : "";
 
+      // Validate against targetGroup (facts matching primaryTopic) first so off-topic drift falls back cleanly
       const aligned =
         candidateHint.length > 0 &&
-        isHintAlignedWithTargets(candidateHint, rankedUnrevealed, {
+        isHintAlignedWithTargets(candidateHint, validationTargets, {
           pronouns,
           forbiddenTerms,
         });
 
       const hint = aligned ? candidateHint : deterministic.hint;
-      const candidateTopic = parsed?.targetTopic?.trim() ?? "";
-      const topicIsAllowed = orderedTopics.some(
-        (t) => t.toLowerCase() === candidateTopic.toLowerCase()
-      );
-      const targetTopic =
-        aligned && topicIsAllowed ? candidateTopic : deterministic.targetTopic;
+      const targetTopic = aligned ? primaryTopic : deterministic.targetTopic;
 
       return NextResponse.json(
         {
@@ -518,8 +547,8 @@ export async function POST(request: Request) {
       : "(Interview just started.)";
 
   const pronounDirective = pronouns.isCaregiverInterview
-    ? `Patient pronouns: ${pronouns.subject}/${pronouns.object}/${pronouns.possessive}. Interviewee is ${pronouns.intervieweeLabel}.`
-    : `Patient pronouns: ${pronouns.subject}/${pronouns.object}/${pronouns.possessive}.`;
+    ? `${sexDirective} Interviewee is ${pronouns.intervieweeLabel}.`
+    : sexDirective;
 
   const prompt = [
     pronounDirective,

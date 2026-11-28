@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import type { LiveServerMessage, Session } from "@google/genai";
+import { StartSensitivity, type LiveServerMessage, type Session } from "@google/genai";
 import {
   GeminiLiveAdapter,
   OpenAIRealtimeAdapter,
@@ -8,6 +8,7 @@ import {
   activatePlayAndRecordAudioSession,
   activatePlaybackAudioSession,
   createSpeakerAudioElement,
+  int16ToBase64,
   isMobileBrowser,
   parsePcmSampleRate,
   restorePlaybackAudioSession,
@@ -341,7 +342,7 @@ describe("voice hardening — GeminiLiveAdapter voice lock, fallback & interim r
       assert.equal(seenConfigs.length, 2);
       assert.equal(seenConfigs[0].temperature, 0.5);
       assert.equal(seenConfigs[0].enableAffectiveDialog, false);
-      assert.deepEqual(seenConfigs[0].proactivity, { proactiveAudio: true });
+      assert.equal("proactivity" in seenConfigs[0], false);
       assert.deepEqual(seenConfigs[0].contextWindowCompression, {
         slidingWindow: {},
       });
@@ -349,8 +350,22 @@ describe("voice hardening — GeminiLiveAdapter voice lock, fallback & interim r
         seenConfigs[0].seed,
         computeSessionSeed("case-123", "Kore")
       );
+      const vadConfig = (
+        seenConfigs[0].realtimeInputConfig as {
+          automaticActivityDetection?: {
+            startOfSpeechSensitivity?: unknown;
+            silenceDurationMs?: number;
+          };
+        }
+      )?.automaticActivityDetection;
+      assert.equal(
+        vadConfig?.startOfSpeechSensitivity,
+        StartSensitivity.START_SENSITIVITY_HIGH
+      );
+      assert.equal(vadConfig?.silenceDurationMs, 1200);
 
-      // Compatible fallback stripped extended fields while preserving speechConfig voice lock
+      // Compatible fallback stripped extended fields while preserving temperature & speechConfig voice lock
+      assert.equal(seenConfigs[1].temperature, 0.5);
       assert.equal("proactivity" in seenConfigs[1], false);
       assert.equal("enableAffectiveDialog" in seenConfigs[1], false);
       assert.equal("contextWindowCompression" in seenConfigs[1], false);
@@ -744,5 +759,299 @@ describe("voice hardening — aborted attempt isolation & OpenAI history-ordered
       true,
       "Valid reply a3 after new English turn u3 must be emitted"
     );
+  });
+});
+
+describe("voice hardening — odd-byte carryover, turn suppression reset & reconnect failover", () => {
+  test("PcmAudioPlayer carries over odd bytes across base64 PCM16 chunks and resets on interrupt", async () => {
+    const scheduledSamples: Int16Array[] = [];
+    const g = globalThis as unknown as Record<string, unknown>;
+    const prevAudioContext = g.AudioContext;
+
+    class MockAudioContext {
+      state = "running";
+      sampleRate = 24000;
+      currentTime = 0;
+      destination = {};
+      addEventListener() {}
+      removeEventListener() {}
+      async resume() {}
+      async close() {
+        this.state = "closed";
+      }
+      createGain() {
+        return { gain: { value: 1 }, connect() {}, disconnect() {} };
+      }
+      createAnalyser() {
+        return {
+          fftSize: 1024,
+          frequencyBinCount: 512,
+          smoothingTimeConstant: 0.35,
+          connect() {},
+          disconnect() {},
+          getFloatTimeDomainData() {},
+          getByteFrequencyData() {},
+        };
+      }
+      createBuffer(_channels: number, length: number, sampleRate: number) {
+        const buf = new Float32Array(length);
+        return {
+          duration: length / sampleRate,
+          getChannelData: () => buf,
+        };
+      }
+      createBufferSource() {
+        return {
+          buffer: null as unknown,
+          onended: null as null | (() => void),
+          connect() {},
+          disconnect() {},
+          start() {},
+          stop() {},
+        };
+      }
+    }
+
+    g.AudioContext = MockAudioContext;
+    try {
+      const player = new PcmAudioPlayer();
+      await player.ensureReady();
+      const origEnqueuePcm16 = player.enqueuePcm16.bind(player);
+      player.enqueuePcm16 = (pcm16: Int16Array, sampleRate?: number) => {
+        scheduledSamples.push(new Int16Array(pcm16));
+        origEnqueuePcm16(pcm16, sampleRate);
+      };
+
+      // Two 16-bit samples: [0x1234, -0x2345] -> 4 little-endian bytes split as 3 + 1
+      const samples = new Int16Array([0x1234, -0x2345]);
+      const fullBytes = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength);
+      const chunk1Base64 = Buffer.from(fullBytes.subarray(0, 3)).toString("base64");
+      const chunk2Base64 = Buffer.from(fullBytes.subarray(3, 4)).toString("base64");
+
+      player.enqueueBase64Pcm16(chunk1Base64, 24000);
+      player.enqueueBase64Pcm16(chunk2Base64, 24000);
+
+      assert.equal(scheduledSamples.length, 2);
+      assert.deepEqual(Array.from(scheduledSamples[0]), [samples[0]]);
+      assert.deepEqual(Array.from(scheduledSamples[1]), [samples[1]]);
+
+      // Interrupt clears any dangling odd byte so the next turn stays aligned
+      player.enqueueBase64Pcm16(Buffer.from([0xaa]).toString("base64"), 24000);
+      player.interrupt();
+      const aligned = int16ToBase64(new Int16Array([0x0102]));
+      player.enqueueBase64Pcm16(aligned, 24000);
+      assert.deepEqual(Array.from(scheduledSamples[2]), [0x0102]);
+
+      await player.dispose();
+    } finally {
+      g.AudioContext = prevAudioContext;
+    }
+  });
+
+  test("GeminiLiveAdapter does not prematurely reject incomplete inputTranscription or latch suppression across turns/reconnects", async () => {
+    const g = globalThis as unknown as Record<string, unknown>;
+    const prevFetch = g.fetch;
+    const prevAudioContext = g.AudioContext;
+
+    g.fetch = async () =>
+      new Response(
+        JSON.stringify({ token: "ek_test_token", model: "gemini-3.8-live" }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    g.AudioContext = class {
+      state = "running";
+      sampleRate = 48000;
+      currentTime = 0;
+      destination = {};
+      addEventListener() {}
+      removeEventListener() {}
+      async resume() {}
+      async close() {}
+      createGain() {
+        return { gain: { value: 1 }, connect() {}, disconnect() {} };
+      }
+      createAnalyser() {
+        return {
+          fftSize: 1024,
+          frequencyBinCount: 512,
+          smoothingTimeConstant: 0.35,
+          connect() {},
+          disconnect() {},
+          getFloatTimeDomainData() {},
+          getByteFrequencyData() {},
+        };
+      }
+    };
+
+    let callbacksRef:
+      | {
+          onmessage?: (msg: LiveServerMessage) => void;
+          onclose?: (event: { code?: number; reason?: string }) => void;
+        }
+      | undefined;
+    const emitted: VoiceTranscriptEvent[] = [];
+    const fakeSession = {
+      close() {},
+      sendClientContent() {},
+      sendRealtimeInput() {},
+      sendToolResponse() {},
+    } as unknown as Session;
+
+    try {
+      const adapter = new GeminiLiveAdapter(
+        {
+          onTranscript: (evt) => emitted.push(evt),
+        },
+        {
+          connectLive: async ({ callbacks }) => {
+            callbacksRef = callbacks;
+            return fakeSession;
+          },
+        }
+      );
+
+      await adapter.connect({
+        systemPrompt: "You are a patient.",
+        initialMuted: true,
+      });
+      assert.ok(callbacksRef?.onmessage);
+
+      // Incomplete filler fragment arrives, followed by outputTranscription BEFORE inputTranscription finishes
+      callbacksRef.onmessage({
+        serverContent: {
+          inputTranscription: { text: "uh ", finished: false },
+        },
+      } as LiveServerMessage);
+      callbacksRef.onmessage({
+        serverContent: {
+          outputTranscription: { text: "My side has been aching", finished: false },
+        },
+      } as LiveServerMessage);
+      callbacksRef.onmessage({
+        serverContent: {
+          inputTranscription: { text: "tell me everything", finished: true },
+        },
+      } as LiveServerMessage);
+      callbacksRef.onmessage({
+        serverContent: {
+          outputTranscription: { text: " since this morning.", finished: true },
+          turnComplete: true,
+        },
+      } as LiveServerMessage);
+
+      const patientTurns = emitted.filter((e) => e.speaker === "patient");
+      assert.equal(
+        patientTurns.some((e) => e.text === "My side has been aching since this morning."),
+        true,
+        "Assistant response must NOT be swallowed by premature flush of incomplete inputTranscription"
+      );
+
+      // Even if suppressRejectedTurnResponse was armed before a reconnect, scheduleReconnect resets it
+      (
+        adapter as unknown as {
+          suppressRejectedTurnResponse: boolean;
+          suppressRejectedTurnUntilMs: number;
+          scheduleReconnect: (seq: number, code?: number, reason?: string) => void;
+          clearReconnectTimer: () => void;
+          connectSeq: number;
+        }
+      ).suppressRejectedTurnResponse = true;
+      (
+        adapter as unknown as {
+          suppressRejectedTurnUntilMs: number;
+        }
+      ).suppressRejectedTurnUntilMs = performance.now() + 10_000;
+
+      const seq = (adapter as unknown as { connectSeq: number }).connectSeq;
+      (
+        adapter as unknown as {
+          scheduleReconnect: (seq: number, code?: number, reason?: string) => void;
+          clearReconnectTimer: () => void;
+        }
+      ).scheduleReconnect(seq, 1011, "Transient drop");
+      (
+        adapter as unknown as {
+          clearReconnectTimer: () => void;
+        }
+      ).clearReconnectTimer();
+
+      assert.equal(
+        (adapter as unknown as { suppressRejectedTurnResponse: boolean })
+          .suppressRejectedTurnResponse,
+        false
+      );
+
+      await adapter.disconnect();
+    } finally {
+      g.fetch = prevFetch;
+      g.AudioContext = prevAudioContext;
+    }
+  });
+
+  test("FailoverVoiceController counts consecutive reconnect_start telemetry events toward failover even when status stays reconnecting", async () => {
+    const telemetryEvents: Array<{ type: string; message?: string }> = [];
+    let geminiCallbacks: VoiceAdapterCallbacks | undefined;
+
+    const controller = new FailoverVoiceController(
+      {
+        onTelemetryEvent: (evt) =>
+          telemetryEvents.push({ type: evt.type, message: evt.message }),
+      },
+      (provider, callbacks?: VoiceAdapterCallbacks): VoiceAdapter => {
+        let currentStatus: VoiceStatus = "idle";
+        if (provider === "gemini") {
+          geminiCallbacks = callbacks;
+        }
+        return {
+          provider,
+          get status() {
+            return currentStatus;
+          },
+          isMuted: true,
+          lastTurnLatencyMs: null,
+          activeVoice: provider === "gemini" ? "Kore" : "alloy",
+          async connect() {
+            currentStatus = "connected";
+            callbacks?.onStatusChange?.("connected");
+          },
+          async disconnect() {
+            currentStatus = "disconnected";
+          },
+          async sendText() {},
+          setMuted() {},
+        };
+      }
+    );
+
+    await controller.connect(
+      { systemPrompt: "Patient prompt", initialMuted: true },
+      { preference: "auto", primaryProvider: "gemini" }
+    );
+    assert.equal(controller.provider, "gemini");
+    assert.ok(geminiCallbacks);
+
+    // Drop #1: emits reconnect_start AND transitions status to "reconnecting" (must count as 1, not 2)
+    geminiCallbacks.onTelemetryEvent?.({
+      type: "reconnect_start",
+      provider: "gemini",
+      message: "Reconnect attempt 1",
+    });
+    geminiCallbacks.onStatusChange?.("reconnecting");
+    assert.equal(controller.provider, "gemini");
+    assert.equal(controller.failoverCount, 0);
+
+    // Drop #2: adapter status is already "reconnecting" so only reconnect_start fires -> triggers failover to openai
+    geminiCallbacks.onTelemetryEvent?.({
+      type: "reconnect_start",
+      provider: "gemini",
+      message: "Reconnect attempt 2",
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    assert.equal(controller.provider, "openai");
+    assert.equal(controller.failoverCount, 1);
+    assert.ok(telemetryEvents.some((e) => e.type === "provider_failover"));
+
+    await controller.disconnect();
   });
 });

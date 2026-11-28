@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useSearchParams } from "next/navigation";
+import { useAuth } from "@/components/auth/AuthProvider";
 import {
   getChatSessionById,
   getChatSessionsServerSnapshot,
@@ -99,6 +100,7 @@ function evaluationToMetrics(
 }
 
 export function useResultSession() {
+  const { isLoading: isAuthLoading } = useAuth();
   const searchParams = useSearchParams();
   const sessionId = searchParams.get("sessionId");
 
@@ -287,6 +289,7 @@ export function useResultSession() {
     evaluation: base.session?.evaluation ?? null,
     isEvaluating,
     evaluationError,
+    isAuthLoading,
     reEvaluate,
   };
 }

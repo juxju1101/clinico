@@ -32,7 +32,14 @@
   "difficulty": 8,
   "studentBrief": {
     "setting": "Outpatient psychiatry clinic, new referral",
-    "referralReason": "Referred by her GP for low mood lasting several weeks."
+    "referralReason": "Referred by her GP for low mood lasting several weeks.",
+    "vitals": {
+      "bp": "116/72",
+      "hr": 76,
+      "rr": 15,
+      "tempC": 36.6,
+      "spo2": 99
+    }
   },
   "learningObjectives": [
     {

@@ -22,6 +22,7 @@ export interface CoachHintFact {
   onFile?: boolean;
   finding?: "present" | "absent";
   topics?: string[];
+  tags?: string[];
   points?: number;
 }
 
@@ -150,9 +151,40 @@ export function selectRankedUnrevealedFindings(
     .map(({ fact }) => fact);
 }
 
+const GRANULAR_COACH_CATEGORIES = new Set([
+  "chief_complaint",
+  "symptom",
+  "onset",
+  "severity",
+  "timing",
+  "aggravating_factor",
+  "relieving_factor",
+  "associated_symptom",
+  "past_medical_history",
+  "surgical_history",
+  "medication",
+  "medications",
+  "allergy",
+  "allergies",
+  "family_history",
+  "social_history",
+  "lifestyle",
+  "review_of_systems",
+]);
+
+function resolveGranularCoachCategory(fact: CoachHintFact): string {
+  const cat = fact.category.toLowerCase();
+  if (cat === "red_flag") return "red_flag";
+  const tag0 = fact.tags?.[0]?.toLowerCase();
+  if (tag0 && GRANULAR_COACH_CATEGORIES.has(tag0)) {
+    return tag0;
+  }
+  return cat;
+}
+
 function normalizedTopicsSet(fact: CoachHintFact): Set<string> {
   const tokens = new Set<string>();
-  for (const t of fact.topics ?? []) {
+  for (const t of [...(fact.topics ?? []), ...(fact.tags ?? [])]) {
     const clean = t.toLowerCase().replace(/[_-]+/g, " ").trim();
     if (clean) tokens.add(clean);
     for (const part of clean.split(/\s+/)) {
@@ -162,22 +194,33 @@ function normalizedTopicsSet(fact: CoachHintFact): Set<string> {
   return tokens;
 }
 
+function factTextForMatching(fact: CoachHintFact): string {
+  return [
+    ...(fact.topics ?? []),
+    ...(fact.tags ?? []),
+    fact.label,
+  ]
+    .join(" ")
+    .toLowerCase()
+    .replace(/[_-]+/g, " ");
+}
+
 /**
  * Derives a concise, Fog-of-War-safe topic label for an unrevealed finding.
  */
 export function deriveFactTopicLabel(fact: CoachHintFact): string {
   const topics = normalizedTopicsSet(fact);
-  const topicJoined = Array.from(topics).join(" ");
-  const cat = fact.category.toLowerCase();
+  const topicJoined = `${Array.from(topics).join(" ")} ${fact.label.toLowerCase()}`;
+  const cat = resolveGranularCoachCategory(fact);
 
   if (cat === "red_flag") {
     if (/\b(radiation|jaw|left arm|arm|shoulder|spread)\b/.test(topicJoined)) {
       return "Radiation & Red-Flag Symptoms";
     }
-    if (/\b(sweat|sweating|nausea|diaphoresis)\b/.test(topicJoined)) {
+    if (/\b(sweat|sweating|nausea|vomit|vomiting|diaphoresis)\b/.test(topicJoined)) {
       return "Associated Red-Flag Symptoms";
     }
-    if (/\b(breath|breathing|breathlessness|shortness)\b/.test(topicJoined)) {
+    if (/\b(breath|breathing|breathlessness|shortness|dyspnea)\b/.test(topicJoined)) {
       return "Breathing & Red-Flag Symptoms";
     }
     if (/\b(fever|temperature)\b/.test(topicJoined)) {
@@ -187,6 +230,14 @@ export function deriveFactTopicLabel(fact: CoachHintFact): string {
       return "Syncope & Neurological Red Flags";
     }
     return "Red-Flag Symptoms";
+  }
+
+  if (/\b(vaccin\w*|immuniz\w*|tetanus|booster)\b/.test(topicJoined)) {
+    return "Immunization & Vaccination History";
+  }
+
+  if (/\b(pregnan\w*|gestat\w*|last menstrual|lmp|obstetric)\b/.test(topicJoined)) {
+    return "Obstetric & Pregnancy History";
   }
 
   switch (cat) {
@@ -219,7 +270,7 @@ export function deriveFactTopicLabel(fact: CoachHintFact): string {
       return "Family History";
     case "social_history":
     case "lifestyle":
-      if (/\b(smok|tobacco|alcohol|drink|caffeine|substance)\b/.test(topicJoined)) {
+      if (/\b(smok\w*|tobacco|alcohol|drink\w*|cigarett\w*|caffeine|substance)\b/.test(topicJoined)) {
         return "Substance & Lifestyle History";
       }
       return "Social & Lifestyle History";
@@ -346,8 +397,8 @@ export function buildDeterministicDirectedHint(
   }
 
   const targetTopic = deriveFactTopicLabel(target);
-  const topics = Array.from(normalizedTopicsSet(target)).join(" ");
-  const cat = target.category.toLowerCase();
+  const topics = `${Array.from(normalizedTopicsSet(target)).join(" ")} ${target.label.toLowerCase()}`;
+  const cat = resolveGranularCoachCategory(target);
   const { subject, object, possessive, haveVerb, isCaregiverInterview, intervieweeLabel } =
     pronouns;
 
@@ -362,9 +413,17 @@ export function buildDeterministicDirectedHint(
         targetTopic,
       };
     }
-    if (/\b(sweat|sweating|nausea)\b/.test(topics)) {
+    if (/\b(sweat|sweating|diaphoresis|nausea|vomit|vomiting)\b/.test(topics)) {
+      const hasSweat = /\b(sweat|sweating|diaphoresis)\b/.test(topics);
+      const hasNausea = /\b(nausea|nauseous|vomit|vomiting)\b/.test(topics);
+      const phrase =
+        hasSweat && hasNausea
+          ? "sweating or nausea"
+          : hasSweat
+            ? "cold sweats or sweating"
+            : "nausea or vomiting";
       return {
-        hint: `${askPrefix} whether ${subject} ${haveVerb} had any associated warning signs like sweating or nausea?`,
+        hint: `${askPrefix} whether ${subject} ${haveVerb} had any associated warning signs like ${phrase}?`,
         targetTopic,
       };
     }
@@ -374,14 +433,34 @@ export function buildDeterministicDirectedHint(
         targetTopic,
       };
     }
-    if (/\b(breath|breathing|shortness)\b/.test(topics)) {
+    if (/\b(breath|breathing|breathlessness|shortness|dyspnea)\b/.test(topics)) {
       return {
         hint: `${askPrefix} whether ${subject} ${haveVerb} experienced any shortness of breath or trouble breathing?`,
         targetTopic,
       };
     }
+    if (/\b(syncope|faint|dizzy|dizziness|lightheaded)\b/.test(topics)) {
+      return {
+        hint: `${askPrefix} whether ${subject} ${haveVerb} felt dizzy, lightheaded, or fainted?`,
+        targetTopic,
+      };
+    }
     return {
       hint: `${askPrefix} about any urgent red-flag symptoms that could change clinical urgency?`,
+      targetTopic,
+    };
+  }
+
+  if (/\b(vaccin\w*|immuniz\w*|tetanus|booster)\b/.test(topics)) {
+    return {
+      hint: `${askPrefix} about ${possessive} vaccination or immunization history?`,
+      targetTopic,
+    };
+  }
+
+  if (/\b(pregnan\w*|gestat\w*|last menstrual|lmp|obstetric)\b/.test(topics)) {
+    return {
+      hint: `${askPrefix} about any possibility of pregnancy or relevant menstrual history?`,
       targetTopic,
     };
   }
@@ -409,7 +488,7 @@ export function buildDeterministicDirectedHint(
 
   if (cat === "surgical_history") {
     return {
-      hint: `${askPrefix} whether ${subject} ${haveVerb} ever had any surgeries or hospitalizations?`,
+      hint: `${askPrefix} whether ${subject} ${haveVerb} ever had any prior surgeries or operations?`,
       targetTopic,
     };
   }
@@ -422,7 +501,7 @@ export function buildDeterministicDirectedHint(
   }
 
   if (cat === "social_history" || cat === "lifestyle") {
-    if (/\b(smok|tobacco|alcohol|drink)\b/.test(topics)) {
+    if (/\b(smok\w*|tobacco|alcohol|drink\w*|cigarett\w*)\b/.test(topics)) {
       return {
         hint: `${askPrefix} about lifestyle habits such as smoking or alcohol intake?`,
         targetTopic,
@@ -497,9 +576,16 @@ export function buildDeterministicDirectedHint(
   };
 }
 
+const PATIENT_DIRECTED_POSSESSIVE_RE =
+  /\b(his|her)\s+(symptom|symptoms|pain|fever|cough|rash|ear|discomfort|history|med|meds|medication|medications|allerg|allergy|allergies|family|condition|conditions|sleep|appetite|breathing|onset|severity|temperature|illness|health)\b/gi;
+
+const PATIENT_DIRECTED_SUBJECT_RE =
+  /\b(he|she)\s+(has|had|is|was|takes|started|feels|felt|experienced)\b/gi;
+
 /**
  * Checks whether an LLM-generated hint uses the wrong gender pronouns for
- * the patient (e.g., "she/her" for a male patient in a self-interview).
+ * the patient (e.g., "she/her" for a male patient in a self-interview, or
+ * wrong pronouns in a caregiver interview).
  */
 export function hasWrongPatientPronouns(
   hintText: string,
@@ -507,39 +593,61 @@ export function hasWrongPatientPronouns(
 ): boolean {
   if (!hintText.trim()) return false;
 
+  if (pronouns.sexCategory === "neutral") {
+    return /\b(she|her|hers|herself|he|him|his|himself)\b/i.test(hintText);
+  }
+
   if (pronouns.isCaregiverInterview) {
-    // In caregiver interviews, the caregiver may have a different gender from the patient
-    // (e.g. mother referring to "her" own observations about "his" fever).
-    // Reject only if the hint refers directly to the patient with wrong-gender phrasing
-    // and lacks caregiver framing.
-    const mentionsCaregiver =
-      /\b(parent|mother|father|caregiver|guardian|spouse|partner|sibling|family member)\b/i.test(
-        hintText
-      );
-    if (!mentionsCaregiver) {
-      if (
-        pronouns.sexCategory === "male" &&
-        /\b(she|her|hers|herself)\b/i.test(hintText)
-      ) {
-        return true;
-      }
-      if (
-        pronouns.sexCategory === "female" &&
-        /\b(he|him|his|himself)\b/i.test(hintText)
-      ) {
-        return true;
-      }
+    // Check patient-directed patterns even when caregiver and patient have opposite sexes
+    PATIENT_DIRECTED_POSSESSIVE_RE.lastIndex = 0;
+    let possMatch: RegExpExecArray | null;
+    while ((possMatch = PATIENT_DIRECTED_POSSESSIVE_RE.exec(hintText)) !== null) {
+      const used = possMatch[1].toLowerCase();
+      if (pronouns.sexCategory === "female" && used === "his") return true;
+      if (pronouns.sexCategory === "male" && used === "her") return true;
     }
+
+    PATIENT_DIRECTED_SUBJECT_RE.lastIndex = 0;
+    let subjMatch: RegExpExecArray | null;
+    while ((subjMatch = PATIENT_DIRECTED_SUBJECT_RE.exec(hintText)) !== null) {
+      const used = subjMatch[1].toLowerCase();
+      if (pronouns.sexCategory === "female" && used === "he") return true;
+      if (pronouns.sexCategory === "male" && used === "she") return true;
+    }
+
+    const rel = pronouns.intervieweeRelationship.toLowerCase();
+    const caregiverIsMale =
+      rel === "father" ||
+      rel === "brother" ||
+      /\b(father|brother|husband|male)\b/i.test(hintText);
+    const caregiverIsFemale =
+      rel === "mother" ||
+      rel === "sister" ||
+      /\b(mother|sister|wife|female)\b/i.test(hintText);
+
+    if (
+      pronouns.sexCategory === "female" &&
+      !caregiverIsMale &&
+      /\b(he|him|his|himself)\b/i.test(hintText)
+    ) {
+      return true;
+    }
+
+    if (
+      pronouns.sexCategory === "male" &&
+      !caregiverIsFemale &&
+      /\b(she|her|hers|herself)\b/i.test(hintText)
+    ) {
+      return true;
+    }
+
     return false;
   }
 
   if (pronouns.sexCategory === "male") {
     return /\b(she|her|hers|herself)\b/i.test(hintText);
   }
-  if (pronouns.sexCategory === "female") {
-    return /\b(he|him|his|himself)\b/i.test(hintText);
-  }
-  return /\b(she|her|hers|herself|he|him|his|himself)\b/i.test(hintText);
+  return /\b(he|him|his|himself)\b/i.test(hintText);
 }
 
 const DEAD_END_CATEGORY_GUARDS: Array<{
@@ -550,49 +658,95 @@ const DEAD_END_CATEGORY_GUARDS: Array<{
     pattern: /\bfamily\s+history\b/i,
     matchesTarget: (f) =>
       f.category === "family_history" ||
-      (f.topics ?? []).some((t) => /family/i.test(t)),
+      /family/i.test(factTextForMatching(f)),
   },
   {
     pattern: /\ballerg(y|ies|ic)\b/i,
     matchesTarget: (f) =>
       f.category === "allergies" ||
       f.category === "allergy" ||
-      (f.topics ?? []).some((t) => /allerg/i.test(t)),
+      /allerg/i.test(factTextForMatching(f)),
   },
   {
     pattern: /\b(medication|medications|prescript|pills|tablets|adherence)\b/i,
     matchesTarget: (f) =>
       f.category === "medications" ||
       f.category === "medication" ||
-      (f.topics ?? []).some((t) => /med|pill|tablet|adher|prescrip/i.test(t)),
+      /med|pill|tablet|adher|prescrip/i.test(factTextForMatching(f)),
   },
   {
     pattern: /\b(surger(y|ies)|surgical\s+history|operations?)\b/i,
     matchesTarget: (f) =>
-      f.category === "surgical_history" ||
-      f.category === "pmh" ||
-      f.category === "past_medical_history" ||
-      (f.topics ?? []).some((t) => /surg|operat/i.test(t)),
+      resolveGranularCoachCategory(f) === "surgical_history" ||
+      /surg|operat/i.test(factTextForMatching(f)),
   },
   {
     pattern: /\b(smoking|smoke|tobacco|cigarettes?|alcohol|drinking)\b/i,
     matchesTarget: (f) =>
-      f.category === "social_history" ||
-      f.category === "lifestyle" ||
-      (f.topics ?? []).some((t) => /smok|tobacco|alcohol|drink|cigarett/i.test(t)),
+      /smok|tobacco|alcohol|drink|cigarett/i.test(factTextForMatching(f)),
   },
   {
     pattern: /\b(past\s+medical\s+history|medical\s+conditions|prior\s+diagnos)\b/i,
+    matchesTarget: (f) => {
+      const cat = resolveGranularCoachCategory(f);
+      return (
+        cat === "pmh" ||
+        cat === "past_medical_history" ||
+        (cat !== "surgical_history" &&
+          /medical_history|medical history|condition|diagnos|pmh/i.test(
+            factTextForMatching(f)
+          ))
+      );
+    },
+  },
+  {
+    pattern: /\b(vaccin(e|ation|ated)|immuniz(ation|ed)|tetanus)\b/i,
     matchesTarget: (f) =>
-      f.category === "pmh" ||
-      f.category === "past_medical_history" ||
-      (f.topics ?? []).some((t) => /medical_history|condition|diagnos|pmh/i.test(t)),
+      /vaccin|immuniz|tetanus|booster/i.test(factTextForMatching(f)),
+  },
+  {
+    pattern: /\b(pregnan(t|cy)|menstrual|lmp|obstetric)\b/i,
+    matchesTarget: (f) =>
+      /pregnan|gestat|menstrual|lmp|obstetric/i.test(factTextForMatching(f)),
+  },
+  {
+    pattern: /\b(fever|temperature)\b/i,
+    matchesTarget: (f) => /fever|temperature/i.test(factTextForMatching(f)),
+  },
+  {
+    pattern: /\bcough(ing)?\b/i,
+    matchesTarget: (f) => /cough/i.test(factTextForMatching(f)),
+  },
+  {
+    pattern:
+      /\b(shortness\s+of\s+breath|trouble\s+breathing|difficulty\s+breathing|breathlessness|dyspnea)\b/i,
+    matchesTarget: (f) =>
+      /breath|shortness|dyspnea/i.test(factTextForMatching(f)),
+  },
+  {
+    pattern: /\b(nausea|nauseous|vomit(ing)?)\b/i,
+    matchesTarget: (f) =>
+      /nausea|nauseous|vomit|queasy/i.test(factTextForMatching(f)),
+  },
+  {
+    pattern: /\b(sweat(ing|s)?|diaphoresis)\b/i,
+    matchesTarget: (f) => /sweat|diaphoresis/i.test(factTextForMatching(f)),
+  },
+  {
+    pattern: /\b(dizz(y|iness)|lightheaded(ness)?|syncope|faint(ing|ed)?)\b/i,
+    matchesTarget: (f) =>
+      /dizz|lightheaded|syncope|faint/i.test(factTextForMatching(f)),
+  },
+  {
+    pattern: /\b(radiat(e|es|ing|ion)|spread(s|ing)?)\b/i,
+    matchesTarget: (f) =>
+      /radiat|spread|jaw|left\s*arm|shoulder/i.test(factTextForMatching(f)),
   },
 ];
 
 const TOPIC_ALIGNMENT_CUES: Record<string, string[]> = {
   "Radiation & Red-Flag Symptoms": ["radiat", "spread", "jaw", "arm", "shoulder", "red-flag", "red flag", "warning"],
-  "Associated Red-Flag Symptoms": ["sweat", "nausea", "associated", "red-flag", "red flag", "warning", "symptom"],
+  "Associated Red-Flag Symptoms": ["sweat", "nausea", "vomit", "associated", "red-flag", "red flag", "warning", "symptom"],
   "Breathing & Red-Flag Symptoms": ["breath", "shortness", "dyspnea", "red-flag", "red flag", "warning"],
   "Fever & Warning Signs": ["fever", "temperature", "chill", "warning", "red-flag", "red flag"],
   "Syncope & Neurological Red Flags": ["faint", "syncope", "dizzy", "lightheaded", "neurolog", "warning", "red-flag", "red flag"],
@@ -606,6 +760,8 @@ const TOPIC_ALIGNMENT_CUES: Record<string, string[]> = {
   "Associated Symptoms": ["associated", "other symptom", "else", "alongside", "fever", "cough", "nausea", "sweat", "breath"],
   "Past Medical History": ["past medical", "medical history", "condition", "chronic", "diagnosed", "prior", "previous"],
   "Surgical History": ["surger", "surgical", "operation", "hospital"],
+  "Immunization & Vaccination History": ["vaccin", "immuniz", "tetanus", "booster", "shot"],
+  "Obstetric & Pregnancy History": ["pregnan", "gestat", "menstrual", "lmp", "obstetric"],
   "Medications & Adherence": ["medication", "medicine", "pill", "tablet", "drug", "prescri", "adher", "taking", "take", "refill"],
   Allergies: ["allerg", "reaction"],
   "Family History": ["family", "parent", "mother", "father", "sibling", "hereditary"],
@@ -668,7 +824,7 @@ export function isHintAlignedWithTargets(
       return true;
     }
 
-    for (const topic of finding.topics ?? []) {
+    for (const topic of [...(finding.topics ?? []), ...(finding.tags ?? [])]) {
       const clean = topic.toLowerCase().replace(/[_-]+/g, " ").trim();
       if (clean.length >= 4 && lower.includes(clean)) {
         return true;

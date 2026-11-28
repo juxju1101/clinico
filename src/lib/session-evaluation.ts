@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  extractDiscoveredFactsFromTranscript,
+  type DiscoveryFactCandidate,
+} from "@/lib/fact-discovery";
 import { createGeminiClient } from "@/modules/llm/gemini";
 import { createDeepSeekClient } from "@/modules/llm/deepseek";
 import type { LlmRequest } from "@/modules/llm/types";
@@ -382,6 +386,10 @@ interface NormalizedFact {
   keywords: string[];
   layAnswer?: string;
   rationale?: string;
+  finding?: "present" | "absent";
+  topics?: string[];
+  tags?: string[];
+  awareness?: "knows" | "unknown_to_patient";
 }
 
 interface NormalizedCaseContext {
@@ -510,6 +518,10 @@ function normalizeCaseContext(
           keywords,
           layAnswer,
           rationale: redFlagMap.get(fact.id),
+          finding: fact.groundTruth.finding,
+          topics: [...fact.topics],
+          tags: [fact.category, ...fact.topics],
+          awareness: fact.awareness,
         };
       });
 
@@ -559,6 +571,9 @@ function normalizeCaseContext(
       isCritical: isRedFlag || fact.isCritical,
       keywords,
       layAnswer: fact.detail,
+      finding: fact.finding,
+      topics: fact.tags ?? fact.disclosure.requiredKeywords,
+      tags: fact.tags,
     };
   });
 
@@ -712,26 +727,10 @@ function truncateQuote(text: string, maxLen = 110): string {
   return `${normalized.slice(0, maxLen - 1).trimEnd()}…`;
 }
 
-function factMatchesText(fact: NormalizedFact, searchText: string): boolean {
-  if (!searchText) return false;
-  const lower = searchText.toLowerCase();
-  let hits = 0;
-  const threshold = fact.keywords.length <= 2 ? 1 : 2;
-
-  for (const kw of fact.keywords) {
-    if (kw.length < 3) continue;
-    const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    if (new RegExp(`\\b${escaped}`, "i").test(lower)) {
-      hits += 1;
-      if (hits >= threshold) return true;
-    }
-  }
-  return false;
-}
-
 function computeFactCoverage(
   ctx: NormalizedCaseContext,
   signals: TranscriptSignals,
+  transcript: TranscriptTurnInput[],
   revealedFactIds?: string[]
 ): {
   coverage: FactCoverage;
@@ -740,27 +739,35 @@ function computeFactCoverage(
 } {
   const revealedSet = new Set(revealedFactIds ?? []);
 
-  // Only credit post-opening patient turns when the clinician actually engaged clinically
-  const postOpeningPatientText = signals.isMinimalOrOffTopic
-    ? ""
-    : signals.patientTurns
-        .slice(1)
-        .map((t) => t.text)
-        .join(" ");
-  const searchableClinicalText = signals.isMinimalOrOffTopic
-    ? ""
-    : `${signals.clinicianText} ${postOpeningPatientText}`;
+  const discoveredIds = new Set<string>();
+  if (!signals.isMinimalOrOffTopic && ctx.facts.length > 0) {
+    const candidates: DiscoveryFactCandidate[] = ctx.facts
+      .filter((fact) => !revealedSet.has(fact.id))
+      .map((fact) => ({
+        id: fact.id,
+        category: fact.category,
+        label: fact.label,
+        layDescription: fact.layAnswer ?? fact.label,
+        isCritical: fact.isCritical,
+        ...(fact.finding ? { finding: fact.finding } : {}),
+        ...(fact.topics ? { topics: fact.topics } : {}),
+        ...(fact.tags ? { tags: fact.tags } : {}),
+        ...(fact.awareness ? { awareness: fact.awareness } : {}),
+      }));
+
+    for (const match of extractDiscoveredFactsFromTranscript(
+      transcript,
+      candidates
+    )) {
+      discoveredIds.add(match.factId);
+    }
+  }
 
   const elicitedFacts: NormalizedFact[] = [];
   const missedFacts: NormalizedFact[] = [];
 
   for (const fact of ctx.facts) {
-    const explicitlyRevealed = revealedSet.has(fact.id);
-    const matchedInDialogue =
-      !signals.isMinimalOrOffTopic &&
-      factMatchesText(fact, searchableClinicalText);
-
-    if (explicitlyRevealed || matchedInDialogue) {
+    if (revealedSet.has(fact.id) || discoveredIds.has(fact.id)) {
       elicitedFacts.push(fact);
     } else {
       missedFacts.push(fact);
@@ -1285,6 +1292,7 @@ export function evaluateWithHeuristicFallback(
   const { coverage, elicitedFacts, missedFacts } = computeFactCoverage(
     ctx,
     signals,
+    input.transcript,
     input.revealedFactIds
   );
 

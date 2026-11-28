@@ -23,7 +23,13 @@
   "difficulty": 3,
   "studentBrief": {
     "setting": "GP surgery, same-day appointment",
-    "referralReason": "Mother reports pulling at the left ear and crying more than usual since yesterday."
+    "referralReason": "Mother reports pulling at the left ear and crying more than usual since yesterday.",
+    "vitals": {
+      "hr": 132,
+      "rr": 30,
+      "tempC": 38.1,
+      "spo2": 98
+    }
   },
   "learningObjectives": [
     {
@@ -112,7 +118,7 @@
       "id": "oskar-fussy",
       "type": "fussy_infant",
       "label": "Irritable and clingy",
-      "openingLine": "(crying)",
+      "openingLine": "Thank you for seeing us, Doctor — Oskar has been crying on and off since last night and keeps pulling at his ear.",
       "behaviour": {
         "speakingStyle": {
           "verbosity": "terse",

@@ -119,7 +119,7 @@
       {
         "id": "timing-escalating-pattern",
         "category": "timing",
-        "topics": ["chest_pain", "exertion", "triggers", "pattern"],
+        "topics": ["exertion", "triggers", "pattern"],
         "groundTruth": {
           "finding": "present",
           "description": "Over the past week, pressure came on with exertion (carrying firewood). Today it occurred at rest, which is a crescendo, unstable pattern."
@@ -184,7 +184,7 @@
         },
         "disclosure": {
           "strategy": "when_asked",
-          "topics": ["sweating", "nausea", "other_symptoms", "associated_symptoms", "shortness_of_breath"]
+          "topics": ["sweating", "nausea", "other_symptoms", "associated_symptoms"]
         },
         "reviewStatus": "illustrative"
       },

@@ -311,9 +311,12 @@ describe("PatientChartModal layout and ICD-10 integration", () => {
       /href="https:\/\/en\.wikipedia\.org\/wiki\/Hyperlipidemia"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/
     );
 
-    // Fog of War preserved in Interrogation Findings
+    // Fog of War & collapsed domain toggles preserved in Interrogation Findings
     assert.match(html, /1\/2 discovered/);
-    assert.match(html, /Chest pressure radiating to left arm/);
+    assert.match(html, /History of Present Illness \(HPI\)/);
+    assert.match(html, /Red Flags &amp; Associated Symptoms/);
+    assert.match(html, /aria-expanded="false"/);
+    assert.doesNotMatch(html, /Chest pressure radiating to left arm/);
     assert.doesNotMatch(html, /Diaphoresis at rest/);
   });
 
