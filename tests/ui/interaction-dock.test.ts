@@ -31,8 +31,6 @@ describe("InteractionDock telephone-style call controls", () => {
     assert.match(html, /border-emerald-500\/50 bg-emerald-500\/12 text-emerald-400/);
     assert.match(html, /h-11 w-11 md:w-auto/);
     assert.match(html, /class="hidden md:inline">Mute<\/span>/);
-    assert.match(html, /class="hidden min-w-0 md:block md:text-right"/);
-    assert.match(html, /Mic live · Speak naturally/);
   });
 
   test("muted state shows MicOff icon, rose tint, hidden mobile label, and aria-pressed=true", () => {
@@ -42,7 +40,6 @@ describe("InteractionDock telephone-style call controls", () => {
     assert.match(html, /lucide-mic-off\b/);
     assert.match(html, /border-rose-500\/60 bg-rose-500\/15 text-rose-400/);
     assert.match(html, /class="hidden md:inline">Unmute<\/span>/);
-    assert.match(html, /Mic muted · Tap Unmute or hold Space/);
   });
 
   test("falls back to !isListening when isMuted is omitted", () => {
@@ -61,7 +58,6 @@ describe("InteractionDock telephone-style call controls", () => {
     assert.match(html, /aria-label="Connecting microphone"/);
     assert.match(html, /disabled=""/);
     assert.match(html, /class="hidden md:inline">Connecting…<\/span>/);
-    assert.match(html, /Connecting voice…/);
   });
 
   test("speaker mute toggle reflects audioEnabled state when onToggleAudio is provided", () => {

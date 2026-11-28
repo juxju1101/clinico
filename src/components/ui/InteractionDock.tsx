@@ -109,26 +109,6 @@ export function InteractionDock({
     }
   }, [isCalibrating, onCalibrateMic]);
 
-  const statusLabel = isCalibrating
-    ? "Calibrating"
-    : isConnecting
-      ? "Connecting"
-      : micMuted
-        ? "Mic muted"
-        : "Mic live";
-
-  const statusDetail = isCalibrating
-    ? "Hold quiet for 2.5s to measure room noise…"
-    : calibrationStatus
-      ? calibrationStatus
-      : voiceHint
-        ? voiceHint
-        : isConnecting
-          ? "Connecting voice…"
-          : micMuted
-            ? "Mic muted · Tap Unmute or hold Space"
-            : "Mic live · Speak naturally";
-
   return (
     <div className={cn("flex flex-col", isLg ? "gap-4" : "gap-3", className)}>
       <div className="flex items-center justify-between gap-3">
@@ -285,31 +265,6 @@ export function InteractionDock({
                 </>
               )}
             </button>
-          </div>
-
-          <div className="hidden min-w-0 md:block md:text-right">
-            <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-secondary)] sm:justify-end">
-              <span
-                className={cn(
-                  "h-[5px] w-[5px] rounded-full",
-                  isConnecting
-                    ? "animate-pulse bg-amber-400"
-                    : micMuted
-                      ? "bg-rose-400"
-                      : "bg-[var(--accent-primary)]"
-                )}
-              />
-              <span>{statusLabel}</span>
-            </div>
-              <p className="mt-0.5 truncate text-xs leading-relaxed text-[var(--text-muted)]">
-              {voiceHint ? (
-                <span className="font-medium text-[var(--text-secondary)]">
-                  {statusDetail}
-                </span>
-              ) : (
-                statusDetail
-              )}
-            </p>
           </div>
 
           {rightActions && (
