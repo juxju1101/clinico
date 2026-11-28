@@ -1,21 +1,21 @@
 import { Suspense } from "react";
-import { DesktopPatientSessionView } from "@/components/desktop/DesktopPatientSessionView";
-import { ResponsiveView } from "@/components/layout/ResponsiveView";
-import { PatientSessionView } from "@/components/patient/PatientSessionView";
+import { redirect } from "next/navigation";
 
-export default function PatientPage() {
+async function OpenInterview({ searchParams }: Pick<PageProps<"/patient">, "searchParams">) {
+  const params = await searchParams;
+  const query = new URLSearchParams();
+  for (const key of ["role", "difficulty", "sessionId"]) {
+    const value = params[key];
+    if (typeof value === "string") query.set(key, value);
+  }
+  const suffix = query.size ? `?${query.toString()}` : "";
+  return redirect(`/session${suffix}`);
+}
+
+export default function PatientPage({ searchParams }: PageProps<"/patient">) {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-dvh w-full items-center justify-center bg-background text-xs text-muted">
-          Loading patient consultation…
-        </div>
-      }
-    >
-      <ResponsiveView
-        mobile={<PatientSessionView />}
-        desktop={<DesktopPatientSessionView />}
-      />
+    <Suspense fallback={<p className="p-5 text-sm">Opening patient interview…</p>}>
+      <OpenInterview searchParams={searchParams} />
     </Suspense>
   );
 }

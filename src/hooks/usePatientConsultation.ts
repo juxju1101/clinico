@@ -403,6 +403,7 @@ export function usePatientConsultation() {
   ]);
 
   return {
+    sessionId,
     profile,
     difficulty,
     mode,

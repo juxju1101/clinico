@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { EmotionState } from "@/types/patient";
-import type { AvatarViewportProps } from "./types";
+import type { AvatarViewportProps } from "./viewport-types";
 
 const EMOTION_LABELS: Record<EmotionState, string> = {
   neutral: "Calm",
