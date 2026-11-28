@@ -11,13 +11,7 @@ import {
   buildConsultationExchanges,
   extractDiscoveredFactsFromTranscript,
   hasSubstantiveClinicianInquiry,
-  inquiryExplicitlyNamesFactTopic,
-  isAbsentDiscoveryFact,
-  isQuoteFromPreInquiryOnly,
-  isQuoteVerifiedInExchange,
-  patientHasClinicalAnchorForFact,
-  verifyFactDiscoveryInExchange,
-  type ConsultationExchange,
+  isQuoteVerifiedInPostInquiryTurn,
   type DiscoveryFactCandidate,
 } from "@/lib/fact-discovery";
 import {
@@ -32,7 +26,7 @@ import { createGeminiClient, readGeminiConfig } from "@/modules/llm/gemini";
 
 export const maxDuration = 30;
 
-const EXTRACT_TIMEOUT_MS = 8_000;
+const EXTRACT_TIMEOUT_MS = 5_000;
 
 const TranscriptTurnSchema = z.object({
   speaker: z.enum(["student", "patient", "system"]),
@@ -67,10 +61,6 @@ const LlmExtractionOutputSchema = z.object({
   newlyRevealedFacts: z.array(
     z.object({
       factId: z.string().min(1),
-      label: z.string().optional().default(""),
-      category: z.string().optional().default(""),
-      isCritical: z.boolean().optional().default(false),
-      exchangeIndex: z.number().int().nonnegative().optional(),
       evidenceQuote: z.string(),
       confidence: z.number().min(0).max(1).optional().default(0.8),
     })
@@ -101,21 +91,9 @@ const FACT_EXTRACTION_LLM_SCHEMA: Record<string, unknown> = {
       type: "array",
       items: {
         type: "object",
-        required: [
-          "factId",
-          "label",
-          "category",
-          "isCritical",
-          "exchangeIndex",
-          "evidenceQuote",
-          "confidence",
-        ],
+        required: ["factId", "evidenceQuote", "confidence"],
         properties: {
           factId: { type: "string" },
-          label: { type: "string" },
-          category: { type: "string" },
-          isCritical: { type: "boolean" },
-          exchangeIndex: { type: "integer" },
           evidenceQuote: { type: "string" },
           confidence: { type: "number" },
         },
@@ -147,21 +125,9 @@ const FACT_EXTRACTION_OPENAI_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: [
-          "factId",
-          "label",
-          "category",
-          "isCritical",
-          "exchangeIndex",
-          "evidenceQuote",
-          "confidence",
-        ],
+        required: ["factId", "evidenceQuote", "confidence"],
         properties: {
           factId: { type: "string" },
-          label: { type: "string" },
-          category: { type: "string" },
-          isCritical: { type: "boolean" },
-          exchangeIndex: { type: "integer" },
           evidenceQuote: { type: "string" },
           confidence: { type: "number" },
         },
@@ -548,7 +514,8 @@ export async function POST(request: Request) {
     });
   }
 
-  const formattedExchanges = exchanges
+  const recentExchanges = exchanges.slice(-16);
+  const formattedExchanges = recentExchanges
     .map(
       (ex) =>
         `[${ex.exchangeIndex}] Clinician: ${ex.inquiryText}\n    Patient: ${ex.patientText}`
@@ -556,19 +523,14 @@ export async function POST(request: Request) {
     .join("\n");
 
   const systemPrompt = [
-    "You are a strict clinical simulation fact-tracker.",
-    "Analyze the numbered clinician-patient exchanges between a medical student and a simulated patient (or their caregiver).",
-    "1) Identify ONLY facts from UNREVEALED_FACTS that were clearly and unambiguously disclosed in that exchange's Patient reply in direct response to that exchange's Clinician question.",
-    "   - Return { factId, label, category, isCritical, exchangeIndex, evidenceQuote, confidence } for each match.",
-    "   - exchangeIndex MUST be the exact integer [N] of the exchange where the fact was disclosed.",
-    "   - Provide an exact verbatim evidenceQuote copied directly from that exchange's Patient words.",
-    "   - confidence must be a number 0.0-1.0 (only emit matches you are >= 0.7 confident about).",
-    "   - NEVER mark a fact as revealed from generic filler responses like 'I'm fine' / 'nothing like that' when the clinician did not ask about that specific topic.",
-    "   - For facts with finding = 'absent' (pertinent negatives), ONLY mark them revealed if the clinician asked about that specific topic AND the patient explicitly negated or denied it.",
-    "   - For family_history facts, ONLY mark them revealed if the clinician asked about family history or an indirect contact/household history (e.g. 'anyone else', 'know someone with ...'), OR asked a relevant symptom/condition question and the patient explicitly named a family member with that condition.",
-    "   - Do NOT mark a fact as revealed if the patient only hinted vaguely or has not clearly stated it.",
-    "2) Determine if the student is stuck (isStuck = true) — e.g. repeating similar questions or missing critical history areas after >= 4 student turns.",
-    "3) If isStuck is true, provide a concise coaching hint pointing toward an unrevealed critical area WITHOUT giving away the diagnosis or exact answer. Otherwise set hint to null.",
+    "You are a clinical simulation fact-tracker.",
+    "For each undiscovered fact, did the clinician ask about or elicit this topic AND did the patient confirm/reveal it in their response? Return { factId, evidenceQuote, confidence }.",
+    "- Understand lay phrasing, paraphrases, and indirect descriptions semantically (e.g., 'blue puffer' -> inhaler/salbutamol, 'wake up coughing' -> nocturnal cough, 'mum has asthma' -> family history of asthma).",
+    "- factId MUST be an exact id from unrevealedFacts.",
+    "- evidenceQuote MUST be a non-empty verbatim quote copied from the patient's response in the exchanges.",
+    "- confidence must be a number 0.0-1.0 (only emit matches with confidence >= 0.65).",
+    "- Do NOT mark a fact as revealed if the clinician never asked about or elicited that topic, or if the patient gave only an unrelated or generic filler reply.",
+    "Also set isStuck = true if the student appears stuck (e.g. repeating similar questions or missing critical areas after >= 4 turns) and provide a concise coaching hint without revealing the diagnosis; otherwise set isStuck = false and hint = null.",
   ].join("\n");
 
   const userPrompt = JSON.stringify({
@@ -576,16 +538,10 @@ export async function POST(request: Request) {
     department,
     elapsedSec: elapsedSec ?? null,
     recommendedDurationSec,
-    alreadyRevealedFactIds: revealedFactIds,
     unrevealedFacts: unrevealedFacts.map((f) => ({
-      factId: f.id,
+      id: f.id,
       category: f.category,
-      finding: f.finding ?? "present",
-      awareness: f.awareness ?? "knows",
-      topics: f.topics ?? [],
       label: f.label,
-      layDescription: f.layDescription,
-      isCritical: f.isCritical,
     })),
     exchanges: formattedExchanges,
   });
@@ -608,7 +564,6 @@ export async function POST(request: Request) {
 
   const validFactMap = new Map(truthFacts.map((f) => [f.id, f]));
   const seenNewIds = new Set<string>();
-  const genericDenialTopicsByExchange = new Map<number, Set<string>>();
 
   const filteredNew: Array<{
     factId: string;
@@ -623,70 +578,10 @@ export async function POST(request: Request) {
     if (!truthFact) continue;
     if (alreadyRevealedSet.has(item.factId)) continue;
     if (seenNewIds.has(item.factId)) continue;
-    if ((item.confidence ?? 0.8) < 0.7) continue;
-    if (item.evidenceQuote.trim().length === 0) continue;
-    if (isQuoteFromPreInquiryOnly(item.evidenceQuote, transcript)) continue;
-
-    let matchedExchange: ConsultationExchange | undefined;
-    if (typeof item.exchangeIndex === "number") {
-      const targetEx = exchanges[item.exchangeIndex];
-      if (
-        targetEx &&
-        isQuoteVerifiedInExchange(item.evidenceQuote, targetEx.patientText) &&
-        verifyFactDiscoveryInExchange(truthFact, targetEx, item.evidenceQuote)
-      ) {
-        matchedExchange = targetEx;
-      }
-    } else {
-      matchedExchange = exchanges.find(
-        (ex) =>
-          isQuoteVerifiedInExchange(item.evidenceQuote, ex.patientText) &&
-          verifyFactDiscoveryInExchange(truthFact, ex, item.evidenceQuote)
-      );
-    }
-
-    if (!matchedExchange) continue;
-
-    // Anti-cascade one-quote guard: a generic denial without patient clinical anchor tokens
-    // cannot unlock more than 1 absent fact unless inquiryText explicitly names each distinct fact's topic.
-    if (
-      isAbsentDiscoveryFact(truthFact) &&
-      !patientHasClinicalAnchorForFact(truthFact, matchedExchange.patientText)
-    ) {
-      if (!inquiryExplicitlyNamesFactTopic(truthFact, matchedExchange.inquiryText)) {
-        continue;
-      }
-      const inquiryLower = matchedExchange.inquiryText.toLowerCase();
-      const factTokens = Array.from(
-        new Set([
-          ...(truthFact.topics ?? []),
-          ...truthFact.label.toLowerCase().split(/\W+/),
-        ])
-      ).filter(
-        (t) =>
-          t.length >= 3 &&
-          !["no", "not", "none", "denies", "never", "without", "history", "prior", "previous"].includes(t) &&
-          new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i").test(inquiryLower)
-      );
-
-      const claimedTokens = genericDenialTopicsByExchange.get(
-        matchedExchange.exchangeIndex
-      );
-      if (claimedTokens) {
-        const hasDistinctNamedTopic = factTokens.some(
-          (tok) => !claimedTokens.has(tok)
-        );
-        if (!hasDistinctNamedTopic) {
-          continue;
-        }
-        for (const tok of factTokens) claimedTokens.add(tok);
-      } else {
-        genericDenialTopicsByExchange.set(
-          matchedExchange.exchangeIndex,
-          new Set(factTokens)
-        );
-      }
-    }
+    if ((item.confidence ?? 0.8) < 0.65) continue;
+    const quote = item.evidenceQuote.trim();
+    if (quote.length === 0) continue;
+    if (!isQuoteVerifiedInPostInquiryTurn(quote, transcript)) continue;
 
     seenNewIds.add(truthFact.id);
     filteredNew.push({
@@ -694,7 +589,7 @@ export async function POST(request: Request) {
       label: truthFact.label,
       category: truthFact.category,
       isCritical: truthFact.isCritical,
-      evidenceQuote: item.evidenceQuote,
+      evidenceQuote: quote,
     });
   }
 
