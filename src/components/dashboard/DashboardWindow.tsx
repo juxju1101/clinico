@@ -3,7 +3,8 @@
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, RotateCcw, Trash2, X } from "lucide-react";
+import { ArrowRight, LogIn, RotateCcw, Trash2, UserPlus, X } from "lucide-react";
+import { useAuth } from "@/components/auth/AuthProvider";
 import {
   deleteChatSession,
   getChatSessionsServerSnapshot,
@@ -42,6 +43,7 @@ type DashboardView = "home" | "session-detail";
 
 export function DashboardWindow() {
   const router = useRouter();
+  const { user, isLoading: isAuthLoading, openAuthModal } = useAuth();
   const stats = useProfileStats();
   const sessions = useSyncExternalStore(
     subscribeChatSessions,
@@ -209,6 +211,34 @@ export function DashboardWindow() {
                     isGenerating={isLaunching}
                     error={launchError}
                   />
+                )}
+
+                {!isAuthLoading && !user && (
+                  <div className="flex flex-col gap-2 border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-3 py-2.5 dark:bg-[var(--bg-canvas)]">
+                    <span className="text-[11px] text-[var(--text-secondary)]">
+                      Guest mode · Sign in to save sessions &amp; gradings
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => openAuthModal("login")}
+                      >
+                        <LogIn className="h-3.5 w-3.5" />
+                        Log In
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        onClick={() => openAuthModal("signup")}
+                      >
+                        <UserPlus className="h-3.5 w-3.5" />
+                        Sign Up
+                      </Button>
+                    </div>
+                  </div>
                 )}
               </div>
 

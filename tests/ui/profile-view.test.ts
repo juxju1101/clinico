@@ -224,4 +224,21 @@ describe("Profile views decluttered layout & Patient Archive", () => {
     assert.match(html, /aria-label="Restart Marcus Vance"/);
     assert.match(html, /aria-label="Delete Marcus Vance"/);
   });
+
+  test("Profile views omit practitioner profile picture and upload controls", () => {
+    const stats = createMockStats();
+    const html = renderToStaticMarkup(
+      React.createElement(DesktopProfileContent, {
+        stats,
+        onRestartSession: () => {},
+        onDeleteSession: () => {},
+      })
+    );
+
+    assert.doesNotMatch(html, /Upload Photo/);
+    assert.doesNotMatch(html, /Profile photo/);
+    assert.match(html, /Guest Mode/);
+    assert.match(html, /Sign Up/);
+    assert.match(html, /Log In/);
+  });
 });

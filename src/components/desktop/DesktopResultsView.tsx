@@ -9,10 +9,13 @@ import {
   ClipboardCheck,
   Cpu,
   HeartHandshake,
+  LogIn,
   RefreshCw,
   RotateCcw,
   ShieldAlert,
+  UserPlus,
 } from "lucide-react";
+import { useAuth } from "@/components/auth/AuthProvider";
 import {
   resolveDiscoveredFactIds,
   useResultSession,
@@ -68,6 +71,7 @@ export function DesktopResultsContent({
   evaluationError,
   reEvaluate,
 }: DesktopResultsContentProps) {
+  const { user, isLoading: isAuthLoading, openAuthModal } = useAuth();
 
   const anamnesisFacts = useMemo(
     () => (session?.patientCase?.facts ?? []).filter((f) => !f.onFile),
@@ -156,6 +160,36 @@ export function DesktopResultsContent({
       />
 
       <main className="flex w-full flex-1 flex-col gap-12 px-6 py-10 sm:px-8 lg:px-12 lg:py-14">
+        {!isAuthLoading && !user && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-4 py-3">
+            <span className="text-xs text-[var(--text-secondary)]">
+              Guest session —{" "}
+              <span className="text-[var(--text-muted)]">
+                not saved to an account. Sign up or log in to keep this grading.
+              </span>
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => openAuthModal("login")}
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                Log In
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => openAuthModal("signup")}
+              >
+                <UserPlus className="h-3.5 w-3.5" />
+                Sign Up to Save
+              </Button>
+            </div>
+          </div>
+        )}
         {/* Editorial Header */}
         <header className="flex flex-col justify-between gap-6 border-b border-[var(--border-hairline)] pb-8 lg:flex-row lg:items-end">
           <div className="space-y-3">

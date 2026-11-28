@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, User } from "lucide-react";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { ClinicoLogo } from "@/components/ui/ClinicoLogo";
 import { cn } from "@/lib/utils";
@@ -58,6 +59,7 @@ export function DesktopHeader({
   showThemeToggle = true,
   className,
 }: DesktopHeaderProps) {
+  const { user } = useAuth();
   return (
     <header
       className={cn(
@@ -108,7 +110,9 @@ export function DesktopHeader({
               className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-input)] bg-transparent px-3 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-bracket)] hover:text-[var(--text-primary)] xl:px-3.5"
             >
               <User className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-              <span>Profile</span>
+              <span className="max-w-[120px] truncate">
+                {user ? `@${user.username}` : "Profile"}
+              </span>
             </Link>
           )}
         </div>

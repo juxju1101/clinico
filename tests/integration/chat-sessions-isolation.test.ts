@@ -115,17 +115,20 @@ function makeLoadedCase(
 }
 
 function installMockWindow() {
-  const store = new Map<string, string>();
-  const mockWindow = {
-    localStorage: {
-      getItem: (k: string) => store.get(k) ?? null,
-      setItem: (k: string, v: string) => {
-        store.set(k, v);
-      },
-      removeItem: (k: string) => {
-        store.delete(k);
-      },
+  const localStore = new Map<string, string>();
+  const sessionStore = new Map<string, string>();
+  const makeStorage = (store: Map<string, string>) => ({
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      store.set(k, v);
     },
+    removeItem: (k: string) => {
+      store.delete(k);
+    },
+  });
+  const mockWindow = {
+    localStorage: makeStorage(localStore),
+    sessionStorage: makeStorage(sessionStore),
     dispatchEvent: () => true,
     addEventListener: () => {},
     removeEventListener: () => {},
@@ -411,7 +414,11 @@ test("deleteChatSession removes sessions and does not re-seed defaults when 0 re
 
     assert.deepEqual(getChatSessionsSnapshot(), []);
     assert.equal(
-      globalThis.window.localStorage.getItem("avelios-chat-sessions-v1"),
+      (
+        globalThis.window as unknown as {
+          sessionStorage: { getItem: (k: string) => string | null };
+        }
+      ).sessionStorage.getItem("avelios-guest-sessions-v1"),
       "[]"
     );
   } finally {

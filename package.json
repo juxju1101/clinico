@@ -12,7 +12,9 @@
     "generate:case": "node --env-file-if-exists=.env --import tsx scripts/patient-generator.ts",
     "prompt:case": "tsx scripts/patient-prompt.ts",
     "interview:case": "node --env-file-if-exists=.env --import tsx scripts/patient-interview.ts",
-    "payload:case": "tsx scripts/session-payload.ts"
+    "payload:case": "tsx scripts/session-payload.ts",
+    "db:generate": "node --env-file-if-exists=.env --import tsx node_modules/drizzle-kit/bin.cjs generate",
+    "db:push": "node --env-file-if-exists=.env --import tsx node_modules/drizzle-kit/bin.cjs push"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

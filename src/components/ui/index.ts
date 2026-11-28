@@ -64,11 +64,6 @@ export {
 } from "./PatientChartModal";
 export { ProgressBar, type ProgressBarProps } from "./ProgressBar";
 export {
-  ProfileAvatar,
-  type ProfileAvatarProps,
-  type ProfileAvatarSize,
-} from "./ProfileAvatar";
-export {
   SlideOverDrawer,
   type SlideOverDrawerProps,
 } from "./SlideOverDrawer";

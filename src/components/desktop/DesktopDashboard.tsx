@@ -13,10 +13,13 @@ import {
   ArrowRight,
   ChevronDown,
   ChevronRight,
+  LogIn,
   RotateCcw,
   Trash2,
+  UserPlus,
   X,
 } from "lucide-react";
+import { useAuth } from "@/components/auth/AuthProvider";
 import {
   deleteChatSession,
   getChatSessionsServerSnapshot,
@@ -52,6 +55,7 @@ import { cn } from "@/lib/utils";
 
 export function DesktopDashboard() {
   const router = useRouter();
+  const { user, isLoading: isAuthLoading, openAuthModal } = useAuth();
   const stats = useProfileStats();
   const sessions = useSyncExternalStore(
     subscribeChatSessions,
@@ -194,6 +198,37 @@ export function DesktopDashboard() {
                 isGenerating={isLaunching}
                 error={launchError}
               />
+            )}
+
+            {!isAuthLoading && !user && (
+              <div className="flex w-full max-w-md flex-wrap items-center justify-between gap-2.5 border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-3.5 py-2.5 dark:bg-[var(--bg-canvas)]">
+                <span className="text-xs text-[var(--text-secondary)]">
+                  Guest mode ·{" "}
+                  <span className="text-[var(--text-muted)]">
+                    Sign in to save sessions &amp; gradings
+                  </span>
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => openAuthModal("login")}
+                  >
+                    <LogIn className="h-3.5 w-3.5" />
+                    Log In
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    onClick={() => openAuthModal("signup")}
+                  >
+                    <UserPlus className="h-3.5 w-3.5" />
+                    Sign Up
+                  </Button>
+                </div>
+              </div>
             )}
 
             {/* Corner-bracketed 4-stat telemetry strip */}
