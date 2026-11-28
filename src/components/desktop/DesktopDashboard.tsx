@@ -197,7 +197,7 @@ export function DesktopDashboard() {
             )}
 
             {/* Corner-bracketed 4-stat telemetry strip */}
-            <ViewfinderFrame className="w-full max-w-md bg-[var(--bg-canvas)] px-4 py-3.5">
+            <ViewfinderFrame className="w-full max-w-md bg-[var(--bg-surface-elevated)] px-4 py-3.5 dark:bg-[var(--bg-canvas)]">
               <dl className="grid grid-cols-4 divide-x divide-[var(--border-hairline)]">
                 <div className="pr-3">
                   <dt className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">

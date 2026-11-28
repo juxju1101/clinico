@@ -212,7 +212,7 @@ export function DashboardWindow() {
                 )}
               </div>
 
-              <ViewfinderFrame className="mt-5 bg-[var(--bg-canvas)] px-3 py-3">
+              <ViewfinderFrame className="mt-5 bg-[var(--bg-surface-elevated)] px-3 py-3 dark:bg-[var(--bg-canvas)]">
                 <dl className="grid grid-cols-3 divide-x divide-[var(--border-hairline)] text-center">
                   <div className="pr-2">
                     <dt className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">
