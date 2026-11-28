@@ -5,6 +5,121 @@ const INPUT_WORKLET_CHUNK_SAMPLES = 1024;
 const BASE64_CHUNK_SIZE = 0x8000;
 const RMS_GAIN = 3.2;
 const RMS_NOISE_FLOOR = 0.01;
+const ANALYSER_FFT_SIZE = 1024;
+const BAND_ATTACK = 0.45;
+const BAND_RELEASE = 0.18;
+const BAND_EPSILON = 0.004;
+
+export interface AudioVisemeBands {
+  /** Smoothed overall RMS amplitude (0..1) */
+  rms: number;
+  /** Smoothed low-frequency vowel energy, 100–600 Hz (0..1) */
+  low: number;
+  /** Smoothed mid-frequency formant energy, 600–2500 Hz (0..1) */
+  mid: number;
+  /** Smoothed high-frequency sibilant/fricative energy, 3000–8000 Hz (0..1) */
+  high: number;
+}
+
+export const ZERO_AUDIO_BANDS: AudioVisemeBands = {
+  rms: 0,
+  low: 0,
+  mid: 0,
+  high: 0,
+};
+
+function clamp01(value: number): number {
+  return value <= 0 ? 0 : value >= 1 ? 1 : value;
+}
+
+function smoothAsymmetric(prev: number, target: number): number {
+  const alpha = target > prev ? BAND_ATTACK : BAND_RELEASE;
+  const next = prev + (target - prev) * alpha;
+  return next < BAND_EPSILON && target === 0 ? 0 : next;
+}
+
+function averageFrequencyBand(
+  freqData: Uint8Array,
+  hzPerBin: number,
+  fromHz: number,
+  toHz: number
+): number {
+  if (freqData.length === 0 || hzPerBin <= 0) return 0;
+  const start = Math.max(0, Math.floor(fromHz / hzPerBin));
+  const end = Math.min(freqData.length - 1, Math.ceil(toHz / hzPerBin));
+  if (end < start) return 0;
+  let sum = 0;
+  for (let i = start; i <= end; i++) {
+    sum += freqData[i];
+  }
+  return sum / ((end - start + 1) * 255);
+}
+
+/**
+ * Computes raw (unsmoothed) 3-band speech spectrum features from AnalyserNode byte frequency data.
+ */
+export function computeFrequencyBands(
+  freqData: Uint8Array,
+  sampleRate: number,
+  fftSize: number
+): Omit<AudioVisemeBands, "rms"> {
+  const hzPerBin = sampleRate / fftSize;
+  const rawLow = averageFrequencyBand(freqData, hzPerBin, 100, 600);
+  const rawMid = averageFrequencyBand(freqData, hzPerBin, 600, 2500);
+  const rawHigh = averageFrequencyBand(freqData, hzPerBin, 3000, 8000);
+
+  return {
+    low: clamp01((rawLow - 0.04) * 1.6),
+    mid: clamp01((rawMid - 0.03) * 1.9),
+    high: clamp01((rawHigh - 0.02) * 2.5),
+  };
+}
+
+/**
+ * Stateful asymmetric exponential smoother (fast attack ~0.45, smooth release ~0.18)
+ * for 3-band speech analysis + overall RMS.
+ */
+export class AudioBandSmoother {
+  private rms = 0;
+  private low = 0;
+  private mid = 0;
+  private high = 0;
+
+  update(raw: AudioVisemeBands): AudioVisemeBands {
+    this.rms = smoothAsymmetric(this.rms, clamp01(raw.rms));
+    this.low = smoothAsymmetric(this.low, clamp01(raw.low));
+    this.mid = smoothAsymmetric(this.mid, clamp01(raw.mid));
+    this.high = smoothAsymmetric(this.high, clamp01(raw.high));
+    return this.snapshot();
+  }
+
+  decay(): AudioVisemeBands {
+    return this.update(ZERO_AUDIO_BANDS);
+  }
+
+  reset(): AudioVisemeBands {
+    this.rms = 0;
+    this.low = 0;
+    this.mid = 0;
+    this.high = 0;
+    return ZERO_AUDIO_BANDS;
+  }
+
+  snapshot(): AudioVisemeBands {
+    return {
+      rms: this.rms,
+      low: this.low,
+      mid: this.mid,
+      high: this.high,
+    };
+  }
+
+  get isSilent(): boolean {
+    return (
+      this.rms === 0 && this.low === 0 && this.mid === 0 && this.high === 0
+    );
+  }
+}
 
 /**
  * Linearly resamples mono Float32 audio between sample rates.
@@ -438,18 +553,26 @@ export class MicrophoneCapture {
  */
 export class PcmAudioPlayer {
   private readonly onAmplitude?: (amplitude: number) => void;
+  private readonly onBands?: (bands: AudioVisemeBands) => void;
   private audioContext: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
   private analyserData: Float32Array<ArrayBuffer> | null = null;
+  private freqData: Uint8Array<ArrayBuffer> | null = null;
+  private readonly bandSmoother = new AudioBandSmoother();
   private activeSources = new Set<AudioBufferSourceNode>();
   private nextStartTime = 0;
   private rafId: number | null = null;
   private lastEmittedAmplitude = -1;
+  private lastEmittedSilent = false;
   private disposed = false;
 
-  constructor(onAmplitude?: (amplitude: number) => void) {
+  constructor(
+    onAmplitude?: (amplitude: number) => void,
+    onBands?: (bands: AudioVisemeBands) => void
+  ) {
     this.onAmplitude = onAmplitude;
+    this.onBands = onBands;
   }
 
   async ensureReady(): Promise<void> {
@@ -463,8 +586,8 @@ export class PcmAudioPlayer {
       gain.gain.value = 1;
 
       const analyser = ctx.createAnalyser();
-      analyser.fftSize = 256;
-      analyser.smoothingTimeConstant = 0.4;
+      analyser.fftSize = ANALYSER_FFT_SIZE;
+      analyser.smoothingTimeConstant = 0.35;
 
       gain.connect(analyser);
       analyser.connect(ctx.destination);
@@ -474,6 +597,9 @@ export class PcmAudioPlayer {
       this.analyser = analyser;
       this.analyserData = new Float32Array(
         new ArrayBuffer(analyser.fftSize * Float32Array.BYTES_PER_ELEMENT)
+      );
+      this.freqData = new Uint8Array(
+        new ArrayBuffer(analyser.frequencyBinCount)
       );
       this.startAmplitudeLoop();
     }
@@ -554,7 +680,8 @@ export class PcmAudioPlayer {
     }
     this.activeSources.clear();
     this.nextStartTime = 0;
-    this.emitAmplitude(0);
+    const zero = this.bandSmoother.reset();
+    this.emitBands(zero);
   }
 
   private startAmplitudeLoop(): void {
@@ -565,11 +692,26 @@ export class PcmAudioPlayer {
     const tick = () => {
       if (this.disposed) return;
 
-      if (this.activeSources.size > 0 && this.analyser && this.analyserData) {
+      if (
+        this.activeSources.size > 0 &&
+        this.analyser &&
+        this.analyserData &&
+        this.freqData &&
+        this.audioContext
+      ) {
         this.analyser.getFloatTimeDomainData(this.analyserData);
-        this.emitAmplitude(computeRmsAmplitude(this.analyserData));
+        this.analyser.getByteFrequencyData(this.freqData);
+        const rms = computeRmsAmplitude(this.analyserData);
+        const spectrum = computeFrequencyBands(
+          this.freqData,
+          this.audioContext.sampleRate,
+          this.analyser.fftSize
+        );
+        const smoothed = this.bandSmoother.update({ rms, ...spectrum });
+        this.emitBands(smoothed);
       } else {
-        this.emitAmplitude(0);
+        const decayed = this.bandSmoother.decay();
+        this.emitBands(decayed);
       }
 
       this.rafId = requestAnimationFrame(tick);
@@ -578,11 +720,21 @@ export class PcmAudioPlayer {
     this.rafId = requestAnimationFrame(tick);
   }
 
-  private emitAmplitude(amplitude: number): void {
-    if (!this.onAmplitude) return;
-    if (amplitude === 0 && this.lastEmittedAmplitude === 0) return;
-    this.lastEmittedAmplitude = amplitude;
-    this.onAmplitude(amplitude);
+  private emitBands(bands: AudioVisemeBands): void {
+    const isSilent =
+      bands.rms === 0 && bands.low === 0 && bands.mid === 0 && bands.high === 0;
+    if (isSilent && this.lastEmittedSilent) return;
+    this.lastEmittedSilent = isSilent;
+
+    if (this.onBands) {
+      this.onBands(bands);
+    }
+    if (this.onAmplitude) {
+      if (!(bands.rms === 0 && this.lastEmittedAmplitude === 0)) {
+        this.lastEmittedAmplitude = bands.rms;
+        this.onAmplitude(bands.rms);
+      }
+    }
   }
 
   async dispose(): Promise<void> {
@@ -606,6 +758,7 @@ export class PcmAudioPlayer {
     }
 
     this.analyserData = null;
+    this.freqData = null;
 
     if (this.audioContext) {
       const ctx = this.audioContext;
@@ -618,30 +771,36 @@ export class PcmAudioPlayer {
 }
 
 /**
- * Computes 0..1 RMS lip-sync amplitude from a remote WebRTC MediaStream via AnalyserNode.
+ * Computes smoothed 0..1 RMS + 3-band speech spectrum from a remote WebRTC MediaStream via AnalyserNode.
  */
 export class MediaStreamAmplitudeMonitor {
   private readonly onAmplitude: (amplitude: number) => void;
+  private readonly onBands?: (bands: AudioVisemeBands) => void;
   private audioContext: AudioContext | null = null;
   private sourceNode: MediaStreamAudioSourceNode | null = null;
   private analyser: AnalyserNode | null = null;
   private analyserData: Float32Array<ArrayBuffer> | null = null;
+  private freqData: Uint8Array<ArrayBuffer> | null = null;
+  private readonly bandSmoother = new AudioBandSmoother();
   private rafId: number | null = null;
   private lastEmittedAmplitude = -1;
+  private lastEmittedSilent = false;
   private stopped = false;
 
   constructor(
     stream: MediaStream,
-    onAmplitude: (amplitude: number) => void
+    onAmplitude: (amplitude: number) => void,
+    onBands?: (bands: AudioVisemeBands) => void
   ) {
     this.onAmplitude = onAmplitude;
+    this.onBands = onBands;
 
     const AudioCtx = getAudioContextConstructor();
     const ctx = new AudioCtx();
     const source = ctx.createMediaStreamSource(stream);
     const analyser = ctx.createAnalyser();
-    analyser.fftSize = 256;
-    analyser.smoothingTimeConstant = 0.4;
+    analyser.fftSize = ANALYSER_FFT_SIZE;
+    analyser.smoothingTimeConstant = 0.35;
 
     // Intentionally do not connect to ctx.destination; <audio> plays the WebRTC stream.
     source.connect(analyser);
@@ -651,6 +810,9 @@ export class MediaStreamAmplitudeMonitor {
     this.analyser = analyser;
     this.analyserData = new Float32Array(
       new ArrayBuffer(analyser.fftSize * Float32Array.BYTES_PER_ELEMENT)
+    );
+    this.freqData = new Uint8Array(
+      new ArrayBuffer(analyser.frequencyBinCount)
     );
 
     if (ctx.state === "suspended") {
@@ -666,12 +828,34 @@ export class MediaStreamAmplitudeMonitor {
     const tick = () => {
       if (this.stopped) return;
 
-      if (this.analyser && this.analyserData) {
+      if (
+        this.analyser &&
+        this.analyserData &&
+        this.freqData &&
+        this.audioContext
+      ) {
         this.analyser.getFloatTimeDomainData(this.analyserData);
-        const amp = computeRmsAmplitude(this.analyserData);
-        if (!(amp === 0 && this.lastEmittedAmplitude === 0)) {
-          this.lastEmittedAmplitude = amp;
-          this.onAmplitude(amp);
+        this.analyser.getByteFrequencyData(this.freqData);
+        const rms = computeRmsAmplitude(this.analyserData);
+        const spectrum = computeFrequencyBands(
+          this.freqData,
+          this.audioContext.sampleRate,
+          this.analyser.fftSize
+        );
+        const smoothed = this.bandSmoother.update({ rms, ...spectrum });
+        const isSilent =
+          smoothed.rms === 0 &&
+          smoothed.low === 0 &&
+          smoothed.mid === 0 &&
+          smoothed.high === 0;
+
+        if (!(isSilent && this.lastEmittedSilent)) {
+          this.lastEmittedSilent = isSilent;
+          this.onBands?.(smoothed);
+          if (!(smoothed.rms === 0 && this.lastEmittedAmplitude === 0)) {
+            this.lastEmittedAmplitude = smoothed.rms;
+            this.onAmplitude(smoothed.rms);
+          }
         }
       }
 
@@ -700,6 +884,13 @@ export class MediaStreamAmplitudeMonitor {
     }
 
     this.analyserData = null;
+    this.freqData = null;
+    const zero = this.bandSmoother.reset();
+
+    if (!this.lastEmittedSilent) {
+      this.lastEmittedSilent = true;
+      this.onBands?.(zero);
+    }
 
     if (this.lastEmittedAmplitude !== 0) {
       this.lastEmittedAmplitude = 0;

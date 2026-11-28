@@ -43,6 +43,17 @@ export interface EmotionEvent {
   gesture?: AvatarGesture;
 }
 
+export interface LipSyncBands {
+  /** Overall RMS amplitude (0..1) */
+  rms: number;
+  /** Low-frequency vowel energy, 100–600 Hz (0..1) */
+  low: number;
+  /** Mid-frequency formant energy, 600–2500 Hz (0..1) */
+  mid: number;
+  /** High-frequency sibilant/fricative energy, 3000–8000 Hz (0..1) */
+  high: number;
+}
+
 export interface AvatarController {
   load(config: AvatarConfig, onProgress?: (pct: number) => void): Promise<void>;
   setMood(mood: AvatarMood, intensity?: number): void;
@@ -54,6 +65,8 @@ export interface AvatarController {
   attachAudioElement(el: HTMLMediaElement): void;
   /** Drive mouth openness directly from an external 0..1 RMS amplitude (e.g. from useVoiceSession). */
   setMouthLevel(level: number): void;
+  /** Drive smooth multi-viseme co-articulation from 3-band speech spectrum + optional transcript cue. */
+  setAudioBands(bands: LipSyncBands, cueText?: string): void;
   detachAudio(): void;
   /** Convenience: apply an EmotionEvent coming from the event bus. */
   applyEmotion(e: EmotionEvent): void;

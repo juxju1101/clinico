@@ -5,6 +5,7 @@ import type {
   AvatarGesture,
   AvatarMood,
   EmotionEvent,
+  LipSyncBands,
 } from './types';
 
 /**
@@ -28,11 +29,38 @@ export class TalkingHeadAvatar implements AvatarController {
   private freqBuf: Uint8Array<ArrayBuffer> | null = null;
   private raf = 0;
   private smoothed = 0;
+  private smoothLow = 0;
+  private smoothMid = 0;
+  private smoothHigh = 0;
   private silentFrames = 0;
   private mouthActive = false;
+  private speechMotionActive = false;
+
+  // per-viseme co-articulation state
+  private readonly visemeState: Record<MouthTarget, number> = {
+    jawOpen: 0,
+    viseme_aa: 0,
+    viseme_O: 0,
+    viseme_U: 0,
+    viseme_E: 0,
+    viseme_I: 0,
+    viseme_SS: 0,
+    viseme_FF: 0,
+  };
+
+  // subtle micro-head/brow prosody state during speech
+  private smoothBrowLift = 0;
+  private smoothHeadPitch = 0;
+  private smoothHeadYaw = 0;
+
+  // optional streaming transcript phoneme cue state
+  private lastCueText = '';
+  private cueTimestampMs = 0;
+  private cueBias: PhonemeCueBias = ZERO_CUE_BIAS;
 
   private readonly registeredMoods = new Set<string>();
   private currentMood: AvatarMood | null = null;
+  private activeMoodName = 'neutral';
 
   constructor(container: HTMLElement) {
     this.container = container;
@@ -96,6 +124,7 @@ export class TalkingHeadAvatar implements AvatarController {
       this.registeredMoods.add(name);
     }
     head.setMood(name);
+    this.activeMoodName = name;
     if (mood === 'tired' && this.currentMood !== 'tired') {
       head.playGesture('vip_yawn', null);
     }
@@ -148,37 +177,24 @@ export class TalkingHeadAvatar implements AvatarController {
     this.releaseMouth();
     cancelAnimationFrame(this.raf);
     this.raf = 0;
-    this.smoothed = 0;
+    this.resetLipSyncState();
   }
 
   setMouthLevel(level: number): void {
-    if (!this.head) return;
-    const target = clamp(level, 0, 1);
-    const k = target > this.smoothed ? 0.55 : 0.25;
-    this.smoothed += (target - this.smoothed) * k;
-    const open = this.smoothed;
-
-    if (open < 0.04) {
-      if (++this.silentFrames > 12) this.releaseMouth();
-      return;
-    }
-    this.silentFrames = 0;
-
+    const clamped = clamp(level, 0, 1);
     const t = performance.now();
-    const wobble = 0.88 + 0.12 * Math.sin(t / 70);
-    const round = 0.25 + 0.2 * Math.sin(t / 190);
-    const spread = 0.2 + 0.15 * Math.cos(t / 150);
+    // Synthesize gentle organic spectral balance when only scalar RMS is provided.
+    const low = clamped * (0.45 + 0.25 * Math.sin(t / 190));
+    const mid = clamped * (0.4 + 0.25 * Math.cos(t / 145));
+    const high = clamped * (0.12 + 0.1 * Math.max(0, Math.sin(t / 110)));
+    this.setAudioBands({ rms: clamped, low, mid, high });
+  }
 
-    this.setMouth({
-      jawOpen: open * 0.35,
-      viseme_aa: open * (1 - round * 0.5) * 0.85 * wobble,
-      viseme_O: open * round * 0.65,
-      viseme_U: open * round * 0.25,
-      viseme_E: open * spread * 0.45,
-      viseme_I: open * spread * 0.25,
-      viseme_SS: 0,
-      viseme_FF: 0,
-    });
+  setAudioBands(bands: LipSyncBands, cueText?: string): void {
+    if (!this.head) return;
+    const now = performance.now();
+    this.updateTranscriptCue(cueText, now);
+    this.applyVisemeBands(bands, now);
   }
 
   dispose(): void {
@@ -227,45 +243,168 @@ export class TalkingHeadAvatar implements AvatarController {
     const an = this.analyser;
     if (!head || !an || !this.timeBuf || !this.freqBuf || !this.ctx) return;
 
-    // 1) loudness -> how far the mouth opens
+    // 1) loudness -> overall speech envelope
     an.getFloatTimeDomainData(this.timeBuf);
     let sum = 0;
     for (let i = 0; i < this.timeBuf.length; i++) sum += this.timeBuf[i] * this.timeBuf[i];
     const rms = Math.sqrt(sum / this.timeBuf.length);
     const db = 20 * Math.log10(rms + 1e-8);
-    const target = clamp((db + 52) / 30, 0, 1); // ~-52 dB = closed, ~-22 dB = fully open
-    const k = target > this.smoothed ? 0.55 : 0.25; // fast attack, slower release
-    this.smoothed += (target - this.smoothed) * k;
-    const open = this.smoothed;
+    const env = clamp((db + 52) / 30, 0, 1); // ~-52 dB = closed, ~-22 dB = fully open
 
-    if (open < 0.04) {
-      if (++this.silentFrames > 12) this.releaseMouth(); // hand the face back to idle anims
-      return;
-    }
-    this.silentFrames = 0;
-
-    // 2) rough spectrum -> mouth shape
+    // 2) 3-band speech spectrum -> vowel / formant / sibilant energy
     an.getByteFrequencyData(this.freqBuf);
     const hz = this.ctx.sampleRate / an.fftSize;
-    const low = band(this.freqBuf, hz, 100, 600);
-    const mid = band(this.freqBuf, hz, 600, 2500);
-    const high = band(this.freqBuf, hz, 3500, 8000);
-    const total = low + mid + high + 1e-6;
-    const round = clamp(((low / total) - 0.45) * 3, 0, 1); // dark vowels: o, u
-    const spread = clamp(((mid / total) - 0.35) * 3, 0, 1); // bright vowels: e, i
-    const hiss = clamp(((high / total) - 0.15) * 4, 0, 1); // s, f, sh
+    const low = clamp((band(this.freqBuf, hz, 100, 600) / 255 - 0.04) * 1.6, 0, 1);
+    const mid = clamp((band(this.freqBuf, hz, 600, 2500) / 255 - 0.03) * 1.9, 0, 1);
+    const high = clamp((band(this.freqBuf, hz, 3000, 8000) / 255 - 0.02) * 2.5, 0, 1);
 
-    const wobble = 0.9 + 0.1 * Math.sin(performance.now() / 70);
-    this.setMouth({
-      jawOpen: open * 0.3,
-      viseme_aa: open * (1 - round) * (1 - hiss) * 0.85 * wobble,
-      viseme_O: open * round * 0.8,
-      viseme_U: open * round * 0.3,
-      viseme_E: open * spread * 0.5,
-      viseme_I: open * spread * 0.3,
-      viseme_SS: open * hiss * 0.7,
-      viseme_FF: open * hiss * 0.25,
-    });
+    this.applyVisemeBands({ rms: env, low, mid, high }, performance.now());
+  }
+
+  private applyVisemeBands(bands: LipSyncBands, now: number): void {
+    const head = this.head;
+    if (!head) return;
+
+    // Asymmetric exponential smoothing: fast attack (~0.45), smooth release (~0.18)
+    this.smoothed = smoothAsymmetric(this.smoothed, clamp(bands.rms, 0, 1), 0.45, 0.18);
+    this.smoothLow = smoothAsymmetric(this.smoothLow, clamp(bands.low, 0, 1), 0.45, 0.18);
+    this.smoothMid = smoothAsymmetric(this.smoothMid, clamp(bands.mid, 0, 1), 0.45, 0.18);
+    this.smoothHigh = smoothAsymmetric(this.smoothHigh, clamp(bands.high, 0, 1), 0.45, 0.18);
+
+    const open = this.smoothed;
+    const isSilent = open < 0.03;
+
+    let targets: Record<MouthTarget, number>;
+    if (isSilent) {
+      this.silentFrames++;
+      targets = {
+        jawOpen: 0,
+        viseme_aa: 0,
+        viseme_O: 0,
+        viseme_U: 0,
+        viseme_E: 0,
+        viseme_I: 0,
+        viseme_SS: 0,
+        viseme_FF: 0,
+      };
+    } else {
+      this.silentFrames = 0;
+
+      const total = this.smoothLow + this.smoothMid + this.smoothHigh + 1e-5;
+      const lowRatio = this.smoothLow / total;
+      const midRatio = this.smoothMid / total;
+      const highRatio = this.smoothHigh / total;
+
+      // Subtle decaying phoneme bias from live transcript if available
+      const cueAgeMs = now - this.cueTimestampMs;
+      const cueWeight = cueAgeMs < 320 ? clamp(1 - cueAgeMs / 320, 0, 1) * 0.35 : 0;
+      const cue = this.cueBias;
+
+      // Co-articulation shaping from spectral bands + gentle organic modulation
+      const organicDrift = 0.92 + 0.08 * Math.sin(now / 95);
+      const round = clamp((lowRatio - 0.3) * 2.5 + cue.round * cueWeight, 0, 1);
+      const spread = clamp((midRatio - 0.28) * 2.6 + cue.spread * cueWeight, 0, 1);
+      const hiss = clamp((highRatio - 0.14) * 3.6 + cue.hiss * cueWeight, 0, 1);
+      const bilabialDamp = 1 - cue.closed * cueWeight * 0.45;
+
+      targets = {
+        jawOpen: clamp(open * (0.3 + 0.14 * lowRatio) * (1 - hiss * 0.45) * bilabialDamp, 0, 0.52),
+        viseme_aa: clamp(open * (0.8 - round * 0.48 - hiss * 0.55) * organicDrift * bilabialDamp, 0, 0.88),
+        viseme_O: clamp(open * (round * 0.72 + cue.round * cueWeight * 0.22) * (1 - hiss * 0.45), 0, 0.82),
+        viseme_U: clamp(open * round * 0.32 * (1 - hiss * 0.45), 0, 0.48),
+        viseme_E: clamp(open * (spread * 0.56 + cue.spread * cueWeight * 0.2) * (1 - round * 0.35), 0, 0.72),
+        viseme_I: clamp(open * (spread * 0.34 + cue.spread * cueWeight * 0.16) * (1 - round * 0.35), 0, 0.56),
+        viseme_SS: clamp(open * (hiss * 0.7 + cue.hiss * cueWeight * 0.22), 0, 0.78),
+        viseme_FF: clamp(open * (hiss * 0.28 + cue.hiss * cueWeight * 0.14), 0, 0.42),
+      };
+    }
+
+    // Second-stage per-viseme co-articulation smoothing so shapes glide smoothly
+    let maxActive = 0;
+    for (const name of MOUTH_TARGETS) {
+      const next = smoothAsymmetric(this.visemeState[name], targets[name], 0.42, 0.2);
+      this.visemeState[name] = next < 0.004 && targets[name] === 0 ? 0 : next;
+      if (this.visemeState[name] > maxActive) maxActive = this.visemeState[name];
+    }
+
+    if (isSilent && maxActive < 0.01 && this.silentFrames > 14) {
+      this.releaseMouth();
+      return;
+    }
+
+    this.setMouth(this.visemeState);
+    this.updateSpeechMicroMotion(open, this.smoothMid, now, isSilent);
+  }
+
+  private updateSpeechMicroMotion(
+    open: number,
+    midEnergy: number,
+    now: number,
+    isSilent: boolean,
+  ): void {
+    const head = this.head;
+    if (!head) return;
+
+    const targetBrow = isSilent ? 0 : clamp((open * 0.55 + midEnergy * 0.45) * 0.14, 0, 0.14);
+    const targetPitch = isSilent ? 0 : Math.sin(now / 430) * 0.032 * open;
+    const targetYaw = isSilent ? 0 : Math.sin(now / 710) * 0.028 * open;
+
+    this.smoothBrowLift += (targetBrow - this.smoothBrowLift) * 0.1;
+    this.smoothHeadPitch += (targetPitch - this.smoothHeadPitch) * 0.08;
+    this.smoothHeadYaw += (targetYaw - this.smoothHeadYaw) * 0.08;
+
+    const active =
+      Math.abs(this.smoothBrowLift) > 0.003 ||
+      Math.abs(this.smoothHeadPitch) > 0.002 ||
+      Math.abs(this.smoothHeadYaw) > 0.002;
+
+    if (!active) {
+      if (this.speechMotionActive) this.releaseSpeechMotion();
+      return;
+    }
+
+    const baseline = head.animMoods[this.activeMoodName]?.baseline ?? {};
+    const mt = head.mtAvatar;
+    const motionValues: Record<SpeechMotionTarget, number> = {
+      browInnerUp: clamp((baseline.browInnerUp ?? 0) + this.smoothBrowLift, 0, 1),
+      browOuterUpLeft: clamp((baseline.browOuterUpLeft ?? 0) + this.smoothBrowLift * 0.65, 0, 1),
+      browOuterUpRight: clamp((baseline.browOuterUpRight ?? 0) + this.smoothBrowLift * 0.65, 0, 1),
+      headRotateX: clamp((baseline.headRotateX ?? 0) + this.smoothHeadPitch, -0.45, 0.45),
+      headRotateY: clamp((baseline.headRotateY ?? 0) + this.smoothHeadYaw, -0.45, 0.45),
+    };
+
+    for (const [name, v] of Object.entries(motionValues)) {
+      const t = mt[name];
+      if (!t) continue;
+      t.realtime = v;
+      t.needsUpdate = true;
+    }
+    this.speechMotionActive = true;
+  }
+
+  private updateTranscriptCue(cueText: string | undefined, now: number): void {
+    if (!cueText || cueText === this.lastCueText) return;
+    const tail = cueText.slice(-10).toLowerCase();
+    this.lastCueText = cueText;
+    this.cueTimestampMs = now;
+    this.cueBias = extractPhonemeCueBias(tail);
+  }
+
+  private resetLipSyncState(): void {
+    this.smoothed = 0;
+    this.smoothLow = 0;
+    this.smoothMid = 0;
+    this.smoothHigh = 0;
+    this.silentFrames = 0;
+    this.smoothBrowLift = 0;
+    this.smoothHeadPitch = 0;
+    this.smoothHeadYaw = 0;
+    this.lastCueText = '';
+    this.cueTimestampMs = 0;
+    this.cueBias = ZERO_CUE_BIAS;
+    for (const name of MOUTH_TARGETS) {
+      this.visemeState[name] = 0;
+    }
   }
 
   private setMouth(values: Record<string, number>): void {
@@ -279,13 +418,26 @@ export class TalkingHeadAvatar implements AvatarController {
     this.mouthActive = true;
   }
 
+  private releaseSpeechMotion(): void {
+    if (!this.speechMotionActive || !this.head) return;
+    for (const name of SPEECH_MOTION_TARGETS) {
+      const t = this.head.mtAvatar[name];
+      if (!t) continue;
+      t.realtime = null;
+      t.needsUpdate = true;
+    }
+    this.speechMotionActive = false;
+  }
+
   private releaseMouth(): void {
+    this.releaseSpeechMotion();
     if (!this.mouthActive || !this.head) return;
     for (const name of MOUTH_TARGETS) {
       const t = this.head.mtAvatar[name];
       if (!t) continue;
       t.realtime = null;
       t.needsUpdate = true;
+      this.visemeState[name] = 0;
     }
     this.mouthActive = false;
   }
@@ -302,7 +454,55 @@ const MOUTH_TARGETS = [
   'viseme_I',
   'viseme_SS',
   'viseme_FF',
-];
+] as const;
+
+type MouthTarget = (typeof MOUTH_TARGETS)[number];
+
+const SPEECH_MOTION_TARGETS = [
+  'browInnerUp',
+  'browOuterUpLeft',
+  'browOuterUpRight',
+  'headRotateX',
+  'headRotateY',
+] as const;
+
+type SpeechMotionTarget = (typeof SPEECH_MOTION_TARGETS)[number];
+
+interface PhonemeCueBias {
+  round: number;
+  spread: number;
+  hiss: number;
+  closed: number;
+}
+
+const ZERO_CUE_BIAS: PhonemeCueBias = { round: 0, spread: 0, hiss: 0, closed: 0 };
+
+function smoothAsymmetric(prev: number, target: number, attack: number, release: number): number {
+  const alpha = target > prev ? attack : release;
+  return prev + (target - prev) * alpha;
+}
+
+function extractPhonemeCueBias(tail: string): PhonemeCueBias {
+  const letters = tail.replace(/[^a-z]/g, '');
+  if (!letters) return ZERO_CUE_BIAS;
+  const recent = letters.slice(-4);
+  let round = 0;
+  let spread = 0;
+  let hiss = 0;
+  let closed = 0;
+  for (const ch of recent) {
+    if (ch === 'o' || ch === 'u' || ch === 'w') round += 0.35;
+    else if (ch === 'e' || ch === 'i' || ch === 'y') spread += 0.35;
+    else if (ch === 's' || ch === 'z' || ch === 'f' || ch === 'v' || ch === 'c') hiss += 0.4;
+    else if (ch === 'm' || ch === 'b' || ch === 'p') closed += 0.4;
+  }
+  return {
+    round: clamp(round, 0, 1),
+    spread: clamp(spread, 0, 1),
+    hiss: clamp(hiss, 0, 1),
+    closed: clamp(closed, 0, 1),
+  };
+}
 
 const GESTURE_TO_ANIM: Record<AvatarGesture, string> = {
   nod: 'vip_nod',

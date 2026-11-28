@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { VipEventBus } from "@/types/events";
 import type { EmotionState } from "@/types/patient";
 import { createVoiceAdapter } from "./factory";
+import { ZERO_AUDIO_BANDS, type AudioVisemeBands } from "./audioIO";
 import {
   voiceEmotionToAvatarEmotion,
   type VoiceAdapter,
@@ -52,6 +53,7 @@ export interface UseVoiceSessionReturn {
   avatarEmotion: EmotionState;
   audioAmplitude: number;
   audioAmplitudeRef: React.RefObject<number>;
+  audioBandsRef: React.RefObject<AudioVisemeBands>;
   latencyMs: number | null;
   transcript: VoiceTranscriptEvent[];
   error: string | null;
@@ -99,6 +101,7 @@ export function useVoiceSession(
   const [error, setError] = useState<string | null>(null);
 
   const audioAmplitudeRef = useRef<number>(0);
+  const audioBandsRef = useRef<AudioVisemeBands>(ZERO_AUDIO_BANDS);
   const adapterRef = useRef<VoiceAdapter | null>(null);
   const connectSeqRef = useRef<number>(0);
   const configLoadedRef = useRef<boolean>(Boolean(providerOverride));
@@ -321,6 +324,10 @@ export function useVoiceSession(
           if (seq !== connectSeqRef.current) return;
           handleAmplitude(amp);
         },
+        onAudioBands: (bands) => {
+          if (seq !== connectSeqRef.current) return;
+          audioBandsRef.current = bands;
+        },
         onLatency: (ms) => {
           if (seq !== connectSeqRef.current) return;
           setLatencyMs(ms);
@@ -333,6 +340,7 @@ export function useVoiceSession(
             clearSpeakingTimer();
             setIsSpeaking(false);
             audioAmplitudeRef.current = 0;
+            audioBandsRef.current = ZERO_AUDIO_BANDS;
             setAudioAmplitude(0);
           }
         },
@@ -379,6 +387,7 @@ export function useVoiceSession(
     clearSpeakingTimer();
     setIsSpeaking(false);
     audioAmplitudeRef.current = 0;
+    audioBandsRef.current = ZERO_AUDIO_BANDS;
     setAudioAmplitude(0);
 
     const adapter = adapterRef.current;
@@ -536,6 +545,7 @@ export function useVoiceSession(
     avatarEmotion: voiceEmotionToAvatarEmotion(emotion),
     audioAmplitude,
     audioAmplitudeRef,
+    audioBandsRef,
     latencyMs,
     transcript,
     error,

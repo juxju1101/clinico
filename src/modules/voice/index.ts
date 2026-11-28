@@ -1,17 +1,21 @@
 export {
+  AudioBandSmoother,
   MediaStreamAmplitudeMonitor,
   MicrophoneCapture,
   PcmAudioPlayer,
   TARGET_INPUT_SAMPLE_RATE,
   TARGET_OUTPUT_SAMPLE_RATE,
+  ZERO_AUDIO_BANDS,
   acquirePreferredMicrophoneStream,
   base64ToInt16,
+  computeFrequencyBands,
   computeRmsAmplitude,
   float32ToInt16Pcm,
   int16ToBase64,
   int16ToFloat32Pcm,
   resampleFloat32,
   selectPreferredMicDeviceId,
+  type AudioVisemeBands,
   type MicrophoneCaptureOptions,
 } from "./audioIO";
 export { createVoiceAdapter } from "./factory";

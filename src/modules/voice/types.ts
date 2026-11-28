@@ -1,4 +1,5 @@
 import type { EmotionState } from "@/types/patient";
+import type { AudioVisemeBands } from "./audioIO";
 
 export type VoiceProvider = "gemini" | "openai";
 
@@ -51,6 +52,8 @@ export interface VoiceAdapterCallbacks {
   onEmotion?: (event: VoiceEmotionEvent) => void;
   /** 0..1 RMS audio amplitude for real-time avatar lip-sync */
   onAudioAmplitude?: (amplitude: number) => void;
+  /** Smoothed 3-band speech spectrum + RMS for multi-viseme lip-sync */
+  onAudioBands?: (bands: AudioVisemeBands) => void;
   /** Round-trip response latency in milliseconds */
   onLatency?: (latencyMs: number) => void;
   onStatusChange?: (status: VoiceStatus) => void;

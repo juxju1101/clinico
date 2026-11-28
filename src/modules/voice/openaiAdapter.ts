@@ -9,6 +9,7 @@ import {
 import { z } from "zod";
 import {
   MediaStreamAmplitudeMonitor,
+  ZERO_AUDIO_BANDS,
   acquirePreferredMicrophoneStream,
 } from "./audioIO";
 import {
@@ -88,6 +89,7 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
   onTranscript?: VoiceAdapterCallbacks["onTranscript"];
   onEmotion?: VoiceAdapterCallbacks["onEmotion"];
   onAudioAmplitude?: VoiceAdapterCallbacks["onAudioAmplitude"];
+  onAudioBands?: VoiceAdapterCallbacks["onAudioBands"];
   onLatency?: VoiceAdapterCallbacks["onLatency"];
   onStatusChange?: VoiceAdapterCallbacks["onStatusChange"];
   onError?: VoiceAdapterCallbacks["onError"];
@@ -114,6 +116,7 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
       this.onTranscript = callbacks.onTranscript;
       this.onEmotion = callbacks.onEmotion;
       this.onAudioAmplitude = callbacks.onAudioAmplitude;
+      this.onAudioBands = callbacks.onAudioBands;
       this.onLatency = callbacks.onLatency;
       this.onStatusChange = callbacks.onStatusChange;
       this.onError = callbacks.onError;
@@ -264,6 +267,9 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
               remoteStream,
               (amp) => {
                 this.onAudioAmplitude?.(amp);
+              },
+              (bands) => {
+                this.onAudioBands?.(bands);
               }
             );
           });
@@ -541,5 +547,6 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
     }
 
     this.onAudioAmplitude?.(0);
+    this.onAudioBands?.(ZERO_AUDIO_BANDS);
   }
 }

@@ -14,6 +14,7 @@ import {
   MicrophoneCapture,
   PcmAudioPlayer,
   TARGET_INPUT_SAMPLE_RATE,
+  ZERO_AUDIO_BANDS,
 } from "./audioIO";
 import {
   DEFAULT_GEMINI_LIVE_MODEL,
@@ -49,6 +50,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
   onTranscript?: VoiceAdapterCallbacks["onTranscript"];
   onEmotion?: VoiceAdapterCallbacks["onEmotion"];
   onAudioAmplitude?: VoiceAdapterCallbacks["onAudioAmplitude"];
+  onAudioBands?: VoiceAdapterCallbacks["onAudioBands"];
   onLatency?: VoiceAdapterCallbacks["onLatency"];
   onStatusChange?: VoiceAdapterCallbacks["onStatusChange"];
   onError?: VoiceAdapterCallbacks["onError"];
@@ -81,6 +83,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       this.onTranscript = callbacks.onTranscript;
       this.onEmotion = callbacks.onEmotion;
       this.onAudioAmplitude = callbacks.onAudioAmplitude;
+      this.onAudioBands = callbacks.onAudioBands;
       this.onLatency = callbacks.onLatency;
       this.onStatusChange = callbacks.onStatusChange;
       this.onError = callbacks.onError;
@@ -133,9 +136,14 @@ export class GeminiLiveAdapter implements VoiceAdapter {
 
     try {
       if (!this.audioPlayer) {
-        const player = new PcmAudioPlayer((amplitude) => {
-          this.onAudioAmplitude?.(amplitude);
-        });
+        const player = new PcmAudioPlayer(
+          (amplitude) => {
+            this.onAudioAmplitude?.(amplitude);
+          },
+          (bands) => {
+            this.onAudioBands?.(bands);
+          }
+        );
         this.audioPlayer = player;
         await player.ensureReady();
       }
@@ -778,5 +786,6 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     }
 
     this.onAudioAmplitude?.(0);
+    this.onAudioBands?.(ZERO_AUDIO_BANDS);
   }
 }

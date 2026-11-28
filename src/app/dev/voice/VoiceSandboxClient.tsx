@@ -6,13 +6,16 @@ import type { NewCaseRow } from "@/db/schema";
 import type {
   AvatarConfig,
   AvatarController,
+  AvatarGesture,
   AvatarMood,
 } from "@/modules/avatar/types";
 import { compilePatientPrompt } from "@/modules/patient-engine/promptBuilder";
 import {
+  ZERO_AUDIO_BANDS,
   resolveGeminiVoiceName,
   resolveOpenAIVoiceName,
   useVoiceSession,
+  type AudioVisemeBands,
   type VoiceConfigResponse,
   type VoiceEmotion,
   type VoiceEmotionEvent,
@@ -24,6 +27,39 @@ const AvatarView = dynamic(
     import("@/modules/avatar/AvatarView").then((module) => module.AvatarView),
   { ssr: false }
 );
+
+const AVATAR_CAMERA_VIEWS = ["full", "mid", "upper", "head"] as const;
+type AvatarCameraView = (typeof AVATAR_CAMERA_VIEWS)[number];
+
+const AVATAR_MOODS: AvatarMood[] = [
+  "neutral",
+  "happy",
+  "sad",
+  "angry",
+  "fear",
+  "disgust",
+  "pain",
+  "anxious",
+  "tired",
+];
+
+const AVATAR_GESTURES: AvatarGesture[] = [
+  "nod",
+  "shake_head",
+  "shrug",
+  "grimace",
+  "wince",
+  "cough",
+  "sigh",
+  "look_away",
+  "wave",
+];
+
+const DEFAULT_AVATAR_URL = "/avatars/brunette.glb";
+
+function bodyForCaseSex(sex?: string): "M" | "F" {
+  return sex === "male" ? "M" : "F";
+}
 
 function voiceEmotionToAvatarMood(emotion: VoiceEmotion): {
   mood: AvatarMood;
@@ -161,9 +197,18 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
   const [emotionEvents, setEmotionEvents] = useState<VoiceEmotionEvent[]>([]);
   const [customUtterance, setCustomUtterance] = useState<string>("");
   const [showPromptPreview, setShowPromptPreview] = useState<boolean>(false);
-  const [liveAmplitude, setLiveAmplitude] = useState<number>(0);
+  const [liveBands, setLiveBands] = useState<AudioVisemeBands>(ZERO_AUDIO_BANDS);
   const [silenceNudgeEnabled, setSilenceNudgeEnabled] =
     useState<boolean>(false);
+
+  // Avatar customization controls (restored from /avatar-lab + case auto-match)
+  const [avatarView, setAvatarView] = useState<AvatarCameraView>("upper");
+  const [avatarBodyOverride, setAvatarBodyOverride] = useState<"auto" | "F" | "M">("auto");
+  const [avatarUrl, setAvatarUrl] = useState<string>(DEFAULT_AVATAR_URL);
+  const [avatarUrlDraft, setAvatarUrlDraft] = useState<string>(DEFAULT_AVATAR_URL);
+  const [avatarMood, setAvatarMood] = useState<AvatarMood>("neutral");
+  const [avatarIntensity, setAvatarIntensity] = useState<number>(1);
+  const [showAvatarControls, setShowAvatarControls] = useState<boolean>(true);
 
   // Auto-Doctor Autopilot state
   const [autopilotActive, setAutopilotActive] = useState<boolean>(false);
@@ -171,8 +216,14 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
   const [autopilotStatus, setAutopilotStatus] = useState<string>("Idle");
   const [autopilotError, setAutopilotError] = useState<string | null>(null);
 
+  const avatarControllerRef = useRef<AvatarController | null>(null);
+
   const handleEmotionEvent = useCallback((evt: VoiceEmotionEvent) => {
     setEmotionEvents((prev) => [...prev, evt]);
+    const { mood, intensity } = voiceEmotionToAvatarMood(evt.emotion);
+    setAvatarMood(mood);
+    setAvatarIntensity(intensity);
+    avatarControllerRef.current?.setMood(mood, intensity);
   }, []);
 
   const handleLatencyEvent = useCallback((ms: number) => {
@@ -240,47 +291,77 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
     logEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [logEntries.length]);
 
-  const avatarControllerRef = useRef<AvatarController | null>(null);
-  const isSpeakingRef = useRef<boolean>(session.isSpeaking);
+  const avatarMoodRef = useRef<AvatarMood>(avatarMood);
+  const avatarIntensityRef = useRef<number>(avatarIntensity);
   useEffect(() => {
-    isSpeakingRef.current = session.isSpeaking;
-  }, [session.isSpeaking]);
+    avatarMoodRef.current = avatarMood;
+    avatarIntensityRef.current = avatarIntensity;
+  }, [avatarMood, avatarIntensity]);
+
+  const latestPatientTextRef = useRef<string>("");
+  useEffect(() => {
+    for (let i = session.transcript.length - 1; i >= 0; i--) {
+      if (session.transcript[i].speaker === "patient") {
+        latestPatientTextRef.current = session.transcript[i].text;
+        return;
+      }
+    }
+    latestPatientTextRef.current = "";
+  }, [session.transcript]);
+
+  const resolvedAvatarBody: "M" | "F" =
+    avatarBodyOverride === "auto"
+      ? bodyForCaseSex(selectedCase?.persona.sex)
+      : avatarBodyOverride;
 
   const avatarConfig = useMemo<AvatarConfig>(
     () => ({
-      url: "/avatars/brunette.glb",
-      body: "F",
-      cameraView: "upper",
-      mood: "neutral",
+      url: avatarUrl,
+      body: resolvedAvatarBody,
+      cameraView: avatarView,
+      mood: avatarMood,
     }),
-    []
+    [avatarUrl, resolvedAvatarBody, avatarView, avatarMood]
   );
 
   const handleAvatarReady = useCallback((controller: AvatarController) => {
     avatarControllerRef.current = controller;
+    controller.setMood(avatarMoodRef.current, avatarIntensityRef.current);
   }, []);
 
-  // Sync live set_emotion tool calls to the 3D avatar mood
-  useEffect(() => {
-    const { mood, intensity } = voiceEmotionToAvatarMood(session.emotion);
-    avatarControllerRef.current?.setMood(mood, intensity);
-  }, [session.emotion]);
+  const applyAvatarMood = useCallback(
+    (nextMood: AvatarMood, nextIntensity = avatarIntensityRef.current) => {
+      setAvatarMood(nextMood);
+      setAvatarIntensity(nextIntensity);
+      avatarControllerRef.current?.setMood(nextMood, nextIntensity);
+    },
+    []
+  );
 
-  // Smooth 60fps RMS amplitude meter + avatar mouth lip-sync from audioAmplitudeRef
+  const triggerAvatarGesture = useCallback((gesture: AvatarGesture) => {
+    avatarControllerRef.current?.playGesture(gesture);
+  }, []);
+
+  // Smooth 60fps multi-band speech telemetry + multi-viseme lip-sync from audioBandsRef
   useEffect(() => {
     let rafId = 0;
     const tick = () => {
-      const raw = session.audioAmplitudeRef.current;
-      setLiveAmplitude(raw);
-      const openness = isSpeakingRef.current
-        ? Math.min(1, Math.max(0, raw * 2.5))
-        : 0;
-      avatarControllerRef.current?.setMouthLevel(openness);
+      const bands = session.audioBandsRef.current;
+      setLiveBands(bands);
+      avatarControllerRef.current?.setAudioBands(
+        {
+          rms: Math.min(1, bands.rms * 1.45),
+          low: bands.low,
+          mid: bands.mid,
+          high: bands.high,
+        },
+        latestPatientTextRef.current
+      );
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [session.audioAmplitudeRef]);
+  }, [session.audioBandsRef]);
 
   const fetchConfigAndHealth = useCallback(async () => {
     setHealthLoading(true);
@@ -930,7 +1011,7 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
           <div className="lg:col-span-7 flex flex-col gap-4">
             {/* Live 3D Patient Avatar */}
             <section className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-zinc-200">
                   Live 3D Patient Avatar
                 </h2>
@@ -940,12 +1021,18 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
                       EMOTION_BADGE_CLASSES[session.emotion]
                     }`}
                   >
-                    {session.emotion} →{" "}
-                    {voiceEmotionToAvatarMood(session.emotion).mood}
+                    {session.emotion} → {avatarMood} ({avatarIntensity.toFixed(2)})
                   </span>
                   <span className="text-zinc-400">
                     {session.isSpeaking ? "SPEAKING" : "IDLE"}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowAvatarControls((v) => !v)}
+                    className="px-2 py-0.5 rounded bg-zinc-950 hover:bg-zinc-800 border border-zinc-700 text-[11px] text-zinc-300 cursor-pointer"
+                  >
+                    {showAvatarControls ? "Hide Controls" : "Customize"}
+                  </button>
                 </div>
               </div>
               <div className="relative h-72 w-full overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950">
@@ -955,6 +1042,168 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
                   className="h-full w-full"
                 />
               </div>
+
+              {showAvatarControls && (
+                <div className="rounded-lg border border-zinc-800 bg-zinc-950/80 p-3 space-y-3 text-xs">
+                  {/* Camera View & Body Rig */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-medium text-zinc-400">
+                        Camera View
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {AVATAR_CAMERA_VIEWS.map((view) => (
+                          <button
+                            key={view}
+                            type="button"
+                            onClick={() => setAvatarView(view)}
+                            className={`px-2 py-1 rounded border font-mono cursor-pointer transition ${
+                              avatarView === view
+                                ? "bg-indigo-600/25 border-indigo-500 text-indigo-200"
+                                : "bg-zinc-900 border-zinc-700 text-zinc-300 hover:border-zinc-500"
+                            }`}
+                          >
+                            {view}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-medium text-zinc-400">
+                        Body Rig (Auto:{" "}
+                        <span className="font-mono text-zinc-300">
+                          {selectedCase?.persona.sex ?? "female"} →{" "}
+                          {bodyForCaseSex(selectedCase?.persona.sex)}
+                        </span>
+                        )
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {(
+                          [
+                            { id: "auto", label: "Auto" },
+                            { id: "F", label: "Female (F)" },
+                            { id: "M", label: "Male (M)" },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setAvatarBodyOverride(opt.id)}
+                            className={`px-2 py-1 rounded border font-mono cursor-pointer transition ${
+                              avatarBodyOverride === opt.id
+                                ? "bg-indigo-600/25 border-indigo-500 text-indigo-200"
+                                : "bg-zinc-900 border-zinc-700 text-zinc-300 hover:border-zinc-500"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Avatar GLB Model URL */}
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-medium text-zinc-400">
+                      Avatar GLB Model URL
+                    </div>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const next = avatarUrlDraft.trim();
+                        if (next) setAvatarUrl(next);
+                      }}
+                      className="flex gap-1.5"
+                    >
+                      <input
+                        type="text"
+                        value={avatarUrlDraft}
+                        onChange={(e) => setAvatarUrlDraft(e.target.value)}
+                        placeholder={DEFAULT_AVATAR_URL}
+                        className="flex-1 rounded bg-zinc-900 border border-zinc-700 px-2.5 py-1 font-mono text-[11px] text-zinc-100 focus:outline-none focus:border-indigo-500"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!avatarUrlDraft.trim() || avatarUrlDraft.trim() === avatarUrl}
+                        className="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-[11px] text-zinc-100 disabled:opacity-40 cursor-pointer"
+                      >
+                        Load
+                      </button>
+                      {avatarUrl !== DEFAULT_AVATAR_URL && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAvatarUrl(DEFAULT_AVATAR_URL);
+                            setAvatarUrlDraft(DEFAULT_AVATAR_URL);
+                          }}
+                          className="px-2 py-1 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] text-zinc-300 cursor-pointer"
+                        >
+                          Reset
+                        </button>
+                      )}
+                    </form>
+                  </div>
+
+                  {/* Mood & Intensity */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                      <span className="font-medium">Mood</span>
+                      <span className="font-mono">
+                        Intensity: {avatarIntensity.toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {AVATAR_MOODS.map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => applyAvatarMood(m)}
+                          className={`px-2 py-1 rounded border font-mono cursor-pointer transition ${
+                            avatarMood === m
+                              ? "bg-indigo-600/25 border-indigo-500 text-indigo-200"
+                              : "bg-zinc-900 border-zinc-700 text-zinc-300 hover:border-zinc-500"
+                          }`}
+                        >
+                          {m}
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      type="range"
+                      aria-label="Mood intensity"
+                      min={0.25}
+                      max={1}
+                      step={0.25}
+                      value={avatarIntensity}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        applyAvatarMood(avatarMood, val);
+                      }}
+                      className="w-full accent-indigo-500 cursor-pointer"
+                    />
+                  </div>
+
+                  {/* Gestures */}
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-medium text-zinc-400">
+                      Gestures
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {AVATAR_GESTURES.map((g) => (
+                        <button
+                          key={g}
+                          type="button"
+                          onClick={() => triggerAvatarGesture(g)}
+                          className="px-2 py-1 rounded border border-zinc-700 bg-zinc-900 hover:border-indigo-500/70 hover:text-indigo-200 font-mono text-zinc-300 cursor-pointer transition"
+                        >
+                          {g}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
             </section>
 
             {/* Telemetry Panel */}
@@ -1011,24 +1260,51 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
                     RMS Amplitude
                   </div>
                   <div className="text-sm font-mono font-semibold text-zinc-100">
-                    {liveAmplitude.toFixed(3)}
+                    {liveBands.rms.toFixed(3)}
                   </div>
                 </div>
               </div>
 
-              {/* RMS Audio Amplitude Bar */}
-              <div className="space-y-1">
-                <div className="flex justify-between text-[11px] text-zinc-400 font-mono">
-                  <span>Lip-Sync RMS Flow</span>
-                  <span>{Math.round(liveAmplitude * 100)}%</span>
+              {/* Multi-Band Lip-Sync Flow Meters */}
+              <div className="space-y-2">
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[11px] text-zinc-400 font-mono">
+                    <span>Lip-Sync RMS Flow</span>
+                    <span>{Math.round(liveBands.rms * 100)}%</span>
+                  </div>
+                  <div className="h-2.5 w-full rounded-full bg-zinc-950 border border-zinc-800 overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-emerald-500 via-sky-400 to-indigo-400 transition-[width] duration-75"
+                      style={{
+                        width: `${Math.min(100, Math.round(liveBands.rms * 100))}%`,
+                      }}
+                    />
+                  </div>
                 </div>
-                <div className="h-3 w-full rounded-full bg-zinc-950 border border-zinc-800 overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-emerald-500 via-sky-400 to-indigo-400 transition-[width] duration-75"
-                    style={{
-                      width: `${Math.min(100, Math.round(liveAmplitude * 100))}%`,
-                    }}
-                  />
+
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { label: "Low (Vowel)", value: liveBands.low, color: "bg-amber-400" },
+                      { label: "Mid (Formant)", value: liveBands.mid, color: "bg-sky-400" },
+                      { label: "High (Sibilant)", value: liveBands.high, color: "bg-fuchsia-400" },
+                    ] as const
+                  ).map((band) => (
+                    <div key={band.label} className="space-y-1">
+                      <div className="flex justify-between text-[10px] text-zinc-400 font-mono">
+                        <span>{band.label}</span>
+                        <span>{Math.round(band.value * 100)}%</span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-zinc-950 border border-zinc-800 overflow-hidden">
+                        <div
+                          className={`h-full ${band.color} transition-[width] duration-75`}
+                          style={{
+                            width: `${Math.min(100, Math.round(band.value * 100))}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             </section>
