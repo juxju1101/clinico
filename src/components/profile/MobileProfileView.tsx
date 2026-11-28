@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Award,
   CheckCircle2,
@@ -9,9 +10,13 @@ import {
   ChevronUp,
   Clock,
   Flame,
+  RotateCcw,
   Target,
+  Trash2,
+  X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { deleteChatSession, resetChatSession } from "@/lib/chat-sessions";
 import { getPerformanceTier } from "@/lib/profile-stats";
 import { useProfileStats } from "@/hooks/useProfileStats";
 import { ProfileCard } from "@/components/profile/ProfileCard";
@@ -32,11 +37,13 @@ import {
 type MobileProfileDrawer = "score" | "consultations" | null;
 
 export function MobileProfileView() {
+  const router = useRouter();
   const stats = useProfileStats();
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(
     () => stats.completedSessions[0]?.id ?? null
   );
   const [activeDrawer, setActiveDrawer] = useState<MobileProfileDrawer>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   return (
     <MobileFrame label="Practitioner profile and statistics">
@@ -286,19 +293,21 @@ export function MobileProfileView() {
                 const isExpanded = expandedSessionId === session.id;
                 return (
                   <li key={session.id}>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setExpandedSessionId(isExpanded ? null : session.id)
-                      }
+                    <div
                       className={cn(
-                        "flex w-full items-center justify-between gap-2 px-2 py-3 text-left transition-colors",
+                        "flex w-full items-center justify-between gap-2 px-2 py-3 transition-colors",
                         isExpanded
                           ? "bg-[var(--bg-surface-elevated)]"
                           : "hover:bg-[var(--bg-surface-hover)]"
                       )}
                     >
-                      <div className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedSessionId(isExpanded ? null : session.id)
+                        }
+                        className="min-w-0 flex-1 text-left"
+                      >
                         <div className="truncate text-xs font-medium text-[var(--text-primary)]">
                           {session.patientName}
                         </div>
@@ -306,19 +315,79 @@ export function MobileProfileView() {
                           {session.roleName} · Lv.{session.difficulty} ·{" "}
                           {session.updatedAt}
                         </div>
-                      </div>
+                      </button>
 
-                      <div className="flex shrink-0 items-center gap-2">
+                      <div className="flex shrink-0 items-center gap-1.5">
                         <span className="font-mono text-xs font-semibold tabular-nums text-[var(--accent-primary)]">
                           {session.resolvedMetrics.overallPct}%
                         </span>
-                        {isExpanded ? (
-                          <ChevronUp className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            resetChatSession(session.id);
+                            router.push(
+                              `/patient?sessionId=${encodeURIComponent(session.id)}`
+                            );
+                          }}
+                          title="Restart with same patient"
+                          aria-label={`Restart ${session.patientName}`}
+                          className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border-input)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                        </button>
+                        {confirmDeleteId === session.id ? (
+                          <div className="inline-flex h-6 items-center gap-1 rounded-full border border-rose-500/60 bg-[var(--bg-canvas)] px-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                deleteChatSession(session.id);
+                                setConfirmDeleteId(null);
+                                if (expandedSessionId === session.id) {
+                                  setExpandedSessionId(null);
+                                }
+                              }}
+                              className="font-mono text-[10px] font-medium text-rose-400"
+                            >
+                              Delete?
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              aria-label="Cancel delete"
+                              className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                            >
+                              <X className="h-2.5 w-2.5" />
+                            </button>
+                          </div>
                         ) : (
-                          <ChevronDown className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(session.id)}
+                            title="Delete session"
+                            aria-label={`Delete ${session.patientName}`}
+                            className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border-input)] text-[var(--text-secondary)] transition-colors hover:border-rose-500/60 hover:text-rose-400"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedSessionId(isExpanded ? null : session.id)
+                          }
+                          aria-label={
+                            isExpanded ? "Collapse details" : "Expand details"
+                          }
+                          className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                        >
+                          {isExpanded ? (
+                            <ChevronUp className="h-3.5 w-3.5" />
+                          ) : (
+                            <ChevronDown className="h-3.5 w-3.5" />
+                          )}
+                        </button>
                       </div>
-                    </button>
+                    </div>
 
                     {isExpanded && (
                       <div className="space-y-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-3 py-3">

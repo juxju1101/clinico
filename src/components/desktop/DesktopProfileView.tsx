@@ -2,15 +2,20 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Award,
   CheckCircle2,
   Clock,
   Flame,
+  RotateCcw,
   Target,
+  Trash2,
   TrendingUp,
+  X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { deleteChatSession, resetChatSession } from "@/lib/chat-sessions";
 import { getPerformanceTier } from "@/lib/profile-stats";
 import { useProfileStats } from "@/hooks/useProfileStats";
 import { ProfileCard } from "@/components/profile/ProfileCard";
@@ -36,11 +41,13 @@ function formatDuration(seconds: number): string {
 }
 
 export function DesktopProfileView() {
+  const router = useRouter();
   const stats = useProfileStats();
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(
     null
   );
   const [activeDrawer, setActiveDrawer] = useState<ProfileDrawer>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const activeSession = useMemo(() => {
     if (stats.completedSessions.length === 0) return undefined;
@@ -374,17 +381,19 @@ export function DesktopProfileView() {
                   const isSelected = activeSession?.id === session.id;
                   return (
                     <li key={session.id}>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedSessionId(session.id)}
+                      <div
                         className={cn(
-                          "flex w-full items-center justify-between gap-3 px-3 py-3 text-left transition-colors",
+                          "flex w-full items-center justify-between gap-2 px-3 py-3 transition-colors",
                           isSelected
                             ? "bg-[var(--bg-surface-elevated)]"
                             : "hover:bg-[var(--bg-surface-hover)]"
                         )}
                       >
-                        <div className="flex min-w-0 items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedSessionId(session.id)}
+                          className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                        >
                           <span
                             className={cn(
                               "h-[5px] w-[5px] shrink-0 rounded-full",
@@ -402,12 +411,63 @@ export function DesktopProfileView() {
                               {formatDuration(session.elapsedSeconds)}
                             </div>
                           </div>
-                        </div>
+                        </button>
 
-                        <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--accent-primary)]">
-                          {session.resolvedMetrics.overallPct}%
-                        </span>
-                      </button>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <span className="mr-1 font-mono text-xs font-semibold tabular-nums text-[var(--accent-primary)]">
+                            {session.resolvedMetrics.overallPct}%
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              resetChatSession(session.id);
+                              router.push(
+                                `/patient?sessionId=${encodeURIComponent(session.id)}`
+                              );
+                            }}
+                            title="Restart with same patient"
+                            aria-label={`Restart ${session.patientName}`}
+                            className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border-input)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                          </button>
+                          {confirmDeleteId === session.id ? (
+                            <div className="inline-flex h-6 items-center gap-1 rounded-full border border-rose-500/60 bg-[var(--bg-canvas)] px-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  deleteChatSession(session.id);
+                                  setConfirmDeleteId(null);
+                                  if (selectedSessionId === session.id) {
+                                    setSelectedSessionId(null);
+                                  }
+                                }}
+                                className="font-mono text-[10px] font-medium text-rose-400 hover:text-rose-300"
+                              >
+                                Delete?
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                aria-label="Cancel delete"
+                                className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                              >
+                                <X className="h-2.5 w-2.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(session.id)}
+                              title="Delete session"
+                              aria-label={`Delete ${session.patientName}`}
+                              className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border-input)] text-[var(--text-secondary)] transition-colors hover:border-rose-500/60 hover:text-rose-400"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
                     </li>
                   );
                 })}

@@ -10,7 +10,9 @@ import {
 } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
+  deleteChatSession,
   getChatSessionById,
+  resetChatSession,
   upsertChatSession,
   type ChatSessionStatus,
   type SessionPerformanceMetrics,
@@ -184,11 +186,13 @@ export function usePatientConsultation() {
   const [activeRouteSignature, setActiveRouteSignature] =
     useState<string>(routeSignature);
   const isSwitchingRoute = activeRouteSignature !== routeSignature;
+  const [sessionRevision, setSessionRevision] = useState(0);
 
   const storedSession = useMemo(() => {
     if (!isHydrated || !sessionIdParam) return undefined;
+    void sessionRevision;
     return getChatSessionById(sessionIdParam);
-  }, [isHydrated, sessionIdParam]);
+  }, [isHydrated, sessionIdParam, sessionRevision]);
 
   const effectiveCaseKey = storedSession?.caseKey ?? caseKeyParam;
   const effectivePersonalityId =
@@ -392,6 +396,7 @@ export function usePatientConsultation() {
   const [voiceOverride, setVoiceOverride] =
     useState<CuratedGeminiVoiceName | null>(null);
   const [isCompleting, setIsCompleting] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
 
   const [tickSeconds, setTickSeconds] = useState<number>(0);
   const elapsedSeconds = (storedSession?.elapsedSeconds ?? 0) + tickSeconds;
@@ -423,6 +428,7 @@ export function usePatientConsultation() {
   const wasSpeakingRef = useRef(false);
   const startedPayloadKeyRef = useRef<string | null>(null);
   const isCompletingRef = useRef(false);
+  const deletedRef = useRef(false);
 
   useEffect(() => {
     if (storedSession?.completedAt && !completedAtRef.current) {
@@ -480,26 +486,9 @@ export function usePatientConsultation() {
     resumeOutputAudio: resumeClinicalOutputAudio,
   } = clinicalSession;
 
-  const resolvedPayload = useMemo<ClinicalPatientPayload>(() => {
-    const resumedContextBlock =
-      storedSession && storedSession.messages.length > 1
-        ? [
-            "",
-            "[Resumed Consultation History — continue naturally from this point]",
-            ...storedSession.messages.map(
-              (m) =>
-                `${m.speaker === "doctor" ? "Clinician" : "Patient"}: ${m.text}`
-            ),
-          ].join("\n")
-        : "";
-
+  const basePayload = useMemo<ClinicalPatientPayload>(() => {
     if (activeCase?.payload) {
-      return resumedContextBlock
-        ? {
-            ...activeCase.payload,
-            systemPrompt: `${activeCase.payload.systemPrompt}${resumedContextBlock}`,
-          }
-        : activeCase.payload;
+      return activeCase.payload;
     }
 
     const parsed = parsePresetDemographics(
@@ -515,7 +504,6 @@ export function usePatientConsultation() {
         `Difficulty level: ${difficulty}/10 (higher means more guarded, terse, or emotionally complex until rapport is built).`,
         "Stay strictly in character as the patient. Respond naturally in 1–3 concise spoken sentences.",
         "Call set_emotion whenever your emotional state shifts during the consultation.",
-        ...(resumedContextBlock ? [resumedContextBlock] : []),
       ].join("\n"),
       difficultyLevel: difficulty,
       patientMeta: {
@@ -527,7 +515,26 @@ export function usePatientConsultation() {
         baselineEmotion: emotionStateToVoiceEmotion(profile.initialEmotion),
       },
     };
-  }, [activeCase, difficulty, profile, storedSession]);
+  }, [activeCase, difficulty, profile]);
+
+  const resolvedPayload = useMemo<ClinicalPatientPayload>(() => {
+    if (!storedSession || storedSession.messages.length <= 1) {
+      return basePayload;
+    }
+    const resumedContextBlock = [
+      "",
+      "[Resumed Consultation History — continue naturally from this point]",
+      ...storedSession.messages.map(
+        (m) =>
+          `${m.speaker === "doctor" ? "Clinician" : "Patient"}: ${m.text}`
+      ),
+    ].join("\n");
+
+    return {
+      ...basePayload,
+      systemPrompt: `${basePayload.systemPrompt}${resumedContextBlock}`,
+    };
+  }, [basePayload, storedSession]);
 
   const resolvedVoiceName = useMemo<CuratedGeminiVoiceName>(() => {
     const explicitVoice =
@@ -794,6 +801,7 @@ export function usePatientConsultation() {
     wasSpeakingRef.current = false;
     startedPayloadKeyRef.current = null;
     isCompletingRef.current = false;
+    deletedRef.current = false;
 
     clearHint();
     void resetClinicalSession().then(() => {
@@ -811,6 +819,7 @@ export function usePatientConsultation() {
       setLocalFallbackEmotion(null);
       setVoiceOverride(null);
       setIsCompleting(false);
+      setIsResetting(false);
       setTickSeconds(0);
       setDefaultStartedAt(new Date().toISOString().slice(0, 10));
       setActiveRouteSignature(routeSignature);
@@ -829,7 +838,8 @@ export function usePatientConsultation() {
 
   // Persist session updates on conversation/status changes and unmount
   useEffect(() => {
-    if (!isHydrated || isSwitchingRoute || !caseLoadSettled) return;
+    if (!isHydrated || isSwitchingRoute || !caseLoadSettled || deletedRef.current)
+      return;
     const criticalFacts = facts.filter((f) => f.isCritical);
     const revealedSet = new Set(revealedFactIdsRef.current);
     const revealedCriticalCount = criticalFacts.filter((f) =>
@@ -837,6 +847,7 @@ export function usePatientConsultation() {
     ).length;
 
     const persist = () => {
+      if (deletedRef.current) return;
       upsertChatSession({
         id: sessionId,
         sessionId,
@@ -1261,6 +1272,74 @@ export function usePatientConsultation() {
     sessionId,
   ]);
 
+  const handleResetSession = useCallback(async () => {
+    if (isResetting || deletedRef.current) return;
+    setIsResetting(true);
+    try {
+      if (speakTimerRef.current) {
+        clearTimeout(speakTimerRef.current);
+        speakTimerRef.current = null;
+      }
+
+      resetChatSession(sessionId);
+      setSessionRevision((r) => r + 1);
+
+      const todayIso = new Date().toISOString().slice(0, 10);
+      revealedFactIdsRef.current = [];
+      elapsedSecondsRef.current = 0;
+      statusRef.current = "in_progress";
+      startedAtRef.current = todayIso;
+      completedAtRef.current = undefined;
+      metricsRef.current = undefined;
+      evaluationExtrasRef.current = {};
+      processedTurnIdsRef.current = new Set();
+      wasSpeakingRef.current = false;
+      isCompletingRef.current = false;
+      startedPayloadKeyRef.current = null;
+
+      setFallbackMessages([]);
+      setExtraRevealedFactIds([]);
+      setTickSeconds(0);
+      setLocalStatus("in_progress");
+      setLocalFallbackEmotion(null);
+      setDraftText("");
+      setPendingLiveTurnCount(null);
+      setFallbackIsThinking(false);
+      setFallbackIsSpeaking(false);
+      setIsCompleting(false);
+      setDefaultStartedAt(todayIso);
+
+      clearHint();
+      await resetClinicalSession();
+
+      if (deletedRef.current) return;
+      const payloadKey = `${sessionId}:${activeCase?.key ?? "fallback"}:${activeCase?.personalityId ?? ""}`;
+      startedPayloadKeyRef.current = payloadKey;
+      void startClinicalSession(
+        applyVoiceOverrideToPayload(basePayload, voiceOverride)
+      );
+    } finally {
+      setIsResetting(false);
+    }
+  }, [
+    activeCase?.key,
+    activeCase?.personalityId,
+    basePayload,
+    clearHint,
+    isResetting,
+    resetClinicalSession,
+    sessionId,
+    startClinicalSession,
+    voiceOverride,
+  ]);
+
+  const handleDeleteSession = useCallback(() => {
+    deletedRef.current = true;
+    void endClinicalSession().catch(() => {});
+    deleteChatSession(sessionId);
+    router.push("/");
+  }, [endClinicalSession, router, sessionId]);
+
   const avatarMode: "avatar" | "audio_only" =
     activeCase && !activeCase.presentation.avatar.supported
       ? "audio_only"
@@ -1304,6 +1383,7 @@ export function usePatientConsultation() {
     voiceError: clinicalSession.error,
     elapsedSeconds,
     isCompleting,
+    isResetting,
     recoveryNotice,
     dismissRecoveryNotice,
     sendMessage,
@@ -1311,5 +1391,7 @@ export function usePatientConsultation() {
     handleModeChange,
     handleToggleAudio,
     handleCompleteSession,
+    handleResetSession,
+    handleDeleteSession,
   };
 }
