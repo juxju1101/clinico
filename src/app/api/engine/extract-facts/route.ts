@@ -3,6 +3,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { cases } from "@/db/schema";
+import {
+  extractDiscoveredFactsFromTranscript,
+  hasSubstantiveClinicianInquiry,
+  isQuoteFromPreInquiryOnly,
+} from "@/lib/fact-discovery";
 import { getCaseFactsByKey } from "@/lib/patient-engine-server";
 
 export const maxDuration = 30;
@@ -27,48 +32,6 @@ interface TruthFact {
   label: string;
   layDescription: string;
   isCritical: boolean;
-}
-
-function heuristicExtractFacts(
-  transcript: Array<{ speaker: string; text: string }>,
-  unrevealedFacts: TruthFact[]
-) {
-  const patientTurns = transcript.filter((t) => t.speaker === "patient");
-  const newlyRevealed: Array<{
-    factId: string;
-    label: string;
-    category: string;
-    isCritical: boolean;
-    evidenceQuote: string;
-  }> = [];
-
-  for (const fact of unrevealedFacts) {
-    const tokens = `${fact.label} ${fact.layDescription}`
-      .toLowerCase()
-      .replace(/[^a-z0-9äöüß\s]/gi, " ")
-      .split(/\s+/)
-      .filter((w) => w.length >= 4);
-    const uniqueTokens = Array.from(new Set(tokens));
-    if (uniqueTokens.length === 0) continue;
-
-    for (const turn of patientTurns) {
-      const lower = turn.text.toLowerCase();
-      const matched = uniqueTokens.filter((tok) => lower.includes(tok));
-      const threshold = Math.min(2, uniqueTokens.length);
-      if (matched.length >= threshold) {
-        newlyRevealed.push({
-          factId: fact.id,
-          label: fact.label,
-          category: fact.category,
-          isCritical: fact.isCritical,
-          evidenceQuote: turn.text.slice(0, 140),
-        });
-        break;
-      }
-    }
-  }
-
-  return newlyRevealed;
 }
 
 const FACT_EXTRACTION_JSON_SCHEMA = {
@@ -153,13 +116,15 @@ export async function POST(request: Request) {
         { status: 404 }
       );
     }
-    truthFacts = engineFacts.map((f) => ({
-      id: f.id,
-      category: f.category,
-      label: f.label,
-      layDescription: f.detail,
-      isCritical: Boolean(f.isCritical),
-    }));
+    truthFacts = engineFacts
+      .filter((f) => !f.onFile)
+      .map((f) => ({
+        id: f.id,
+        category: f.category,
+        label: f.label,
+        layDescription: f.detail,
+        isCritical: Boolean(f.isCritical),
+      }));
   } else if (caseId) {
     try {
       const db = getDb();
@@ -199,7 +164,7 @@ export async function POST(request: Request) {
     );
   }
 
-  if (transcript.length === 0) {
+  if (transcript.length === 0 || !hasSubstantiveClinicianInquiry(transcript)) {
     return NextResponse.json({
       newlyRevealedFacts: [],
       allRevealedFactIds: revealedFactIds,
@@ -213,7 +178,10 @@ export async function POST(request: Request) {
 
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
-    const heuristicNew = heuristicExtractFacts(transcript, unrevealedFacts);
+    const heuristicNew = extractDiscoveredFactsFromTranscript(
+      transcript,
+      unrevealedFacts
+    );
     return NextResponse.json({
       newlyRevealedFacts: heuristicNew,
       allRevealedFactIds: Array.from(
@@ -231,9 +199,10 @@ export async function POST(request: Request) {
   const systemPrompt = [
     "You are a clinical simulation fact-tracker.",
     "Analyze the interview transcript between a medical student and a simulated patient.",
-    "1) Identify ONLY facts from the UNREVEALED_FACTS list that the patient has clearly disclosed in the transcript.",
+    "1) Identify ONLY facts from the UNREVEALED_FACTS list that the patient has clearly disclosed in direct response to the student's clinical inquiry.",
     "   - Match each revealed fact to its exact factId, label, category, and isCritical flag.",
-    "   - Provide a brief verbatim evidenceQuote from the patient's words.",
+    "   - Provide a brief verbatim evidenceQuote from the patient's post-inquiry words.",
+    "   - NEVER mark a fact as revealed from a turn-0 greeting, unprompted background chatter, or an incidental mention when the student did not ask about that topic.",
     "   - Do NOT mark a fact as revealed if the patient only hinted vaguely or has not yet stated it.",
     "2) Determine if the student is stuck (isStuck = true) — for example, repeating similar questions, getting sidetracked by patient tangents, or missing critical history areas after >= 4 student turns or significant elapsed time.",
     "3) If isStuck is true, provide a concise, actionable coaching hint pointing toward an unrevealed critical area WITHOUT giving away the diagnosis or exact answer. Otherwise set hint to null.",
@@ -319,7 +288,10 @@ export async function POST(request: Request) {
     const filteredNew = extracted.newlyRevealedFacts
       .filter(
         (item) =>
-          validFactMap.has(item.factId) && !alreadyRevealedSet.has(item.factId)
+          validFactMap.has(item.factId) &&
+          !alreadyRevealedSet.has(item.factId) &&
+          item.evidenceQuote.trim().length > 0 &&
+          !isQuoteFromPreInquiryOnly(item.evidenceQuote, transcript)
       )
       .map((item) => {
         const truthFact = validFactMap.get(item.factId)!;

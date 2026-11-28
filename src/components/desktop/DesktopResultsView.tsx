@@ -132,6 +132,13 @@ export function DesktopResultsContent({
   const durationMinutes = Math.floor(session.elapsedSeconds / 60);
   const durationSeconds = session.elapsedSeconds % 60;
   const formattedDuration = `${String(durationMinutes).padStart(2, "0")}:${String(durationSeconds).padStart(2, "0")}`;
+  const showEvaluationSkeleton =
+    isEvaluating ||
+    (session.status === "completed" &&
+      !evaluation &&
+      session.evaluationStatus !== "failed" &&
+      !evaluationError &&
+      session.messages.length > 0);
   const overallScore = evaluation?.overallScore ?? metrics.overallPct;
   const factCoverage = evaluation?.factCoverage;
   const wrapUpEval = evaluation?.wrapUpEvaluation;
@@ -155,12 +162,12 @@ export function DesktopResultsContent({
             <div className="flex flex-wrap items-center gap-3 font-mono text-xs uppercase tracking-[0.14em]">
               <span className="inline-flex items-center gap-2 text-[var(--accent-primary)]">
                 <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-primary)]" />
-                {tier.label}
+                {showEvaluationSkeleton ? "Evaluating" : tier.label}
               </span>
               <span className="text-[var(--text-muted)]">
                 {session.roleName} · Lv.{session.difficulty}
               </span>
-              {evaluation && (
+              {!showEvaluationSkeleton && evaluation && (
                 <span
                   title="Semantic evaluation engine"
                   className="inline-flex items-center gap-1.5 rounded-none border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-2 py-0.5 font-mono text-[10px] tracking-[0.08em] text-[var(--text-muted)]"
@@ -176,7 +183,9 @@ export function DesktopResultsContent({
             </h1>
 
             <p className="max-w-2xl text-sm leading-relaxed text-[var(--text-secondary)]">
-              {evaluation?.summary ?? session.evaluationSummary ?? tier.subtitle}
+              {showEvaluationSkeleton
+                ? "Evaluating clinical performance..."
+                : (evaluation?.summary ?? session.evaluationSummary ?? tier.subtitle)}
             </p>
           </div>
 
@@ -219,15 +228,18 @@ export function DesktopResultsContent({
         </header>
 
         {/* LiDAR Semantic Evaluation Loading / Error State */}
-        {isEvaluating && (
+        {showEvaluationSkeleton && (
           <ViewfinderFrame className="relative overflow-hidden border border-[var(--accent-primary)]/40 bg-[var(--bg-surface-elevated)] px-6 py-4">
             <LidarDotMatrix variant="grid" />
-            <div className="relative z-10 flex items-center justify-between gap-4">
+            <div
+              data-testid="results-evaluation-skeleton"
+              className="relative z-10 flex items-center justify-between gap-4"
+            >
               <div className="flex items-center gap-3">
                 <RefreshCw className="h-4 w-4 animate-spin text-[var(--accent-primary)]" />
                 <div>
                   <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--accent-primary)]">
-                    Semantic Evaluation Active
+                    Evaluating clinical performance...
                   </div>
                   <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                     Scoring consultation transcript against ground-truth clinical
@@ -242,7 +254,7 @@ export function DesktopResultsContent({
           </ViewfinderFrame>
         )}
 
-        {evaluationError && !isEvaluating && (
+        {evaluationError && !showEvaluationSkeleton && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-none border border-rose-500/40 bg-[var(--bg-surface-elevated)] px-5 py-3.5 text-xs text-[var(--text-secondary)]">
             <div className="flex items-center gap-2.5">
               <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
@@ -268,14 +280,23 @@ export function DesktopResultsContent({
                 <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
                   Overall score
                 </div>
-                <div className="mt-3 flex items-baseline gap-1.5">
-                  <span className="text-[52px] font-semibold leading-[1.05] tracking-[-0.03em] tabular-nums text-[var(--text-primary)] xl:text-[64px]">
-                    {overallScore}
-                  </span>
-                  <span className="text-base font-normal text-[var(--text-muted)]">
-                    %
-                  </span>
-                </div>
+                {showEvaluationSkeleton ? (
+                  <div className="mt-3 flex items-center gap-2">
+                    <div
+                      aria-hidden="true"
+                      className="h-14 w-28 animate-pulse bg-[var(--bg-surface-elevated)]"
+                    />
+                  </div>
+                ) : (
+                  <div className="mt-3 flex items-baseline gap-1.5">
+                    <span className="text-[52px] font-semibold leading-[1.05] tracking-[-0.03em] tabular-nums text-[var(--text-primary)] xl:text-[64px]">
+                      {overallScore}
+                    </span>
+                    <span className="text-base font-normal text-[var(--text-muted)]">
+                      %
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="pb-6 pl-6 pr-6 lg:pb-0">
@@ -296,22 +317,43 @@ export function DesktopResultsContent({
                 <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
                   Red Flags
                 </div>
-                <div className="mt-3 flex items-baseline gap-1.5">
-                  <span className="text-[52px] font-semibold leading-[1.05] tracking-[-0.03em] tabular-nums text-[var(--text-primary)] xl:text-[64px]">
-                    {factCoverage && factCoverage.redFlagsTotal > 0
-                      ? `${factCoverage.redFlagsElicited}/${factCoverage.redFlagsTotal}`
-                      : `${evaluation?.domainScores.redFlagScreening ?? metrics.redFlagRecognitionPct}%`}
-                  </span>
-                  <span className="text-base font-normal text-[var(--text-muted)]">
-                    {factCoverage && factCoverage.redFlagsTotal > 0
-                      ? "caught"
-                      : "score"}
-                  </span>
-                </div>
+                {showEvaluationSkeleton ? (
+                  <div className="mt-3 flex items-center gap-2">
+                    <div
+                      aria-hidden="true"
+                      className="h-14 w-24 animate-pulse bg-[var(--bg-surface-elevated)]"
+                    />
+                  </div>
+                ) : (
+                  <div className="mt-3 flex items-baseline gap-1.5">
+                    <span className="text-[52px] font-semibold leading-[1.05] tracking-[-0.03em] tabular-nums text-[var(--text-primary)] xl:text-[64px]">
+                      {factCoverage && factCoverage.redFlagsTotal > 0
+                        ? `${factCoverage.redFlagsElicited}/${factCoverage.redFlagsTotal}`
+                        : `${evaluation?.domainScores.redFlagScreening ?? metrics.redFlagRecognitionPct}%`}
+                    </span>
+                    <span className="text-base font-normal text-[var(--text-muted)]">
+                      {factCoverage && factCoverage.redFlagsTotal > 0
+                        ? "caught"
+                        : "score"}
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="pl-6 pt-6 lg:pt-0">
-                {factCoverage &&
+                {showEvaluationSkeleton ? (
+                  <>
+                    <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                      Fact Coverage
+                    </div>
+                    <div className="mt-3 flex items-center gap-2">
+                      <div
+                        aria-hidden="true"
+                        className="h-14 w-24 animate-pulse bg-[var(--bg-surface-elevated)]"
+                      />
+                    </div>
+                  </>
+                ) : factCoverage &&
                 factCoverage.elicited.length + factCoverage.missed.length > 0 ? (
                   <>
                     <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
@@ -363,7 +405,8 @@ export function DesktopResultsContent({
         </section>
 
         {/* 4-Column Evaluation Breakdown Row */}
-        {(doctorWrapUp || wrapUpEval || eqEval || evaluation) && (
+        {!showEvaluationSkeleton &&
+          (doctorWrapUp || wrapUpEval || eqEval || evaluation) && (
           <section
             aria-label="Evaluation breakdown"
             className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4"
@@ -713,43 +756,70 @@ export function DesktopResultsContent({
               </div>
 
               <div className="divide-y divide-[var(--border-hairline)] border-b border-[var(--border-hairline)]">
-                <div className="py-4">
-                  <ProgressBar
-                    label="History Taking"
-                    percentage={
-                      evaluation?.domainScores.historyTaking ??
-                      metrics.historyCompletenessPct
-                    }
-                  />
-                </div>
-                <div className="py-4">
-                  <ProgressBar
-                    label="Red-Flag Screening"
-                    percentage={
-                      evaluation?.domainScores.redFlagScreening ??
-                      metrics.redFlagRecognitionPct
-                    }
-                  />
-                </div>
-                <div className="py-4">
-                  <ProgressBar
-                    label="Clinical Reasoning"
-                    percentage={
-                      evaluation?.domainScores.clinicalReasoning ??
-                      metrics.nextStepManagementPct
-                    }
-                    tone="secondary"
-                  />
-                </div>
-                <div className="py-4">
-                  <ProgressBar
-                    label="Communication"
-                    percentage={
-                      evaluation?.domainScores.communication ??
-                      metrics.rapportEmpathyPct
-                    }
-                  />
-                </div>
+                {showEvaluationSkeleton ? (
+                  [
+                    "History Taking",
+                    "Red-Flag Screening",
+                    "Clinical Reasoning",
+                    "Communication",
+                  ].map((label) => (
+                    <div key={label} className="space-y-2 py-4">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-medium text-[var(--text-secondary)]">
+                          {label}
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className="h-3 w-10 animate-pulse bg-[var(--bg-surface-elevated)]"
+                        />
+                      </div>
+                      <div
+                        aria-hidden="true"
+                        className="h-1.5 w-full animate-pulse bg-[var(--bg-surface-elevated)]"
+                      />
+                    </div>
+                  ))
+                ) : (
+                  <>
+                    <div className="py-4">
+                      <ProgressBar
+                        label="History Taking"
+                        percentage={
+                          evaluation?.domainScores.historyTaking ??
+                          metrics.historyCompletenessPct
+                        }
+                      />
+                    </div>
+                    <div className="py-4">
+                      <ProgressBar
+                        label="Red-Flag Screening"
+                        percentage={
+                          evaluation?.domainScores.redFlagScreening ??
+                          metrics.redFlagRecognitionPct
+                        }
+                      />
+                    </div>
+                    <div className="py-4">
+                      <ProgressBar
+                        label="Clinical Reasoning"
+                        percentage={
+                          evaluation?.domainScores.clinicalReasoning ??
+                          metrics.nextStepManagementPct
+                        }
+                        tone="secondary"
+                      />
+                    </div>
+                    <div className="py-4">
+                      <ProgressBar
+                        label="Communication"
+                        percentage={
+                          evaluation?.domainScores.communication ??
+                          metrics.rapportEmpathyPct
+                        }
+                      />
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -770,7 +840,9 @@ export function DesktopResultsContent({
                           : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
                       )}
                     >
-                      Fact sheet ({discoveredFactsCount}/{anamnesisFacts.length})
+                      {showEvaluationSkeleton
+                        ? "Fact sheet"
+                        : `Fact sheet (${discoveredFactsCount}/${anamnesisFacts.length})`}
                     </button>
                   )}
                   <button
@@ -793,11 +865,23 @@ export function DesktopResultsContent({
               </div>
 
               {activeTab === "facts" && anamnesisFacts.length > 0 ? (
-                <FactSheetPanel
-                  facts={anamnesisFacts}
-                  revealedFactIds={effectiveRevealedFactIds}
-                  revealAll
-                />
+                showEvaluationSkeleton ? (
+                  <div className="space-y-3 py-2">
+                    {[1, 2, 3, 4].map((n) => (
+                      <div
+                        key={n}
+                        aria-hidden="true"
+                        className="h-12 w-full animate-pulse bg-[var(--bg-canvas)]"
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <FactSheetPanel
+                    facts={anamnesisFacts}
+                    revealedFactIds={effectiveRevealedFactIds}
+                    revealAll
+                  />
+                )
               ) : (
                 <ChatTranscript
                   messages={session.messages}

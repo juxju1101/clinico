@@ -276,7 +276,11 @@ export function useResultSession() {
   const isEvaluating =
     Boolean(base.session) &&
     (evaluatingSessionId === base.session?.id ||
-      (base.session?.evaluationStatus === "pending" && !base.session?.evaluation));
+      (base.session?.status === "completed" &&
+        base.session.messages.length > 0 &&
+        !base.session.evaluation &&
+        base.session.evaluationStatus !== "failed" &&
+        !evaluationError));
 
   return {
     ...base,

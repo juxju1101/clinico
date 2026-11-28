@@ -19,6 +19,7 @@ import {
   type StoredChatSession,
 } from "@/lib/chat-sessions";
 import type { DoctorWrapUp } from "@/lib/session-evaluation";
+import { hasSubstantiveClinicianInquiry } from "@/lib/fact-discovery";
 import { resolveSessionMetrics } from "@/lib/profile-stats";
 import { ROLE_PATIENTS, type PatientProfile } from "@/lib/clinical-presets";
 import {
@@ -667,15 +668,17 @@ export function usePatientConsultation() {
   const runFactExtraction = useCallback(
     (currentMessages: ChatBubbleItem[]) => {
       if (!activeCaseKey) return;
+      const mappedTranscript = currentMessages.map((m) => ({
+        speaker: m.speaker === "doctor" ? "student" : "patient",
+        text: m.text,
+      }));
+      if (!hasSubstantiveClinicianInquiry(mappedTranscript)) return;
       void fetch("/api/engine/extract-facts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           caseKey: activeCaseKey,
-          transcript: currentMessages.map((m) => ({
-            speaker: m.speaker === "doctor" ? "student" : "patient",
-            text: m.text,
-          })),
+          transcript: mappedTranscript,
           revealedFactIds: revealedFactIdsRef.current,
           elapsedSec: elapsedSecondsRef.current,
         }),

@@ -249,4 +249,88 @@ describe("Results views decluttered layout", () => {
     assert.match(html, /Fact sheet \(1\/2\)/);
     assert.match(html, /Substernal chest pressure radiating to left arm/);
   });
+
+  test("DesktopResultsContent and MobileResultsContent render zero-number LiDAR skeleton loader while evaluating", () => {
+    const base = createMockProps();
+    const pendingSession: StoredChatSession = {
+      ...base.session!,
+      evaluation: undefined,
+      evaluationStatus: "pending",
+      evaluationSummary: undefined,
+    };
+    const evaluatingProps: DesktopResultsContentProps = {
+      ...base,
+      session: pendingSession,
+      metrics: {
+        overallPct: 95,
+        historyCompletenessPct: 95,
+        rapportEmpathyPct: 95,
+        questionStructurePct: 95,
+        redFlagRecognitionPct: 95,
+        nextStepManagementPct: 95,
+      },
+      tier: {
+        label: "Perfect",
+        subtitle: "Outstanding clinical reasoning, empathy, and diagnostic structure.",
+        tone: "primary",
+      },
+      evaluation: null,
+      isEvaluating: true,
+      evaluationError: null,
+    };
+
+    const desktopHtml = renderToStaticMarkup(
+      React.createElement(DesktopResultsContent, evaluatingProps)
+    );
+    const mobileHtml = renderToStaticMarkup(
+      React.createElement(MobileResultsContent, evaluatingProps as MobileResultsContentProps)
+    );
+
+    for (const html of [desktopHtml, mobileHtml]) {
+      assert.match(html, /data-testid="results-evaluation-skeleton"/);
+      assert.match(html, /animate-pulse/);
+      assert.match(html, /Evaluating clinical performance\.\.\./);
+      assert.doesNotMatch(html, /95%/);
+      assert.doesNotMatch(html, />95</);
+      assert.doesNotMatch(html, /Perfect/);
+      assert.doesNotMatch(html, /Fact sheet \(1\/2\)/);
+    }
+  });
+
+  test("DesktopResultsContent falls back to deterministic rubric score when evaluation fails", () => {
+    const base = createMockProps();
+    const failedProps: DesktopResultsContentProps = {
+      ...base,
+      session: {
+        ...base.session!,
+        evaluation: undefined,
+        evaluationStatus: "failed",
+      },
+      metrics: {
+        overallPct: 64,
+        historyCompletenessPct: 60,
+        rapportEmpathyPct: 70,
+        questionStructurePct: 65,
+        redFlagRecognitionPct: 55,
+        nextStepManagementPct: 68,
+      },
+      tier: {
+        label: "Good Progress",
+        subtitle: "Solid foundation.",
+        tone: "secondary",
+      },
+      evaluation: null,
+      isEvaluating: false,
+      evaluationError: "Evaluator timed out",
+    };
+
+    const html = renderToStaticMarkup(
+      React.createElement(DesktopResultsContent, failedProps)
+    );
+
+    assert.doesNotMatch(html, /data-testid="results-evaluation-skeleton"/);
+    assert.match(html, /Evaluator timed out/);
+    assert.match(html, />64</);
+    assert.match(html, /60%/);
+  });
 });
