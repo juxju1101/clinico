@@ -58,6 +58,11 @@ export {
   PatientChartModal,
   type PatientChartModalProps,
 } from "./PatientChartModal";
+export {
+  ProfileAvatar,
+  type ProfileAvatarProps,
+  type ProfileAvatarSize,
+} from "./ProfileAvatar";
 export { ProgressBar, type ProgressBarProps } from "./ProgressBar";
 export { StatCard, type StatCardProps } from "./StatCard";
 export { TimerBadge, type TimerBadgeProps } from "./TimerBadge";

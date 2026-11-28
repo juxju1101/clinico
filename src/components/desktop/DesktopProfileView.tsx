@@ -14,6 +14,7 @@ import {
 import { cn } from "@/lib/utils";
 import { getPerformanceTier } from "@/lib/profile-stats";
 import { useProfileStats } from "@/hooks/useProfileStats";
+import { ProfileCard } from "@/components/profile/ProfileCard";
 import {
   ActivityCalendar,
   CollapsiblePanel,
@@ -77,6 +78,10 @@ export function DesktopProfileView() {
       />
 
       <main className="flex w-full flex-1 flex-col gap-8 px-6 py-8 sm:px-8 lg:px-12">
+        <section aria-label="Student profile">
+          <ProfileCard />
+        </section>
+
         {/* Top Row: Streak Hero + General Percentage Stat Cards */}
         <section
           aria-label="Overall progress and learning streak"

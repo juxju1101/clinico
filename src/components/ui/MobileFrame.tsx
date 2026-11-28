@@ -3,8 +3,10 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, User } from "lucide-react";
+import { useUserProfile } from "@/hooks/useUserProfile";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { ProfileAvatar } from "./ProfileAvatar";
 
 export interface MobileFrameProps {
   children: ReactNode;
@@ -55,6 +57,8 @@ export function MobileFrameHeader({
   showThemeToggle = true,
   className,
 }: MobileFrameHeaderProps) {
+  const { profile } = useUserProfile();
+
   return (
     <header
       className={cn(
@@ -97,11 +101,34 @@ export function MobileFrameHeader({
         {showProfileButton && (
           <Link
             href="/profile"
-            aria-label="Open your profile"
-            title="Profile"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface text-foreground transition-colors hover:border-primary hover:text-primary"
+            aria-label={
+              profile
+                ? `Open profile for ${profile.name} (Semester ${profile.semester})`
+                : "Create your profile"
+            }
+            title={
+              profile
+                ? `${profile.name} · Semester ${profile.semester}`
+                : "Create Profile"
+            }
+            className="relative inline-flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface text-foreground transition-colors hover:border-primary hover:text-primary"
           >
-            <User className="h-3.5 w-3.5 text-primary" />
+            {profile ? (
+              <ProfileAvatar
+                avatarDataUrl={profile.avatarDataUrl}
+                name={profile.name}
+                size="sm"
+                className="h-full w-full border-0"
+              />
+            ) : (
+              <>
+                <User className="h-3.5 w-3.5 text-primary" />
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-primary"
+                />
+              </>
+            )}
           </Link>
         )}
         {showThemeToggle && <ThemeToggle />}

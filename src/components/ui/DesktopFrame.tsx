@@ -3,8 +3,10 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, User } from "lucide-react";
+import { useUserProfile } from "@/hooks/useUserProfile";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { ProfileAvatar } from "./ProfileAvatar";
 
 export interface DesktopFrameProps {
   children: ReactNode;
@@ -55,6 +57,8 @@ export function DesktopHeader({
   showThemeToggle = true,
   className,
 }: DesktopHeaderProps) {
+  const { profile } = useUserProfile();
+
   return (
     <header
       className={cn(
@@ -103,11 +107,37 @@ export function DesktopHeader({
           {showProfileButton && (
             <Link
               href="/profile"
-              aria-label="Open your profile"
-              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+              aria-label={
+                profile
+                  ? `Open profile for ${profile.name} (Semester ${profile.semester})`
+                  : "Create your profile"
+              }
+              title={
+                profile
+                  ? `${profile.name} · Semester ${profile.semester}`
+                  : "Create your profile"
+              }
+              className="inline-flex h-8 items-center gap-2 rounded-full border border-border bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
             >
-              <User className="h-3.5 w-3.5 text-primary" />
-              <span>Profile</span>
+              {profile ? (
+                <>
+                  <ProfileAvatar
+                    avatarDataUrl={profile.avatarDataUrl}
+                    name={profile.name}
+                    size="xs"
+                    className="border-primary/50"
+                  />
+                  <span className="max-w-[140px] truncate">{profile.name}</span>
+                  <span className="hidden font-mono text-[10px] text-secondary md:inline">
+                    Sem. {profile.semester}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <User className="h-3.5 w-3.5 text-primary" />
+                  <span>Create Profile</span>
+                </>
+              )}
             </Link>
           )}
           {showThemeToggle && <ThemeToggle />}

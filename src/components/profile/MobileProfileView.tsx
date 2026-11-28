@@ -15,6 +15,7 @@ import {
 import { cn } from "@/lib/utils";
 import { getPerformanceTier } from "@/lib/profile-stats";
 import { useProfileStats } from "@/hooks/useProfileStats";
+import { ProfileCard } from "@/components/profile/ProfileCard";
 import {
   ActivityCalendar,
   CollapsiblePanel,
@@ -60,6 +61,8 @@ export function MobileProfileView() {
       />
 
       <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+        <ProfileCard compact />
+
         {/* Streak Card */}
         <Panel className="space-y-3.5 p-4">
           <div className="flex items-center justify-between gap-2">
