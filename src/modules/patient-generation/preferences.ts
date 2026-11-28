@@ -45,6 +45,10 @@ export function checkPreferences(request: GenerationRequest, doc: PatientCaseV1)
     fail("/metadata/department", `requested ${request.department}, got ${doc.metadata.department}`);
   }
 
+  if (request.specialty && normalizeText(doc.metadata.specialty ?? "") !== normalizeText(request.specialty)) {
+    fail("/metadata/specialty", `requested ${request.specialty}, got ${doc.metadata.specialty ?? "no specialty"}`);
+  }
+
   if (request.age !== undefined && doc.profile.age !== request.age) {
     fail("/profile/age", `requested age ${request.age}, got ${doc.profile.age}`);
   }

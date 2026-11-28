@@ -27,6 +27,16 @@ describe("explicit preferences are respected", () => {
     assert.equal(issues[0].path, "/metadata/department");
   });
 
+  test("a requested specialty must match the generated specialty", () => {
+    const doc = baseCase();
+    doc.metadata.department = "specialist";
+    doc.metadata.specialty = "Psychiatry";
+    const cardiology = request({ department: "specialist", specialty: "Cardiology" });
+    assert.equal(checkPreferences(cardiology, doc)[0].path, "/metadata/specialty");
+    doc.metadata.specialty = "cardiology";
+    assert.deepEqual(checkPreferences(cardiology, doc), []);
+  });
+
   test("an exact age must match", () => {
     assert.equal(checkPreferences(request({ age: 41 }), baseCase())[0].path, "/profile/age");
     assert.deepEqual(checkPreferences(request({ age: 40 }), baseCase()), []);

@@ -48,7 +48,9 @@ export function MobileConfigureView() {
   const [generationProgress, setGenerationProgress] =
     useState<GenerationStreamProgress | null>(null);
   const [launchError, setLaunchError] = useState<string | null>(null);
-  const isLaunchingRef = useRef(false);
+  const launchRequestRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => launchRequestRef.current?.abort(), []);
 
   useEffect(() => {
     void fetchProductionCases().then((cases) => {
@@ -57,8 +59,9 @@ export function MobileConfigureView() {
   }, []);
 
   async function handleStartConsultation() {
-    if (isLaunchingRef.current) return;
-    isLaunchingRef.current = true;
+    if (launchRequestRef.current) return;
+    const launchRequest = new AbortController();
+    launchRequestRef.current = launchRequest;
     setLaunchError(null);
     setIsLaunching(true);
     setLaunchKind("start");
@@ -72,7 +75,6 @@ export function MobileConfigureView() {
             elapsedMs: 0,
           }
     );
-    let navigated = false;
     try {
       const validAge =
         typeof customizer.age === "number" &&
@@ -94,33 +96,38 @@ export function MobileConfigureView() {
               difficulty: customizer.difficulty,
               age: validAge,
               sex: customizer.sex,
+              signal: launchRequest.signal,
               onProgress: setGenerationProgress,
             });
 
+      if (launchRequest.signal.aborted) return;
+      if (!loaded) {
+        setLaunchError("Could not prepare the requested patient. Try again or choose a prebuilt case.");
+        return;
+      }
       const params = new URLSearchParams({
         role: selectedRole.id,
-        difficulty: String(loaded?.difficulty ?? customizer.difficulty ?? 5),
+        difficulty: String(loaded.difficulty),
+        caseKey: loaded.key,
+        personalityId: loaded.personalityId,
       });
-      if (loaded) {
-        params.set("caseKey", loaded.key);
-        params.set("personalityId", loaded.personalityId);
-      }
-      navigated = true;
       router.push(`/patient?${params.toString()}`);
     } catch {
       setLaunchError("Unable to launch consultation. Please try again.");
     } finally {
-      if (!navigated) {
-        isLaunchingRef.current = false;
+      launchRequestRef.current = null;
+      if (!launchRequest.signal.aborted) {
         setIsLaunching(false);
         setLaunchKind(null);
+        setGenerationProgress(null);
       }
     }
   }
 
   async function handleSurpriseMe() {
-    if (isLaunchingRef.current) return;
-    isLaunchingRef.current = true;
+    if (launchRequestRef.current) return;
+    const launchRequest = new AbortController();
+    launchRequestRef.current = launchRequest;
     setLaunchError(null);
     setIsLaunching(true);
     setLaunchKind("surprise");
@@ -130,30 +137,33 @@ export function MobileConfigureView() {
       label: "Validating clinical parameters",
       elapsedMs: 0,
     });
-    let navigated = false;
     try {
       const surprise = buildSurpriseMeOptions(selectedRole.id);
       const loaded = await generateProductionCaseStream(selectedRole.id, {
         ...surprise,
+        signal: launchRequest.signal,
         onProgress: setGenerationProgress,
       });
+      if (launchRequest.signal.aborted) return;
+      if (!loaded) {
+        setLaunchError("Could not prepare the requested patient. Try again or choose a prebuilt case.");
+        return;
+      }
       const params = new URLSearchParams({
         role: selectedRole.id,
-        difficulty: String(loaded?.difficulty ?? surprise.difficulty ?? 5),
+        difficulty: String(loaded.difficulty),
+        caseKey: loaded.key,
+        personalityId: loaded.personalityId,
       });
-      if (loaded) {
-        params.set("caseKey", loaded.key);
-        params.set("personalityId", loaded.personalityId);
-      }
-      navigated = true;
       router.push(`/patient?${params.toString()}`);
     } catch {
       setLaunchError("Unable to launch Surprise Me consultation. Please try again.");
     } finally {
-      if (!navigated) {
-        isLaunchingRef.current = false;
+      launchRequestRef.current = null;
+      if (!launchRequest.signal.aborted) {
         setIsLaunching(false);
         setLaunchKind(null);
+        setGenerationProgress(null);
       }
     }
   }
