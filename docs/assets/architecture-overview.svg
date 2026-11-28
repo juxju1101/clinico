@@ -1,0 +1,224 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
+  <title id="title">VIP-Sim Real-Time Voice and 3D Avatar Architecture</title>
+  <desc id="desc">System architecture showing Browser Audio, Dual-Provider VoiceAdapter (Gemini 3.8 Live and OpenAI Realtime), TalkingHead 3D Avatar Runtime, and Pluggable Patient Engine and UI.</desc>
+  <defs>
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#03152E" />
+      <stop offset="100%" stop-color="#062044" />
+    </linearGradient>
+    <linearGradient id="mint-accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#00D69F" />
+      <stop offset="100%" stop-color="#0B66FF" />
+    </linearGradient>
+    <filter id="card-shadow" x="-5%" y="-5%" width="110%" height="110%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000918" flood-opacity="0.45" />
+    </filter>
+    <marker id="arrow-mint" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#00D69F" />
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#4C9AFF" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#FFB020" />
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1600" height="900" fill="url(#bg-grad)" />
+  <!-- Subtle Grid -->
+  <g stroke="#0D2A52" stroke-width="1" opacity="0.45">
+    <line x1="0" y1="120" x2="1600" y2="120" />
+    <line x1="0" y1="775" x2="1600" y2="775" />
+  </g>
+
+  <!-- Header -->
+  <rect x="48" y="34" width="6" height="58" rx="3" fill="url(#mint-accent)" />
+  <text x="72" y="62" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="28" font-weight="700" letter-spacing="-0.4">VIP-Sim · Real-Time Voice &amp; 3D Avatar Architecture</text>
+  <text x="72" y="90" fill="#94B3D8" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="16" font-weight="400">Dual-Provider Ephemeral Streaming · Non-Blocking Emotion Tools · 60fps Local Spectral Lip-Sync</text>
+
+  <!-- Top-Right Badge -->
+  <rect x="1310" y="42" width="242" height="38" rx="19" fill="#08244B" stroke="#00D69F" stroke-width="1.5" />
+  <circle cx="1334" cy="61" r="5" fill="#00D69F" />
+  <text x="1350" y="66" fill="#00D69F" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="600">PERSON A · CORE RUNTIME</text>
+
+  <!-- ==================== COLUMN 1: BROWSER AUDIO & CONTROLS ==================== -->
+  <g filter="url(#card-shadow)">
+    <rect x="48" y="145" width="315" height="600" rx="16" fill="#071E3E" stroke="#163B6B" stroke-width="1.5" />
+  </g>
+  <rect x="48" y="145" width="315" height="44" rx="16" fill="#0B2952" />
+  <rect x="48" y="173" width="315" height="16" fill="#0B2952" />
+  <text x="70" y="173" fill="#00D69F" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" font-weight="700" letter-spacing="0.8">01 · BROWSER AUDIO I/O</text>
+
+  <!-- Card 1.1 -->
+  <rect x="68" y="210" width="275" height="145" rx="12" fill="#0A254B" stroke="#1E4B85" stroke-width="1.2" />
+  <text x="86" y="238" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="16" font-weight="700">MicrophoneCapture</text>
+  <text x="86" y="262" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">AudioWorklet (1024-sample chunks)</text>
+  <text x="86" y="283" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">Linear resample -&gt; 16 kHz Int16 PCM</text>
+  <text x="86" y="304" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">ScriptProcessorNode (2048) fallback</text>
+  <rect x="86" y="318" width="160" height="22" rx="6" fill="#051730" stroke="#00D69F" stroke-width="1" />
+  <text x="96" y="333" fill="#00D69F" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="600">src/modules/voice/audioIO.ts</text>
+
+  <!-- Card 1.2 -->
+  <rect x="68" y="375" width="275" height="145" rx="12" fill="#0A254B" stroke="#1E4B85" stroke-width="1.2" />
+  <text x="86" y="403" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="16" font-weight="700">Bluetooth &amp; Echo Guard</text>
+  <text x="86" y="427" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">Hardware AEC, NS &amp; AGC enabled</text>
+  <text x="86" y="448" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">Deprioritizes BT HFP/HSP mics so</text>
+  <text x="86" y="468" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">headphones keep A2DP stereo output</text>
+  <rect x="86" y="483" width="180" height="22" rx="6" fill="#051730" stroke="#4C9AFF" stroke-width="1" />
+  <text x="96" y="498" fill="#4C9AFF" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="600">selectPreferredMicDeviceId()</text>
+
+  <!-- Card 1.3 -->
+  <rect x="68" y="540" width="275" height="150" rx="12" fill="#0A254B" stroke="#1E4B85" stroke-width="1.2" />
+  <text x="86" y="568" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="16" font-weight="700">Clinician Controls</text>
+  <text x="86" y="592" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">Spacebar Push-to-Talk mute gate</text>
+  <text x="86" y="613" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">In-session chat fallback: sendText()</text>
+  <text x="86" y="634" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">Optional silence nudge prompt</text>
+  <rect x="86" y="650" width="170" height="22" rx="6" fill="#051730" stroke="#4C9AFF" stroke-width="1" />
+  <text x="96" y="665" fill="#4C9AFF" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="600">useVoiceSession.ts</text>
+
+  <!-- ==================== COLUMN 2: DUAL-PROVIDER VOICE ENGINE ==================== -->
+  <g filter="url(#card-shadow)">
+    <rect x="425" y="145" width="385" height="600" rx="16" fill="#071E3E" stroke="#163B6B" stroke-width="1.5" />
+  </g>
+  <rect x="425" y="145" width="385" height="44" rx="16" fill="#0B2952" />
+  <rect x="425" y="173" width="385" height="16" fill="#0B2952" />
+  <text x="447" y="173" fill="#00D69F" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" font-weight="700" letter-spacing="0.8">02 · DUAL-PROVIDER VOICE ENGINE</text>
+
+  <!-- Ephemeral Auth Banner -->
+  <rect x="445" y="206" width="345" height="66" rx="10" fill="#051730" stroke="#0B66FF" stroke-width="1.2" />
+  <text x="463" y="231" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="14" font-weight="700">Ephemeral Token Minting (Zero Client Keys)</text>
+  <text x="463" y="253" fill="#8FB8F0" font-family="'JetBrains Mono', monospace" font-size="12">POST /api/voice/gemini-token | openai-token</text>
+
+  <!-- Gemini Live Box -->
+  <rect x="445" y="288" width="345" height="165" rx="12" fill="#0A254B" stroke="#00D69F" stroke-width="1.5" />
+  <rect x="655" y="299" width="120" height="22" rx="11" fill="#00D69F" fill-opacity="0.16" stroke="#00D69F" stroke-width="1" />
+  <text x="669" y="314" fill="#00D69F" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="700">PRIMARY LIVE</text>
+  <text x="463" y="316" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="16" font-weight="700">GeminiLiveAdapter</text>
+  <text x="463" y="340" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">Model: gemini-3.8-live (@google/genai)</text>
+  <text x="463" y="361" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">WebSocket: 16kHz PCM in / 24kHz PCM out</text>
+  <text x="463" y="382" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">Noisy-hall VAD (950 ms silence, LOW sens.)</text>
+  <text x="463" y="403" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">sessionResumption + 20-turn reconnect</text>
+  <text x="463" y="432" fill="#00D69F" font-family="'JetBrains Mono', monospace" font-size="11">geminiAdapter.ts · [500, 1500, 3000]ms retry</text>
+
+  <!-- OpenAI Realtime Box -->
+  <rect x="445" y="470" width="345" height="145" rx="12" fill="#0A254B" stroke="#4C9AFF" stroke-width="1.5" />
+  <rect x="655" y="481" width="120" height="22" rx="11" fill="#0B66FF" fill-opacity="0.22" stroke="#4C9AFF" stroke-width="1" />
+  <text x="670" y="496" fill="#7AB8FF" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="700">WEBRTC P2P</text>
+  <text x="463" y="498" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="16" font-weight="700">OpenAIRealtimeAdapter</text>
+  <text x="463" y="522" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">Model: gpt-realtime-2.1 (@openai/agents)</text>
+  <text x="463" y="543" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">WebRTC MediaStream + whisper-1 STT</text>
+  <text x="463" y="564" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">server_vad (0.75 thresh, 1000 ms silence)</text>
+  <text x="463" y="593" fill="#7AB8FF" font-family="'JetBrains Mono', monospace" font-size="11">openaiAdapter.ts · createVoiceAdapter()</text>
+
+  <!-- Non-blocking Tool Box -->
+  <rect x="445" y="632" width="345" height="94" rx="12" fill="#182338" stroke="#FFB020" stroke-width="1.3" />
+  <text x="463" y="658" fill="#FFB020" font-family="Inter, sans-serif" font-size="15" font-weight="700">Async Tool: set_emotion</text>
+  <text x="463" y="680" fill="#CBD5E1" font-family="Inter, sans-serif" font-size="13">NON_BLOCKING + SILENT scheduling</text>
+  <text x="463" y="702" fill="#94B3D8" font-family="'JetBrains Mono', monospace" font-size="11.5">calm | anxious | defensive | in_pain | relieved</text>
+
+  <!-- ==================== COLUMN 3: 3D AVATAR RUNTIME ==================== -->
+  <g filter="url(#card-shadow)">
+    <rect x="870" y="145" width="355" height="600" rx="16" fill="#071E3E" stroke="#163B6B" stroke-width="1.5" />
+  </g>
+  <rect x="870" y="145" width="355" height="44" rx="16" fill="#0B2952" />
+  <rect x="870" y="173" width="355" height="16" fill="#0B2952" />
+  <text x="892" y="173" fill="#00D69F" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" font-weight="700" letter-spacing="0.8">03 · 3D AVATAR RUNTIME</text>
+
+  <!-- Card 3.1 -->
+  <rect x="890" y="210" width="315" height="130" rx="12" fill="#0A254B" stroke="#1E4B85" stroke-width="1.2" />
+  <text x="908" y="238" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="16" font-weight="700">Playback &amp; Analyser</text>
+  <text x="908" y="262" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">PcmAudioPlayer (24 kHz, 20 ms lead)</text>
+  <text x="908" y="283" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">MediaStreamAmplitudeMonitor (WebRTC)</text>
+  <text x="908" y="304" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">Instant barge-in: interrupt() halts queue</text>
+  <text x="908" y="325" fill="#00D69F" font-family="'JetBrains Mono', monospace" font-size="11">AnalyserNode fftSize=1024 · rAF 60fps</text>
+
+  <!-- Card 3.2 -->
+  <rect x="890" y="358" width="315" height="125" rx="12" fill="#0A254B" stroke="#1E4B85" stroke-width="1.2" />
+  <text x="908" y="386" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="16" font-weight="700">3-Band Spectral Smoother</text>
+  <text x="908" y="410" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">Low 100-600 Hz · Mid 600-2500 Hz</text>
+  <text x="908" y="431" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">High 3000-8000 Hz · Deadzone 0.04</text>
+  <text x="908" y="452" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">Asymmetric: Attack 0.52 / Release 0.36</text>
+  <text x="908" y="471" fill="#4C9AFF" font-family="'JetBrains Mono', monospace" font-size="11">AudioBandSmoother · Zero jaw hover</text>
+
+  <!-- Card 3.3 -->
+  <rect x="890" y="501" width="315" height="225" rx="12" fill="#0A254B" stroke="#00D69F" stroke-width="1.5" />
+  <text x="908" y="529" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="16" font-weight="700">TalkingHeadAvatar (Three.js)</text>
+  <text x="908" y="553" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">9 ARKit/Oculus visemes + jaw normalizer</text>
+  <text x="908" y="574" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">320 ms decaying transcript phoneme bias</text>
+  <text x="908" y="595" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">Prosody micro-motion (brow + head)</text>
+  <text x="908" y="616" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">Gesture Arbitrator: queues grimace/wince</text>
+  <text x="908" y="636" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">/cough/sigh during speech; 100 ms fade</text>
+  <rect x="908" y="655" width="278" height="52" rx="8" fill="#051730" stroke="#1E4B85" stroke-width="1" />
+  <text x="920" y="676" fill="#00D69F" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="600">@met4citizen/talkinghead (GLB)</text>
+  <text x="920" y="695" fill="#94B3D8" font-family="'JetBrains Mono', monospace" font-size="11">ttsEndpoint: null · 0 ms TTS latency</text>
+
+  <!-- ==================== COLUMN 4: PLUGGABLE ENGINE & UI ==================== -->
+  <g filter="url(#card-shadow)">
+    <rect x="1285" y="145" width="267" height="600" rx="16" fill="#071E3E" stroke="#163B6B" stroke-width="1.5" />
+  </g>
+  <rect x="1285" y="145" width="267" height="44" rx="16" fill="#0B2952" />
+  <rect x="1285" y="173" width="267" height="16" fill="#0B2952" />
+  <text x="1307" y="173" fill="#00D69F" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" font-weight="700" letter-spacing="0.8">04 · ENGINE &amp; UI</text>
+
+  <!-- Card 4.1 -->
+  <rect x="1305" y="210" width="227" height="145" rx="12" fill="#0A254B" stroke="#1E4B85" stroke-width="1.2" />
+  <text x="1323" y="238" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="16" font-weight="700">VipEventBus</text>
+  <text x="1323" y="262" fill="#94B3D8" font-family="'JetBrains Mono', monospace" font-size="11.5">TRANSCRIPT_UPDATE</text>
+  <text x="1323" y="282" fill="#FFB020" font-family="'JetBrains Mono', monospace" font-size="11.5">EMOTION_CHANGE</text>
+  <text x="1323" y="302" fill="#94B3D8" font-family="'JetBrains Mono', monospace" font-size="11.5">FACT_REVEALED</text>
+  <text x="1323" y="322" fill="#94B3D8" font-family="'JetBrains Mono', monospace" font-size="11.5">HINT_TRIGGERED</text>
+  <text x="1323" y="342" fill="#4C9AFF" font-family="'JetBrains Mono', monospace" font-size="11">src/types/events.ts</text>
+
+  <!-- Card 4.2 -->
+  <rect x="1305" y="375" width="227" height="145" rx="12" fill="#0A254B" stroke="#1E4B85" stroke-width="1.2" />
+  <text x="1323" y="403" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="16" font-weight="700">Patient Engine</text>
+  <text x="1323" y="427" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">Pluggable case schema</text>
+  <text x="1323" y="448" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">Dynamic systemPrompt</text>
+  <text x="1323" y="469" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">Real-time fact extraction</text>
+  <text x="1323" y="498" fill="#4C9AFF" font-family="'JetBrains Mono', monospace" font-size="11">SessionAvatar + Prompt</text>
+
+  <!-- Card 4.3 -->
+  <rect x="1305" y="540" width="227" height="186" rx="12" fill="#0A254B" stroke="#1E4B85" stroke-width="1.2" />
+  <text x="1323" y="568" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="16" font-weight="700">Clinical Session UI</text>
+  <text x="1323" y="592" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">Anamnese &amp; Case Panel</text>
+  <text x="1323" y="613" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">Live Transcript Stream</text>
+  <text x="1323" y="634" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">Turn Latency Badge (ms)</text>
+  <text x="1323" y="655" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">30fps React state throttle</text>
+  <text x="1323" y="680" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13">60fps Ref-driven Avatar</text>
+  <text x="1323" y="707" fill="#00D69F" font-family="'JetBrains Mono', monospace" font-size="11">/dev/voice · SessionView</text>
+
+  <!-- ==================== CONNECTORS ==================== -->
+  <!-- Col 1 -> Col 2 -->
+  <path d="M 343 282 L 440 355" fill="none" stroke="#00D69F" stroke-width="2.2" marker-end="url(#arrow-mint)" />
+  <path d="M 343 445 L 440 535" fill="none" stroke="#4C9AFF" stroke-width="2" marker-end="url(#arrow-blue)" />
+  <path d="M 343 615 L 440 580" fill="none" stroke="#4C9AFF" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#arrow-blue)" />
+
+  <!-- Col 2 -> Col 3 -->
+  <path d="M 790 365 L 885 275" fill="none" stroke="#00D69F" stroke-width="2.4" marker-end="url(#arrow-mint)" />
+  <path d="M 790 540 L 885 295" fill="none" stroke="#4C9AFF" stroke-width="2.2" marker-end="url(#arrow-blue)" />
+  <path d="M 790 675 L 885 600" fill="none" stroke="#FFB020" stroke-width="2" marker-end="url(#arrow-amber)" />
+
+  <!-- Col 3 -> Col 4 (and Col 2 -> Col 4 event bus) -->
+  <path d="M 1205 275 L 1300 275" fill="none" stroke="#00D69F" stroke-width="2" marker-end="url(#arrow-mint)" />
+  <path d="M 1205 585 L 1300 585" fill="none" stroke="#4C9AFF" stroke-width="2" marker-end="url(#arrow-blue)" />
+  <path d="M 1300 445 L 1210 555" fill="none" stroke="#4C9AFF" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#arrow-blue)" />
+  <path d="M 790 695 C 835 760, 1245 760, 1300 295" fill="none" stroke="#FFB020" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#arrow-amber)" />
+
+  <!-- ==================== BOTTOM KPI BAR ==================== -->
+  <rect x="48" y="796" width="355" height="68" rx="12" fill="#071E3E" stroke="#163B6B" stroke-width="1.2" />
+  <text x="70" y="823" fill="#00D69F" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="700">DUAL-PROVIDER FAILOVER</text>
+  <text x="70" y="846" fill="#E2E8F0" font-family="Inter, sans-serif" font-size="14" font-weight="600">Gemini 3.8 Live WS &lt;-&gt; OpenAI WebRTC</text>
+
+  <rect x="431" y="796" width="355" height="68" rx="12" fill="#071E3E" stroke="#163B6B" stroke-width="1.2" />
+  <text x="453" y="823" fill="#FFB020" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="700">ZERO-STALL EMOTION</text>
+  <text x="453" y="846" fill="#E2E8F0" font-family="Inter, sans-serif" font-size="14" font-weight="600">NON_BLOCKING + SILENT Tool Calls</text>
+
+  <rect x="814" y="796" width="355" height="68" rx="12" fill="#071E3E" stroke="#163B6B" stroke-width="1.2" />
+  <text x="836" y="823" fill="#4C9AFF" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="700">INSTANT BARGE-IN</text>
+  <text x="836" y="846" fill="#E2E8F0" font-family="Inter, sans-serif" font-size="14" font-weight="600">&lt; 20 ms Local Audio Queue Halt</text>
+
+  <rect x="1197" y="796" width="355" height="68" rx="12" fill="#071E3E" stroke="#163B6B" stroke-width="1.2" />
+  <text x="1219" y="823" fill="#00D69F" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="700">ZERO-LATENCY LIP-SYNC</text>
+  <text x="1219" y="846" fill="#E2E8F0" font-family="Inter, sans-serif" font-size="14" font-weight="600">0 ms TTS Overhead · 60fps 9-Viseme</text>
+</svg>
