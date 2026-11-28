@@ -48,6 +48,13 @@
     border: 0;
     outline: none;
   }
+
+  h1,
+  h2 {
+    font-weight: 500;
+    letter-spacing: -0.035em;
+    line-height: 1.05;
+  }
 }
 
 .scrollbar-none {

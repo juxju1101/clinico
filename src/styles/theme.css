@@ -1,6 +1,7 @@
 /* ==========================================================================
    Avelios Precision Instrument & LiDAR Minimalism Design System
-   Dual-Accent System (#69FADB Mint Action + #69D1FA Sky Telemetry)
+   Dual-Accent System (Dark: #E5B54F Instrument Amber + #69D1FA Sky Telemetry;
+   Light: #0C856E Deep Mint + #0E6BA8 Deep Sky)
    with Obsidian Dark Mode (#0B0E11) and Warm Alabaster Light Mode (#F2F3EF).
    ========================================================================== */
 
@@ -83,9 +84,9 @@
   --bg-backdrop: rgba(11, 14, 17, 0.9);
 
   /* Dual-Accent System */
-  --accent-primary: #69fadb;
-  --accent-primary-hover: #8cfce5;
-  --accent-primary-soft: rgba(105, 250, 219, 0.12);
+  --accent-primary: #e5b54f;
+  --accent-primary-hover: #f0c56b;
+  --accent-primary-soft: rgba(229, 181, 79, 0.14);
   --text-on-accent: #0b0e11;
 
   --accent-secondary: #69d1fa;
@@ -96,8 +97,8 @@
   --accent-laser-hover: var(--accent-primary-hover);
 
   --text-primary: #f3f5f7;
-  --text-secondary: #b4bcc6;
-  --text-muted: #8b94a0;
+  --text-secondary: #c2c9d2;
+  --text-muted: #939ca8;
 
   --border-hairline: rgba(255, 255, 255, 0.08);
   --border-bracket: rgba(255, 255, 255, 0.18);
@@ -130,7 +131,7 @@
 
   --border: var(--border-hairline);
   --border-strong: var(--border-bracket);
-  --ring: rgba(105, 250, 219, 0.5);
+  --ring: rgba(229, 181, 79, 0.5);
 }
 
 :where(:root) {
@@ -178,6 +179,7 @@
     background-color: var(--bg-canvas);
     color: var(--text-primary);
     font-family: var(--font-sans);
+    font-weight: 400;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;

@@ -54,7 +54,7 @@ export function MobileResultsView() {
             <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
               Archive Empty
             </div>
-            <h1 className="text-xl font-light tracking-[-0.02em] text-[var(--text-primary)]">
+            <h1 className="text-xl font-medium leading-[1.05] tracking-[-0.035em] text-[var(--text-primary)]">
               No consultation records found.
             </h1>
             <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
@@ -110,7 +110,7 @@ export function MobileResultsView() {
             </span>
           </div>
 
-          <h1 className="text-2xl font-light leading-[1.1] tracking-[-0.03em] text-[var(--text-primary)]">
+          <h1 className="text-2xl font-medium leading-[1.05] tracking-[-0.035em] text-[var(--text-primary)]">
             {session.patientName}
           </h1>
           <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
@@ -128,7 +128,7 @@ export function MobileResultsView() {
                 Overall score
               </div>
               <div className="mt-1.5 flex items-baseline gap-1">
-                <span className="text-4xl font-light leading-none tracking-[-0.03em] tabular-nums text-[var(--text-primary)]">
+                <span className="text-4xl font-medium leading-[1.05] tracking-[-0.035em] tabular-nums text-[var(--text-primary)]">
                   {metrics.overallPct}
                 </span>
                 <span className="text-xs text-[var(--text-muted)]">%</span>
@@ -140,7 +140,7 @@ export function MobileResultsView() {
                 Duration
               </div>
               <div className="mt-1.5 flex items-baseline gap-1">
-                <span className="text-4xl font-light leading-none tracking-[-0.03em] tabular-nums text-[var(--text-primary)]">
+                <span className="text-4xl font-medium leading-[1.05] tracking-[-0.035em] tabular-nums text-[var(--text-primary)]">
                   {formattedDuration}
                 </span>
                 <span className="text-xs text-[var(--text-muted)]">min</span>
@@ -152,7 +152,7 @@ export function MobileResultsView() {
                 Difficulty
               </div>
               <div className="mt-1.5 flex items-baseline gap-1">
-                <span className="text-4xl font-light leading-none tracking-[-0.03em] tabular-nums text-[var(--text-primary)]">
+                <span className="text-4xl font-medium leading-[1.05] tracking-[-0.035em] tabular-nums text-[var(--text-primary)]">
                   Lv.{session.difficulty}
                 </span>
                 <span className="text-xs text-[var(--text-muted)]">/10</span>
@@ -166,7 +166,7 @@ export function MobileResultsView() {
                     Findings
                   </div>
                   <div className="mt-1.5 flex items-baseline gap-1">
-                    <span className="text-4xl font-light leading-none tracking-[-0.03em] tabular-nums text-[var(--text-primary)]">
+                    <span className="text-4xl font-medium leading-[1.05] tracking-[-0.035em] tabular-nums text-[var(--text-primary)]">
                       {discoveredFactsCount}/{anamnesisFacts.length}
                     </span>
                     <span className="text-xs text-[var(--text-muted)]">facts</span>
@@ -178,7 +178,7 @@ export function MobileResultsView() {
                     Exchange
                   </div>
                   <div className="mt-1.5 flex items-baseline gap-1">
-                    <span className="text-4xl font-light leading-none tracking-[-0.03em] tabular-nums text-[var(--text-primary)]">
+                    <span className="text-4xl font-medium leading-[1.05] tracking-[-0.035em] tabular-nums text-[var(--text-primary)]">
                       {session.messages.length}
                     </span>
                     <span className="text-xs text-[var(--text-muted)]">turns</span>

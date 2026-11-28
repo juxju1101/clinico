@@ -40,7 +40,7 @@ export function DifficultySlider({
           {label}
         </span>
         <div className="flex items-baseline gap-1">
-          <span className="text-2xl font-light leading-none tracking-[-0.02em] tabular-nums text-[var(--text-primary)]">
+          <span className="text-2xl font-medium leading-[1.05] tracking-[-0.035em] tabular-nums text-[var(--text-primary)]">
             {isAuto ? "Auto" : `Lv.${numericValue}`}
           </span>
           {!isAuto && (

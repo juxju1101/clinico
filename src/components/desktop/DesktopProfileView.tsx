@@ -63,7 +63,7 @@ export function DesktopProfileView() {
             <div className="font-mono text-xs uppercase tracking-[0.14em] text-[var(--text-muted)]">
               Clinical Telemetry // Archive
             </div>
-            <h1 className="mt-2.5 text-3xl font-light leading-[1.08] tracking-[-0.03em] text-[var(--text-primary)] lg:text-4xl">
+            <h1 className="mt-2.5 text-3xl font-medium leading-[1.05] tracking-[-0.035em] text-[var(--text-primary)] lg:text-4xl">
               Every session kept, every finding named.
             </h1>
           </div>
@@ -95,7 +95,7 @@ export function DesktopProfileView() {
                     Learning Cadence
                   </span>
                   <div className="mt-2 flex items-baseline gap-1.5">
-                    <span className="text-[48px] font-light leading-none tracking-[-0.03em] tabular-nums text-[var(--text-primary)]">
+                    <span className="text-[48px] font-medium leading-[1.05] tracking-[-0.035em] tabular-nums text-[var(--text-primary)]">
                       {stats.currentStreakDays}
                     </span>
                     <span className="text-sm font-normal text-[var(--text-muted)]">
@@ -286,7 +286,7 @@ export function DesktopProfileView() {
                             </div>
 
                             <div className="flex flex-col items-end gap-1.5">
-                              <span className="font-mono text-2xl font-light tabular-nums text-[var(--text-primary)]">
+                              <span className="font-mono text-2xl font-medium tabular-nums text-[var(--text-primary)]">
                                 {activeSession.resolvedMetrics.overallPct}%
                               </span>
                               <div className="flex items-center gap-2.5">

@@ -36,9 +36,9 @@ interface ProjectedPoint {
 
 const DARK_PALETTE = {
   fg: "243, 245, 247",
-  primary: "105, 250, 219", // #69FADB
-  secondary: "105, 209, 250", // #69D1FA
-  hairline: "139, 148, 160", // #8B94A0
+  primary: "229, 181, 79", // #E5B54F Instrument Amber
+  secondary: "105, 209, 250", // #69D1FA Signal Sky-Blue
+  hairline: "147, 156, 168", // #939CA8
 } as const;
 
 const LIGHT_PALETTE = {
@@ -155,8 +155,8 @@ export function ClinicalPointCloud({
       width = container.clientWidth || 720;
       height = container.clientHeight || 460;
       dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
+      canvas.width = Math.ceil(width * dpr);
+      canvas.height = Math.ceil(height * dpr);
     };
 
     resize();
@@ -227,8 +227,9 @@ export function ClinicalPointCloud({
       const sinPitch = Math.sin(pitch);
       const fov = Math.min(width * 1.05, height * 1.52) * 1.24;
 
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, width, height);
 
       // Subtle 3D cross-section contour hairlines across the surface
       const sliceZs = [-0.14, 0.22];
@@ -476,12 +477,12 @@ export function ClinicalPointCloud({
       onPointerLeave={() => {
         pointerTargetRef.current = { x: 0, y: 0 };
       }}
-      className="relative h-[320px] w-full select-none overflow-hidden sm:h-[380px] lg:h-[420px] xl:h-[460px]"
+      className="relative h-[320px] w-full select-none overflow-hidden border-0 outline-none sm:h-[380px] lg:h-[420px] xl:h-[460px]"
     >
       <canvas
         ref={canvasRef}
         aria-hidden="true"
-        className="block h-full w-full border-0 outline-none"
+        className="block h-full w-full border-0 outline-none [mask-image:radial-gradient(ellipse_at_center,black_68%,transparent_100%)]"
       />
 
       {/* Upper floating HUD callout synced to 3D ridge anchor */}

@@ -145,7 +145,7 @@ export function DashboardWindow() {
               <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
                 Clinical Simulation
               </div>
-              <h1 className="mt-2.5 text-2xl font-light leading-[1.1] tracking-[-0.03em] text-[var(--text-primary)]">
+              <h1 className="mt-2.5 text-2xl font-medium leading-[1.05] tracking-[-0.035em] text-[var(--text-primary)]">
                 Every patient, assessed in real time.
               </h1>
               <p className="mt-2.5 text-[13px] leading-relaxed text-[var(--text-secondary)]">

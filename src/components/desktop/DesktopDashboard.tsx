@@ -124,7 +124,7 @@ export function DesktopDashboard() {
               <div className="font-mono text-xs uppercase tracking-[0.14em] text-[var(--text-muted)]">
                 Clinical Simulation // Instrument
               </div>
-              <h1 className="mt-3 text-4xl font-light leading-[1.06] tracking-[-0.03em] text-[var(--text-primary)] xl:text-5xl">
+              <h1 className="mt-3 text-4xl font-medium leading-[1.05] tracking-[-0.035em] text-[var(--text-primary)] xl:text-5xl">
                 Every patient,
                 <br />
                 assessed in real time.
@@ -160,7 +160,7 @@ export function DesktopDashboard() {
                   <dt className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">
                     Cases
                   </dt>
-                  <dd className="mt-1 font-mono text-lg font-normal tabular-nums text-[var(--text-primary)]">
+                  <dd className="mt-1 font-mono text-lg font-medium tabular-nums text-[var(--text-primary)]">
                     {stats.completedCount}
                   </dd>
                 </div>
@@ -168,7 +168,7 @@ export function DesktopDashboard() {
                   <dt className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">
                     Score
                   </dt>
-                  <dd className="mt-1 font-mono text-lg font-normal tabular-nums text-[var(--text-primary)]">
+                  <dd className="mt-1 font-mono text-lg font-medium tabular-nums text-[var(--text-primary)]">
                     {stats.overallScorePct}
                     <span className="ml-0.5 text-xs text-[var(--text-muted)]">
                       %
@@ -179,7 +179,7 @@ export function DesktopDashboard() {
                   <dt className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">
                     Streak
                   </dt>
-                  <dd className="mt-1 font-mono text-lg font-normal tabular-nums text-[var(--text-primary)]">
+                  <dd className="mt-1 font-mono text-lg font-medium tabular-nums text-[var(--text-primary)]">
                     {stats.currentStreakDays}
                     <span className="ml-0.5 text-xs text-[var(--text-muted)]">
                       d
@@ -190,7 +190,7 @@ export function DesktopDashboard() {
                   <dt className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">
                     Practice
                   </dt>
-                  <dd className="mt-1 font-mono text-lg font-normal tabular-nums text-[var(--text-primary)]">
+                  <dd className="mt-1 font-mono text-lg font-medium tabular-nums text-[var(--text-primary)]">
                     {stats.totalMinutes}
                     <span className="ml-0.5 text-xs text-[var(--text-muted)]">
                       m
@@ -291,7 +291,7 @@ export function DesktopDashboard() {
                                     : "bg-[var(--dot-subtle)]"
                                 )}
                               />
-                              <span className="text-[13px] font-normal text-[var(--text-primary)]">
+                              <span className="text-[13px] font-medium text-[var(--text-primary)]">
                                 {session.patientName}
                               </span>
                               {isExpanded ? (

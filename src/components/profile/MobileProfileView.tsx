@@ -64,7 +64,7 @@ export function MobileProfileView() {
                   Learning Cadence
                 </span>
                 <div className="mt-1 flex items-baseline gap-1">
-                  <span className="text-3xl font-light leading-none tracking-[-0.03em] tabular-nums text-[var(--text-primary)]">
+                  <span className="text-3xl font-medium leading-[1.05] tracking-[-0.035em] tabular-nums text-[var(--text-primary)]">
                     {stats.currentStreakDays}
                   </span>
                   <span className="text-xs text-[var(--text-muted)]">

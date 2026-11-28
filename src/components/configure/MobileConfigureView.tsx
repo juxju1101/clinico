@@ -228,7 +228,7 @@ export function MobileConfigureView() {
               <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-primary)]" />
               <span>{selectedRole.name}</span>
             </div>
-            <h1 className="mt-2 text-lg font-light tracking-[-0.02em] text-[var(--text-primary)]">
+            <h1 className="mt-2 text-lg font-medium leading-[1.05] tracking-[-0.035em] text-[var(--text-primary)]">
               Configure clinical parameters.
             </h1>
             <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-muted)]">

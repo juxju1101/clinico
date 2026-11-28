@@ -51,7 +51,7 @@ export function DesktopResultsView() {
             <div className="font-mono text-xs uppercase tracking-[0.14em] text-[var(--text-muted)]">
               Assessment Archive // Empty
             </div>
-            <h1 className="text-3xl font-light tracking-[-0.03em] text-[var(--text-primary)]">
+            <h1 className="text-3xl font-medium leading-[1.05] tracking-[-0.035em] text-[var(--text-primary)]">
               No consultation records found.
             </h1>
             <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
@@ -101,7 +101,7 @@ export function DesktopResultsView() {
               </span>
             </div>
 
-            <h1 className="text-4xl font-light leading-[1.08] tracking-[-0.03em] text-[var(--text-primary)] lg:text-5xl">
+            <h1 className="text-4xl font-medium leading-[1.05] tracking-[-0.035em] text-[var(--text-primary)] lg:text-5xl">
               {session.patientName}
             </h1>
 
@@ -145,7 +145,7 @@ export function DesktopResultsView() {
                   Overall score
                 </div>
                 <div className="mt-3 flex items-baseline gap-1.5">
-                  <span className="text-[52px] font-light leading-none tracking-[-0.03em] tabular-nums text-[var(--text-primary)] xl:text-[64px]">
+                  <span className="text-[52px] font-medium leading-[1.05] tracking-[-0.035em] tabular-nums text-[var(--text-primary)] xl:text-[64px]">
                     {metrics.overallPct}
                   </span>
                   <span className="text-base font-normal text-[var(--text-muted)]">
@@ -159,7 +159,7 @@ export function DesktopResultsView() {
                   Duration
                 </div>
                 <div className="mt-3 flex items-baseline gap-1.5">
-                  <span className="text-[52px] font-light leading-none tracking-[-0.03em] tabular-nums text-[var(--text-primary)] xl:text-[64px]">
+                  <span className="text-[52px] font-medium leading-[1.05] tracking-[-0.035em] tabular-nums text-[var(--text-primary)] xl:text-[64px]">
                     {formattedDuration}
                   </span>
                   <span className="text-base font-normal text-[var(--text-muted)]">
@@ -173,7 +173,7 @@ export function DesktopResultsView() {
                   Difficulty
                 </div>
                 <div className="mt-3 flex items-baseline gap-1.5">
-                  <span className="text-[52px] font-light leading-none tracking-[-0.03em] tabular-nums text-[var(--text-primary)] xl:text-[64px]">
+                  <span className="text-[52px] font-medium leading-[1.05] tracking-[-0.035em] tabular-nums text-[var(--text-primary)] xl:text-[64px]">
                     Lv.{session.difficulty}
                   </span>
                   <span className="text-base font-normal text-[var(--text-muted)]">
@@ -189,7 +189,7 @@ export function DesktopResultsView() {
                       Findings
                     </div>
                     <div className="mt-3 flex items-baseline gap-1.5">
-                      <span className="text-[52px] font-light leading-none tracking-[-0.03em] tabular-nums text-[var(--text-primary)] xl:text-[64px]">
+                      <span className="text-[52px] font-medium leading-[1.05] tracking-[-0.035em] tabular-nums text-[var(--text-primary)] xl:text-[64px]">
                         {discoveredFactsCount}/{anamnesisFacts.length}
                       </span>
                       <span className="text-base font-normal text-[var(--text-muted)]">
@@ -203,7 +203,7 @@ export function DesktopResultsView() {
                       Exchange
                     </div>
                     <div className="mt-3 flex items-baseline gap-1.5">
-                      <span className="text-[52px] font-light leading-none tracking-[-0.03em] tabular-nums text-[var(--text-primary)] xl:text-[64px]">
+                      <span className="text-[52px] font-medium leading-[1.05] tracking-[-0.035em] tabular-nums text-[var(--text-primary)] xl:text-[64px]">
                         {session.messages.length}
                       </span>
                       <span className="text-base font-normal text-[var(--text-muted)]">

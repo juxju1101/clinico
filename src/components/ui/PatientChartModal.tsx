@@ -120,7 +120,7 @@ export function PatientChartModal({
                 EHR SPECIFICATION // {chart.recordId}
                 {typeof difficulty === "number" ? ` · LV.${difficulty}` : ""}
               </div>
-              <h2 className="mt-1.5 text-2xl font-light tracking-[-0.02em] text-[var(--text-primary)]">
+              <h2 className="mt-1.5 text-2xl font-medium leading-[1.05] tracking-[-0.035em] text-[var(--text-primary)]">
                 {profile.patientName}
               </h2>
               <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">

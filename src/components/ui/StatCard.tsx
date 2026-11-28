@@ -39,7 +39,7 @@ export function StatCard({
 
       <div className="mt-3 flex items-center justify-between gap-3">
         <div className="flex items-baseline gap-1.5">
-          <span className="text-[40px] font-light leading-none tracking-[-0.03em] tabular-nums text-[var(--text-primary)] xl:text-[48px]">
+          <span className="text-[40px] font-medium leading-[1.05] tracking-[-0.035em] tabular-nums text-[var(--text-primary)] xl:text-[48px]">
             {value}
           </span>
           {unit && (
