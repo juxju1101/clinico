@@ -6,6 +6,11 @@ import type { EmotionState } from "@/types/patient";
 import { createVoiceAdapter } from "./factory";
 import { ZERO_AUDIO_BANDS, type AudioVisemeBands } from "./audioIO";
 import {
+  VoiceTelemetryCollector,
+  type VoiceTelemetryEvent,
+  type VoiceTelemetrySnapshot,
+} from "./telemetry";
+import {
   voiceEmotionToAvatarEmotion,
   type VoiceAdapter,
   type VoiceConfigResponse,
@@ -33,9 +38,11 @@ export interface UseVoiceSessionOptions {
   silenceNudgePrompt?: string;
   eventBus?: VipEventBus;
   sessionId?: string;
+  telemetry?: VoiceTelemetryCollector;
   onTranscript?: (event: VoiceTranscriptEvent) => void;
   onEmotion?: (event: VoiceEmotionEvent) => void;
   onLatency?: (latencyMs: number) => void;
+  onTelemetryEvent?: (event: VoiceTelemetryEvent) => void;
   onError?: (error: Error) => void;
 }
 
@@ -57,6 +64,9 @@ export interface UseVoiceSessionReturn {
   latencyMs: number | null;
   transcript: VoiceTranscriptEvent[];
   error: string | null;
+  telemetry: VoiceTelemetrySnapshot;
+  telemetryCollector: VoiceTelemetryCollector;
+  resetTelemetry: () => void;
   connect: (config: VoiceConnectConfig) => Promise<void>;
   disconnect: () => Promise<void>;
   sendText: (text: string) => Promise<void>;
@@ -77,11 +87,31 @@ export function useVoiceSession(
     silenceNudgePrompt = DEFAULT_SILENCE_NUDGE_PROMPT,
     eventBus,
     sessionId = "voice-session",
+    telemetry: externalTelemetry,
     onTranscript,
     onEmotion,
     onLatency,
+    onTelemetryEvent,
     onError,
   } = options;
+
+  const ownedTelemetryRef = useRef<VoiceTelemetryCollector | null>(null);
+  if (!externalTelemetry && !ownedTelemetryRef.current) {
+    ownedTelemetryRef.current = new VoiceTelemetryCollector({ sessionId });
+  }
+  const telemetryCollector = externalTelemetry ?? ownedTelemetryRef.current!;
+
+  const [telemetry, setTelemetry] = useState<VoiceTelemetrySnapshot>(() =>
+    telemetryCollector.getSnapshot()
+  );
+
+  useEffect(() => {
+    telemetryCollector.setSessionId(sessionId);
+    setTelemetry(telemetryCollector.getSnapshot());
+    return telemetryCollector.subscribe((snap) => {
+      setTelemetry(snap);
+    });
+  }, [telemetryCollector, sessionId]);
 
   const [provider, setProvider] = useState<VoiceProvider>(
     providerOverride ?? "gemini"
@@ -122,6 +152,7 @@ export function useVoiceSession(
     onTranscript,
     onEmotion,
     onLatency,
+    onTelemetryEvent,
     onError,
   });
 
@@ -132,9 +163,18 @@ export function useVoiceSession(
       onTranscript,
       onEmotion,
       onLatency,
+      onTelemetryEvent,
       onError,
     };
-  }, [eventBus, sessionId, onTranscript, onEmotion, onLatency, onError]);
+  }, [
+    eventBus,
+    sessionId,
+    onTranscript,
+    onEmotion,
+    onLatency,
+    onTelemetryEvent,
+    onError,
+  ]);
 
   const effectiveProvider = providerOverride ?? provider;
 
@@ -333,6 +373,11 @@ export function useVoiceSession(
           setLatencyMs(ms);
           callbacksRef.current.onLatency?.(ms);
         },
+        onTelemetryEvent: (evt) => {
+          if (seq !== connectSeqRef.current) return;
+          const recorded = telemetryCollector.record(evt);
+          callbacksRef.current.onTelemetryEvent?.(recorded);
+        },
         onStatusChange: (nextStatus) => {
           if (seq !== connectSeqRef.current) return;
           setStatus(nextStatus);
@@ -379,6 +424,7 @@ export function useVoiceSession(
       handleAmplitude,
       provider,
       providerOverride,
+      telemetryCollector,
     ]
   );
 
@@ -425,6 +471,10 @@ export function useVoiceSession(
   const clearTranscript = useCallback((): void => {
     setTranscript([]);
   }, []);
+
+  const resetTelemetry = useCallback((): void => {
+    telemetryCollector.reset();
+  }, [telemetryCollector]);
 
   // Spacebar Push-to-Talk helper (unmutes on keydown, re-mutes on keyup/blur)
   useEffect(() => {
@@ -549,6 +599,9 @@ export function useVoiceSession(
     latencyMs,
     transcript,
     error,
+    telemetry,
+    telemetryCollector,
+    resetTelemetry,
     connect,
     disconnect,
     sendText,

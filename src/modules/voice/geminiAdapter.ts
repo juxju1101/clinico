@@ -40,6 +40,19 @@ interface HistoryTurn {
   text: string;
 }
 
+export interface GeminiLiveAdapterDeps {
+  connectLive?: (params: {
+    apiKey: string;
+    model: string;
+    config: Record<string, unknown>;
+    callbacks: {
+      onmessage?: (message: LiveServerMessage) => void;
+      onerror?: (event: { message?: string }) => void;
+      onclose?: (event: { code?: number; reason?: string }) => void;
+    };
+  }) => Promise<Session>;
+}
+
 const MAX_HISTORY_TURNS = 20;
 const RECONNECT_DELAYS_MS = [500, 1500, 3000] as const;
 const NOISY_HALL_SILENCE_MS = 950;
@@ -52,6 +65,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
   onAudioAmplitude?: VoiceAdapterCallbacks["onAudioAmplitude"];
   onAudioBands?: VoiceAdapterCallbacks["onAudioBands"];
   onLatency?: VoiceAdapterCallbacks["onLatency"];
+  onTelemetryEvent?: VoiceAdapterCallbacks["onTelemetryEvent"];
   onStatusChange?: VoiceAdapterCallbacks["onStatusChange"];
   onError?: VoiceAdapterCallbacks["onError"];
 
@@ -65,6 +79,10 @@ export class GeminiLiveAdapter implements VoiceAdapter {
   private connectSeq = 0;
   private manualDisconnect = false;
   private pendingLatencyStartMs: number | null = null;
+  private pendingTurnStartMs: number | null = null;
+  private ttfaRecordedForTurn = false;
+  private connectStartedAtMs: number | null = null;
+  private reconnectStartedAtMs: number | null = null;
 
   private lastConfig: VoiceConnectConfig | null = null;
   private resumptionHandle: string | null = null;
@@ -77,14 +95,20 @@ export class GeminiLiveAdapter implements VoiceAdapter {
   private pendingUserTranscriptText = "";
   private pendingAssistantTranscriptId: string | null = null;
   private pendingAssistantTranscriptText = "";
+  private readonly deps: GeminiLiveAdapterDeps;
 
-  constructor(callbacks?: VoiceAdapterCallbacks) {
+  constructor(
+    callbacks?: VoiceAdapterCallbacks,
+    deps: GeminiLiveAdapterDeps = {}
+  ) {
+    this.deps = deps;
     if (callbacks) {
       this.onTranscript = callbacks.onTranscript;
       this.onEmotion = callbacks.onEmotion;
       this.onAudioAmplitude = callbacks.onAudioAmplitude;
       this.onAudioBands = callbacks.onAudioBands;
       this.onLatency = callbacks.onLatency;
+      this.onTelemetryEvent = callbacks.onTelemetryEvent;
       this.onStatusChange = callbacks.onStatusChange;
       this.onError = callbacks.onError;
     }
@@ -118,6 +142,15 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     this.historyTurns = [];
     this.emotionEmittedThisTurn = null;
     this.pendingLatencyStartMs = null;
+    this.pendingTurnStartMs = null;
+    this.ttfaRecordedForTurn = false;
+    this.connectStartedAtMs = performance.now();
+    this.reconnectStartedAtMs = null;
+    this.onTelemetryEvent?.({
+      type: "session_connect_start",
+      provider: this.provider,
+      message: "Starting Gemini Live session",
+    });
     if (typeof config.initialMuted === "boolean") {
       this._isMuted = config.initialMuted;
     }
@@ -191,106 +224,122 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         systemPrompt = `${systemPrompt}\n\n[Resumed consultation context — continue naturally without repeating yourself]\n${recap}`;
       }
 
-      const session = await ai.live.connect({
-        model,
-        config: {
-          responseModalities: [Modality.AUDIO],
-          systemInstruction: {
-            parts: [{ text: systemPrompt }],
-          },
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: {
-                voiceName,
-              },
-            },
-          },
-          realtimeInputConfig: {
-            automaticActivityDetection: {
-              startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_LOW,
-              endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_LOW,
-              silenceDurationMs: NOISY_HALL_SILENCE_MS,
-            },
-          },
-          sessionResumption: this.resumptionHandle
-            ? { handle: this.resumptionHandle }
-            : {},
-          inputAudioTranscription: {},
-          outputAudioTranscription: {},
-          tools: [
-            {
-              functionDeclarations: [
-                {
-                  name: SET_EMOTION_TOOL_NAME,
-                  description: SET_EMOTION_TOOL_DESCRIPTION,
-                  behavior: Behavior.NON_BLOCKING,
-                  parameters: {
-                    type: Type.OBJECT,
-                    properties: {
-                      emotion: {
-                        type: Type.STRING,
-                        enum: [...VOICE_EMOTIONS],
-                        description: "Patient emotional state",
-                      },
-                      reason: {
-                        type: Type.STRING,
-                        description: "Brief reason for the emotional shift",
-                      },
-                    },
-                    required: ["emotion"],
-                  },
-                },
-              ],
-            },
-          ],
+      const liveConfig = {
+        responseModalities: [Modality.AUDIO],
+        systemInstruction: {
+          parts: [{ text: systemPrompt }],
         },
-        callbacks: {
-          onmessage: (message) => {
-            if (seq !== this.connectSeq) return;
-            this.handleServerMessage(seq, message);
+        speechConfig: {
+          voiceConfig: {
+            prebuiltVoiceConfig: {
+              voiceName,
+            },
           },
-          onerror: (event) => {
-            if (seq !== this.connectSeq || this.manualDisconnect) return;
-            if (!setupCompleted) return;
+        },
+        realtimeInputConfig: {
+          automaticActivityDetection: {
+            startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_LOW,
+            endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_LOW,
+            silenceDurationMs: NOISY_HALL_SILENCE_MS,
+          },
+        },
+        sessionResumption: this.resumptionHandle
+          ? { handle: this.resumptionHandle }
+          : {},
+        inputAudioTranscription: {},
+        outputAudioTranscription: {},
+        tools: [
+          {
+            functionDeclarations: [
+              {
+                name: SET_EMOTION_TOOL_NAME,
+                description: SET_EMOTION_TOOL_DESCRIPTION,
+                behavior: Behavior.NON_BLOCKING,
+                parameters: {
+                  type: Type.OBJECT,
+                  properties: {
+                    emotion: {
+                      type: Type.STRING,
+                      enum: [...VOICE_EMOTIONS],
+                      description: "Patient emotional state",
+                    },
+                    reason: {
+                      type: Type.STRING,
+                      description: "Brief reason for the emotional shift",
+                    },
+                  },
+                  required: ["emotion"],
+                },
+              },
+            ],
+          },
+        ],
+      };
+
+      const liveCallbacks = {
+        onmessage: (message: LiveServerMessage) => {
+          if (seq !== this.connectSeq) return;
+          this.handleServerMessage(seq, message);
+        },
+        onerror: (event: { message?: string }) => {
+          if (seq !== this.connectSeq || this.manualDisconnect) return;
+          if (!setupCompleted) return;
+          errorReportedForSession = true;
+          const err = new Error(
+            event?.message || "Gemini Live WebSocket error."
+          );
+          this.onError?.(err);
+          this.onTelemetryEvent?.({
+            type: "session_error",
+            provider: this.provider,
+            message: err.message,
+          });
+        },
+        onclose: (event: { code?: number; reason?: string }) => {
+          if (seq !== this.connectSeq || this.manualDisconnect) return;
+          if (!setupCompleted) return;
+          const reason = event?.reason || "Unexpected closure";
+          const code = event?.code;
+          if (
+            this.lastConfig &&
+            this.reconnectAttempts < RECONNECT_DELAYS_MS.length
+          ) {
+            this.scheduleReconnect(seq, code, reason);
+            return;
+          }
+          if (
+            !errorReportedForSession &&
+            code &&
+            code !== 1000 &&
+            code !== 1005
+          ) {
             errorReportedForSession = true;
-            const err = new Error(
-              event?.message || "Gemini Live WebSocket error."
+            this.onError?.(
+              new Error(`Gemini Live connection closed (${code}): ${reason}`)
             );
-            this.onError?.(err);
-          },
-          onclose: (event) => {
-            if (seq !== this.connectSeq || this.manualDisconnect) return;
-            if (!setupCompleted) return;
-            const reason = event?.reason || "Unexpected closure";
-            const code = event?.code;
-            if (
-              this.lastConfig &&
-              this.reconnectAttempts < RECONNECT_DELAYS_MS.length
-            ) {
-              this.scheduleReconnect(seq, code, reason);
-              return;
-            }
-            if (
-              !errorReportedForSession &&
-              code &&
-              code !== 1000 &&
-              code !== 1005
-            ) {
-              errorReportedForSession = true;
-              this.onError?.(
-                new Error(`Gemini Live connection closed (${code}): ${reason}`)
+          }
+          void this.cleanupResources().then(() => {
+            if (seq === this.connectSeq) {
+              this.setStatus(
+                errorReportedForSession ? "error" : "disconnected"
               );
             }
-            void this.cleanupResources().then(() => {
-              if (seq === this.connectSeq) {
-                this.setStatus(
-                  errorReportedForSession ? "error" : "disconnected"
-                );
-              }
-            });
-          },
+          });
         },
-      });
+      };
+
+      const session = this.deps.connectLive
+        ? await this.deps.connectLive({
+            apiKey: tokenJson.token,
+            model,
+            config: liveConfig,
+            callbacks: liveCallbacks,
+          })
+        : await ai.live.connect({
+            model,
+            config: liveConfig,
+            callbacks: liveCallbacks,
+          });
 
       setupCompleted = true;
 
@@ -317,6 +366,27 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       }
 
       this.setStatus("connected");
+      const nowMs = performance.now();
+      if (options.isReconnect && this.reconnectStartedAtMs !== null) {
+        const recoveryMs = Math.max(0, nowMs - this.reconnectStartedAtMs);
+        this.reconnectStartedAtMs = null;
+        this.onTelemetryEvent?.({
+          type: "reconnect_recovered",
+          provider: this.provider,
+          durationMs: recoveryMs,
+          message: "WebSocket session reconnected",
+          meta: { includeHistoryFallback: Boolean(options.includeHistoryFallback) },
+        });
+      } else if (this.connectStartedAtMs !== null) {
+        const connectMs = Math.max(0, nowMs - this.connectStartedAtMs);
+        this.connectStartedAtMs = null;
+        this.onTelemetryEvent?.({
+          type: "session_connected",
+          provider: this.provider,
+          durationMs: connectMs,
+          message: "Gemini Live connected",
+        });
+      }
     } catch (err) {
       if (options.isReconnect && this.resumptionHandle) {
         // Resumption handle may have expired; clear it so next attempt falls back to history recap
@@ -332,10 +402,25 @@ export class GeminiLiveAdapter implements VoiceAdapter {
           return;
         }
       }
+      if (this.reconnectStartedAtMs !== null) {
+        const failedAfterMs = Math.max(0, performance.now() - this.reconnectStartedAtMs);
+        this.reconnectStartedAtMs = null;
+        this.onTelemetryEvent?.({
+          type: "reconnect_failed",
+          provider: this.provider,
+          durationMs: failedAfterMs,
+          message: error.message,
+        });
+      }
       await this.cleanupResources();
       if (seq === this.connectSeq) {
         this.setStatus("error");
         this.onError?.(error);
+        this.onTelemetryEvent?.({
+          type: "session_error",
+          provider: this.provider,
+          message: error.message,
+        });
       }
       throw error;
     }
@@ -365,6 +450,19 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     const attempt = this.reconnectAttempts;
     const delayMs = RECONNECT_DELAYS_MS[attempt] ?? 3000;
     this.reconnectAttempts = attempt + 1;
+    if (this.reconnectStartedAtMs === null) {
+      this.reconnectStartedAtMs = performance.now();
+    }
+    this.onTelemetryEvent?.({
+      type: "reconnect_start",
+      provider: this.provider,
+      message: reason ?? "Unexpected WebSocket closure",
+      meta: {
+        attempt: attempt + 1,
+        delayMs,
+        code: code ?? null,
+      },
+    });
     this.setStatus("reconnecting");
 
     if (this.session) {
@@ -401,8 +499,14 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     this.connectSeq++;
     this.manualDisconnect = true;
     this.clearReconnectTimer();
+    this.reconnectStartedAtMs = null;
     await this.cleanupResources();
     this.setStatus("disconnected");
+    this.onTelemetryEvent?.({
+      type: "session_disconnected",
+      provider: this.provider,
+      message: "Manual disconnect",
+    });
   }
 
   async sendText(text: string): Promise<void> {
@@ -413,7 +517,15 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       throw new Error("Gemini Live session is not connected.");
     }
 
+    const interruptStartMs = performance.now();
     this.audioPlayer?.interrupt();
+    this.onTelemetryEvent?.({
+      type: "barge_in",
+      provider: this.provider,
+      durationMs: Math.max(0, performance.now() - interruptStartMs),
+      message: "Client text turn interrupted audio playback",
+      meta: { source: "client_send_text" },
+    });
     this.flushPendingUserTranscript();
     this.flushPendingAssistantTranscript();
     this.emotionEmittedThisTurn = null;
@@ -428,7 +540,10 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       source: "text",
     });
 
-    this.pendingLatencyStartMs = performance.now();
+    const nowMs = performance.now();
+    this.pendingLatencyStartMs = nowMs;
+    this.pendingTurnStartMs = nowMs;
+    this.ttfaRecordedForTurn = false;
 
     this.session.sendClientContent({
       turns: [{ role: "user", parts: [{ text: trimmed }] }],
@@ -442,6 +557,15 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       return;
     }
     this.emotionEmittedThisTurn = null;
+    const nowMs = performance.now();
+    this.pendingLatencyStartMs = nowMs;
+    this.pendingTurnStartMs = nowMs;
+    this.ttfaRecordedForTurn = false;
+    this.onTelemetryEvent?.({
+      type: "silence_nudge",
+      provider: this.provider,
+      message: "System silence nudge sent",
+    });
     this.session.sendClientContent({
       turns: [{ role: "user", parts: [{ text: trimmed }] }],
       turnComplete: true,
@@ -470,7 +594,10 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     }
 
     if (!wasMuted && muted && this._status === "connected" && this.session) {
-      this.pendingLatencyStartMs = performance.now();
+      const nowMs = performance.now();
+      this.pendingLatencyStartMs = nowMs;
+      this.pendingTurnStartMs = nowMs;
+      this.ttfaRecordedForTurn = false;
       try {
         this.session.sendRealtimeInput({ audioStreamEnd: true });
       } catch {
@@ -546,10 +673,20 @@ export class GeminiLiveAdapter implements VoiceAdapter {
 
     if (serverContent) {
       if (serverContent.interrupted) {
+        const interruptStartMs = performance.now();
         this.audioPlayer?.interrupt();
+        this.onTelemetryEvent?.({
+          type: "barge_in",
+          provider: this.provider,
+          durationMs: Math.max(0, performance.now() - interruptStartMs),
+          message: "Server barge-in interrupted playback",
+          meta: { source: "server_interrupted" },
+        });
         this.flushPendingAssistantTranscript();
         this.emotionEmittedThisTurn = null;
         this.pendingLatencyStartMs = null;
+        this.pendingTurnStartMs = null;
+        this.ttfaRecordedForTurn = false;
       }
 
       if (serverContent.inputTranscription) {
@@ -563,7 +700,10 @@ export class GeminiLiveAdapter implements VoiceAdapter {
           } else {
             this.pendingUserTranscriptText += chunk;
           }
-          this.pendingLatencyStartMs = performance.now();
+          const nowMs = performance.now();
+          this.pendingLatencyStartMs = nowMs;
+          this.pendingTurnStartMs = nowMs;
+          this.ttfaRecordedForTurn = false;
         }
 
         if (this.pendingUserTranscriptId && this.pendingUserTranscriptText) {
@@ -578,6 +718,14 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         }
 
         if (finished) {
+          const trimmedInput = this.pendingUserTranscriptText.trim();
+          if (!/[\p{L}\p{N}]/u.test(trimmedInput)) {
+            this.onTelemetryEvent?.({
+              type: "vad_false_trigger",
+              provider: this.provider,
+              message: trimmedInput || "(empty)",
+            });
+          }
           this.pendingUserTranscriptId = null;
           this.pendingUserTranscriptText = "";
         }
@@ -628,6 +776,18 @@ export class GeminiLiveAdapter implements VoiceAdapter {
           ) {
             this.flushPendingUserTranscript();
             this.recordFirstOutputLatency();
+            if (this.pendingTurnStartMs !== null && !this.ttfaRecordedForTurn) {
+              this.ttfaRecordedForTurn = true;
+              this.onTelemetryEvent?.({
+                type: "ttfa",
+                provider: this.provider,
+                durationMs: Math.max(
+                  0,
+                  performance.now() - this.pendingTurnStartMs
+                ),
+                message: "First audio chunk received",
+              });
+            }
             this.audioPlayer?.enqueueBase64Pcm16(part.inlineData.data);
           }
         }
@@ -636,12 +796,26 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       if (serverContent.turnComplete) {
         this.flushPendingUserTranscript();
         this.flushPendingAssistantTranscript();
+        if (this.pendingTurnStartMs !== null) {
+          this.onTelemetryEvent?.({
+            type: "turn_latency",
+            provider: this.provider,
+            durationMs: Math.max(0, performance.now() - this.pendingTurnStartMs),
+            message: "Model turn complete",
+          });
+          this.pendingTurnStartMs = null;
+          this.ttfaRecordedForTurn = false;
+        }
         this.emotionEmittedThisTurn = null;
       }
     }
 
     const functionCalls = message.toolCall?.functionCalls;
     if (functionCalls && functionCalls.length > 0 && this.session) {
+      const toolStartMs = performance.now();
+      let emotionCallMeta:
+        | { emotion: string; deduplicated: boolean }
+        | undefined;
       const functionResponses: FunctionResponse[] = [];
 
       for (const call of functionCalls) {
@@ -663,6 +837,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
                 timestamp: Date.now(),
               });
             }
+            emotionCallMeta = { emotion: rawEmotion, deduplicated: isDuplicate };
             functionResponses.push({
               id: call.id,
               name: call.name,
@@ -695,6 +870,15 @@ export class GeminiLiveAdapter implements VoiceAdapter {
 
       try {
         this.session.sendToolResponse({ functionResponses });
+        if (emotionCallMeta) {
+          this.onTelemetryEvent?.({
+            type: "emotion_tool",
+            provider: this.provider,
+            durationMs: Math.max(0, performance.now() - toolStartMs),
+            message: `set_emotion(${emotionCallMeta.emotion})`,
+            meta: emotionCallMeta,
+          });
+        }
       } catch {
         // Ignore send failures if socket closed concurrently
       }
@@ -762,6 +946,8 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     this.flushPendingUserTranscript();
     this.flushPendingAssistantTranscript();
     this.pendingLatencyStartMs = null;
+    this.pendingTurnStartMs = null;
+    this.ttfaRecordedForTurn = false;
 
     if (this.session) {
       const s = this.session;
