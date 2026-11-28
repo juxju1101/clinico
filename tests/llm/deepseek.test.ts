@@ -163,3 +163,49 @@ describe("DeepSeek configuration and provider choice", () => {
     assert.throws(() => createLlmFromEnv({ LLM_PROVIDER: "gemini" }), (e: unknown) => e instanceof LlmConfigError && e.message.includes("GEMINI_API_KEY"));
   });
 });
+
+describe("DeepSeek plain-text chat (B3.2)", () => {
+  const chatOf = async (cfg: DeepSeekConfig = config) => {
+    let body: Record<string, any> = {}; // eslint-disable-line @typescript-eslint/no-explicit-any -- raw request body
+    const { createDeepSeekChat } = await import("../../src/modules/llm/deepseek");
+    const chat = createDeepSeekChat(cfg, {
+      fetchImpl: async (_u, init) => {
+        body = JSON.parse(String(init?.body));
+        return ok("Hello, I've had this cough for a week.", { usage: { prompt_tokens: 900, completion_tokens: 12, prompt_cache_hit_tokens: 850 } });
+      },
+    });
+    const messages = [
+      { role: "system" as const, content: "You are a patient." },
+      { role: "user" as const, content: "Hi, what brings you in?" },
+    ];
+    const reply = await chat.chat(messages);
+    return { body, reply, messages };
+  };
+
+  test("sends the history as-is, in text mode: no response_format and no schema", async () => {
+    const { body, messages } = await chatOf();
+    assert.deepEqual(body.messages, messages);
+    assert.equal(body.response_format, undefined);
+    assert.ok(!JSON.stringify(body).includes("JSON Schema"));
+    assert.equal(body.max_tokens, 2048, "a conversational reply budget");
+  });
+
+  test("returns the reply text with usage, including cache hits", async () => {
+    const { reply } = await chatOf();
+    assert.equal(reply.content, "Hello, I've had this cough for a week.");
+    assert.equal(reply.usage?.cachedTokens, 850);
+  });
+
+  test("honours the thinking setting", async () => {
+    assert.deepEqual((await chatOf()).body.thinking, { type: "disabled" });
+    const low = await chatOf({ ...config, thinking: "low" });
+    assert.deepEqual(low.body.thinking, { type: "enabled" });
+    assert.equal(low.body.reasoning_effort, "low");
+  });
+
+  test("errors are classified and redacted exactly as for JSON calls", async () => {
+    const { createDeepSeekChat } = await import("../../src/modules/llm/deepseek");
+    const chat = createDeepSeekChat(config, { fetchImpl: async () => fail(401, `bad key ${KEY}`) });
+    await assert.rejects(chat.chat([{ role: "user", content: "hi" }]), (e: unknown) => e instanceof LlmError && !e.retryable && !e.message.includes(KEY));
+  });
+});

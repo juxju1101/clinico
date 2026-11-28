@@ -1,4 +1,4 @@
-import { LlmConfigError, LlmError, type LlmClient, type LlmRequest, type LlmResponse } from "./types";
+import { LlmConfigError, LlmError, type ChatClient, type ChatMessage, type LlmClient, type LlmRequest, type LlmResponse } from "./types";
 import { parseRetryAfterHeader, redact } from "./gemini";
 import { toGeminiSchema } from "./schema";
 
@@ -66,93 +66,126 @@ export function createDeepSeekClient(config: DeepSeekConfig, options: DeepSeekCl
   const maxTokens = options.maxOutputTokens ?? DEEPSEEK_MAX_OUTPUT_TOKENS;
 
   return {
-    async complete(request: LlmRequest): Promise<LlmResponse> {
-      const body = {
+    complete(request: LlmRequest): Promise<LlmResponse> {
+      return postChatCompletion(config, fetchImpl, {
         model: config.model,
         messages: [
           { role: "system", content: deepSeekSystemMessage(request) },
           { role: "user", content: request.user },
         ],
         response_format: { type: "json_object" },
-        thinking: { type: config.thinking === "none" ? "disabled" : "enabled" },
-        ...(config.thinking === "none" ? {} : { reasoning_effort: config.thinking }),
+        ...thinkingFields(config),
         temperature,
         max_tokens: maxTokens,
         stream: false,
-      };
-
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), config.timeoutMs);
-      try {
-        let response: Response;
-        try {
-          response = await fetchImpl("https://api.deepseek.com/chat/completions", {
-            method: "POST",
-            headers: { Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json" },
-            body: JSON.stringify(body),
-            signal: controller.signal,
-          });
-        } catch (error) {
-          const timedOut = error instanceof Error && error.name === "AbortError";
-          const detail = error instanceof Error ? error.message : String(error);
-          throw new LlmError(
-            timedOut ? `DeepSeek request timed out after ${config.timeoutMs} ms` : `DeepSeek network error: ${redact(detail, config.apiKey)}`,
-            true
-          );
-        }
-
-        if (!response.ok) {
-          let message = "";
-          try {
-            const errBody = (await response.json()) as { error?: { message?: unknown } };
-            if (typeof errBody.error?.message === "string") message = redact(errBody.error.message.slice(0, 300), config.apiKey);
-          } catch {
-            // no body
-          }
-          const retryable = response.status === 408 || response.status === 429 || response.status >= 500;
-          throw new LlmError(
-            `DeepSeek returned HTTP ${response.status}${message ? `: ${message}` : ""}`,
-            retryable,
-            response.status,
-            parseRetryAfterHeader(response.headers.get("retry-after"))
-          );
-        }
-
-        let data: DeepSeekResponse;
-        try {
-          data = (await response.json()) as DeepSeekResponse;
-        } catch {
-          throw new LlmError("DeepSeek returned a body that is not JSON", true, response.status);
-        }
-
-        const choice = data.choices?.[0];
-        if (choice?.finish_reason === "content_filter") {
-          throw new LlmError("DeepSeek stopped the response: content_filter", false);
-        }
-        if (choice?.finish_reason === "insufficient_system_resource") {
-          throw new LlmError("DeepSeek stopped the response: insufficient_system_resource", true);
-        }
-        const usage = data.usage;
-        return {
-          content: typeof choice?.message?.content === "string" ? choice.message.content : "",
-          model: data.model ?? config.model,
-          // Map to the shared vocabulary: "length" means the output limit was hit.
-          finishReason: choice?.finish_reason === "length" ? "MAX_TOKENS" : choice?.finish_reason === "stop" ? "STOP" : choice?.finish_reason,
-          usage: usage
-            ? {
-                promptTokens: usage.prompt_tokens,
-                outputTokens: usage.completion_tokens,
-                thinkingTokens: usage.completion_tokens_details?.reasoning_tokens ?? 0,
-                cachedTokens: usage.prompt_cache_hit_tokens ?? usage.prompt_tokens_details?.cached_tokens ?? 0,
-                totalTokens: usage.total_tokens,
-              }
-            : undefined,
-        };
-      } finally {
-        clearTimeout(timer);
-      }
+      });
     },
   };
+}
+
+/** Default reply budget for plain-text conversation turns. */
+export const DEEPSEEK_CHAT_MAX_TOKENS = 2_048;
+
+/**
+ * Plain-text conversation: the full message history goes in, one reply comes
+ * out. No JSON mode and no schema. Same endpoint, errors, redaction and usage
+ * reporting as the JSON client.
+ */
+export function createDeepSeekChat(config: DeepSeekConfig, options: DeepSeekClientOptions = {}): ChatClient {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const temperature = options.temperature ?? 0.8;
+  const maxTokens = options.maxOutputTokens ?? DEEPSEEK_CHAT_MAX_TOKENS;
+  return {
+    chat(messages: ChatMessage[]): Promise<LlmResponse> {
+      return postChatCompletion(config, fetchImpl, {
+        model: config.model,
+        messages,
+        ...thinkingFields(config),
+        temperature,
+        max_tokens: maxTokens,
+        stream: false,
+      });
+    },
+  };
+}
+
+function thinkingFields(config: DeepSeekConfig): Record<string, unknown> {
+  return config.thinking === "none"
+    ? { thinking: { type: "disabled" } }
+    : { thinking: { type: "enabled" }, reasoning_effort: config.thinking };
+}
+
+async function postChatCompletion(config: DeepSeekConfig, fetchImpl: typeof fetch, body: Record<string, unknown>): Promise<LlmResponse> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), config.timeoutMs);
+  try {
+    let response: Response;
+    try {
+      response = await fetchImpl("https://api.deepseek.com/chat/completions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+    } catch (error) {
+      const timedOut = error instanceof Error && error.name === "AbortError";
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new LlmError(
+        timedOut ? `DeepSeek request timed out after ${config.timeoutMs} ms` : `DeepSeek network error: ${redact(detail, config.apiKey)}`,
+        true
+      );
+    }
+
+    if (!response.ok) {
+      let message = "";
+      try {
+        const errBody = (await response.json()) as { error?: { message?: unknown } };
+        if (typeof errBody.error?.message === "string") message = redact(errBody.error.message.slice(0, 300), config.apiKey);
+      } catch {
+        // no body
+      }
+      const retryable = response.status === 408 || response.status === 429 || response.status >= 500;
+      throw new LlmError(
+        `DeepSeek returned HTTP ${response.status}${message ? `: ${message}` : ""}`,
+        retryable,
+        response.status,
+        parseRetryAfterHeader(response.headers.get("retry-after"))
+      );
+    }
+
+    let data: DeepSeekResponse;
+    try {
+      data = (await response.json()) as DeepSeekResponse;
+    } catch {
+      throw new LlmError("DeepSeek returned a body that is not JSON", true, response.status);
+    }
+
+    const choice = data.choices?.[0];
+    if (choice?.finish_reason === "content_filter") {
+      throw new LlmError("DeepSeek stopped the response: content_filter", false);
+    }
+    if (choice?.finish_reason === "insufficient_system_resource") {
+      throw new LlmError("DeepSeek stopped the response: insufficient_system_resource", true);
+    }
+    const usage = data.usage;
+    return {
+      content: typeof choice?.message?.content === "string" ? choice.message.content : "",
+      model: data.model ?? config.model,
+      // Map to the shared vocabulary: "length" means the output limit was hit.
+      finishReason: choice?.finish_reason === "length" ? "MAX_TOKENS" : choice?.finish_reason === "stop" ? "STOP" : choice?.finish_reason,
+      usage: usage
+        ? {
+            promptTokens: usage.prompt_tokens,
+            outputTokens: usage.completion_tokens,
+            thinkingTokens: usage.completion_tokens_details?.reasoning_tokens ?? 0,
+            cachedTokens: usage.prompt_cache_hit_tokens ?? usage.prompt_tokens_details?.cached_tokens ?? 0,
+            totalTokens: usage.total_tokens,
+          }
+        : undefined,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 interface DeepSeekResponse {

@@ -21,11 +21,16 @@ export async function completeWithRetry(
   request: LlmRequest,
   options: RetryOptions
 ): Promise<LlmResponse> {
+  return withTransientRetry(() => client.complete(request), options);
+}
+
+/** The same policy for any call: transient LlmErrors retry with backoff, everything else is thrown. */
+export async function withTransientRetry<T>(call: () => Promise<T>, options: RetryOptions): Promise<T> {
   const base = options.baseDelayMs ?? 500;
   const cap = options.maxDelayMs ?? 30_000;
   for (let retry = 0; ; retry++) {
     try {
-      return await client.complete(request);
+      return await call();
     } catch (error) {
       if (!(error instanceof LlmError) || !error.retryable || retry >= options.maxRetries) {
         throw error;

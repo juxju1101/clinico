@@ -53,6 +53,17 @@ export class LlmError extends Error {
   }
 }
 
+/** One message in a plain-text conversation (no JSON mode, no schema). */
+export interface ChatMessage {
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+
+/** A conversational text client: the whole history goes in, one reply comes out. */
+export interface ChatClient {
+  chat(messages: ChatMessage[]): Promise<LlmResponse>;
+}
+
 /** Missing or malformed configuration. Never retried. */
 export class LlmConfigError extends Error {
   constructor(message: string) {

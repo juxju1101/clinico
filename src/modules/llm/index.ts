@@ -1,5 +1,5 @@
-export { LlmConfigError, LlmError, type LlmClient, type LlmRequest, type LlmResponse, type LlmUsage } from "./types";
-export { completeWithRetry, DEFAULT_MAX_RETRIES, realSleep, type RetryOptions } from "./retry";
+export { LlmConfigError, LlmError, type ChatClient, type ChatMessage, type LlmClient, type LlmRequest, type LlmResponse, type LlmUsage } from "./types";
+export { completeWithRetry, withTransientRetry, DEFAULT_MAX_RETRIES, realSleep, type RetryOptions } from "./retry";
 export { toGeminiSchema } from "./schema";
 export {
   createGeminiClient,
@@ -15,6 +15,7 @@ export {
 } from "./gemini";
 export { convertWithReport, type ConversionReport, type DroppedConstraint } from "./schema";
 export {
+  createDeepSeekChat,
   createDeepSeekClient,
   deepSeekSystemMessage,
   describeDeepSeekConfig,
