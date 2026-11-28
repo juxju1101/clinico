@@ -94,6 +94,8 @@ export interface FactSheetPanelProps {
   revealAll?: boolean;
   /** Backwards-compatible alias for revealAll. */
   showUnrevealedDetails?: boolean;
+  /** Hides the top panel header when embedded inside a parent section header. */
+  hideHeader?: boolean;
   className?: string;
 }
 
@@ -102,6 +104,7 @@ export function FactSheetPanel({
   revealedFactIds,
   revealAll = false,
   showUnrevealedDetails = false,
+  hideHeader = false,
   className,
 }: FactSheetPanelProps) {
   const showAll = revealAll || showUnrevealedDetails;
@@ -125,17 +128,16 @@ export function FactSheetPanel({
 
   return (
     <div className={cn("flex flex-col", className)}>
-      <div className="flex items-baseline justify-between border-b border-[var(--border-hairline)] pb-3">
-        <div className="flex items-center gap-2">
-          <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-primary)]" />
+      {!hideHeader && (
+        <div className="flex items-baseline justify-between border-b border-[var(--border-hairline)] pb-2.5">
           <h3 className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-secondary)]">
             Anamnesis Findings
           </h3>
+          <span className="font-mono text-xs tabular-nums text-[var(--accent-primary)]">
+            {revealedCount}/{facts.length} discovered
+          </span>
         </div>
-        <span className="font-mono text-xs tabular-nums text-[var(--accent-primary)]">
-          {revealedCount}/{facts.length} discovered
-        </span>
-      </div>
+      )}
 
       <div className="flex flex-col divide-y divide-[var(--border-hairline)] border-b border-[var(--border-hairline)]">
         {groupedDomains.map(({ domain, facts: domainFacts }) => {

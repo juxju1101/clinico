@@ -238,16 +238,10 @@ export function buildLoadedCase(
       spo2: rawVitals?.spo2 != null ? `${rawVitals.spo2}%` : "Pending triage",
     },
     allergies:
-      onFileAllergies.length > 0
-        ? onFileAllergies.join(", ")
-        : "Ask during anamnesis",
-    priorHistory:
-      onFilePmh.length > 0 ? onFilePmh : ["Gather during clinical interview"],
-    medicationsOnFile:
-      onFileMeds.length > 0
-        ? onFileMeds
-        : ["Confirm current medications with patient"],
-    triageNote: `${intervieweeNote}${doc.studentBrief.referralReason}`,
+      onFileAllergies.length > 0 ? onFileAllergies.join(", ") : "",
+    priorHistory: onFilePmh,
+    medicationsOnFile: onFileMeds,
+    triageNote: intervieweeNote ? intervieweeNote.trim() : "",
   };
 
   const openingLine =

@@ -7,7 +7,12 @@ import {
   groupFactsByDomain,
   resolveFactDomain,
 } from "../src/components/ui/FactSheetPanel";
-import { formatChartDemographics } from "../src/components/ui/PatientChartModal";
+import {
+  PatientChartModal,
+  formatChartDemographics,
+} from "../src/components/ui/PatientChartModal";
+import { ROLE_PATIENTS } from "../src/lib/clinical-presets";
+import { resolveIcd10Diagnosis } from "../src/lib/icd10";
 import type { FactItem } from "../src/types/patient";
 
 function makeFact(overrides: Partial<FactItem> & { id: string }): FactItem {
@@ -134,5 +139,174 @@ describe("FactSheetPanel Fog of War", () => {
     assert.match(html, /No chest pain reported/);
     assert.match(html, /No, my chest does not hurt at all\./);
     assert.match(html, /Missed/);
+  });
+});
+
+describe("resolveIcd10Diagnosis", () => {
+  it("resolves clinical diagnoses to ICD-10-CM codes and canonical English Wikipedia URLs", () => {
+    const cases: Array<[string, string, string]> = [
+      [
+        "Primary hypertension (diagnosed 2020)",
+        "I10",
+        "https://en.wikipedia.org/wiki/Hypertension",
+      ],
+      [
+        "Hyperlipidemia (last lab panel >2 yrs ago)",
+        "E78.5",
+        "https://en.wikipedia.org/wiki/Hyperlipidemia",
+      ],
+      [
+        "Type 2 diabetes mellitus",
+        "E11.9",
+        "https://en.wikipedia.org/wiki/Type_2_diabetes",
+      ],
+      ["Asthma", "J45.909", "https://en.wikipedia.org/wiki/Asthma"],
+      [
+        "Major depressive disorder",
+        "F32.9",
+        "https://en.wikipedia.org/wiki/Major_depressive_disorder",
+      ],
+      [
+        "Atrial fibrillation",
+        "I48.91",
+        "https://en.wikipedia.org/wiki/Atrial_fibrillation",
+      ],
+      [
+        "Benign prostatic hyperplasia",
+        "N40.0",
+        "https://en.wikipedia.org/wiki/Benign_prostatic_hyperplasia",
+      ],
+      [
+        "Mild lumbar strain (2021), resolved conservatively",
+        "S39.012A",
+        "https://en.wikipedia.org/wiki/Low_back_pain",
+      ],
+      [
+        "Mild viral upper respiratory infection 1 week ago",
+        "J06.9",
+        "https://en.wikipedia.org/wiki/Upper_respiratory_tract_infection",
+      ],
+      [
+        "Borderline elevated BMI noted at occupational physical (2023)",
+        "E66.3",
+        "https://en.wikipedia.org/wiki/Overweight",
+      ],
+    ];
+
+    for (const [entry, expectedCode, expectedUrl] of cases) {
+      const resolved = resolveIcd10Diagnosis(entry);
+      assert.ok(resolved, `Expected resolution for "${entry}"`);
+      assert.equal(resolved.code, expectedCode);
+      assert.equal(resolved.wikipediaUrl, expectedUrl);
+    }
+  });
+
+  it("returns null for non-diagnosis administrative and negative notes", () => {
+    const nonDiagnoses = [
+      "No prior hospitalizations documented",
+      "None documented",
+      "No known drug allergies (NKDA)",
+      "Immunizations up to date",
+      "Recent normal CBC & thyroid panel via GP (last month)",
+      "Sedentary desk-based occupation (>9 hrs/day)",
+      "No prior psychiatric inpatient history",
+      "Gather during clinical interview",
+      "",
+    ];
+
+    for (const entry of nonDiagnoses) {
+      assert.equal(
+        resolveIcd10Diagnosis(entry),
+        null,
+        `Expected null for non-diagnosis "${entry}"`
+      );
+    }
+  });
+});
+
+describe("PatientChartModal layout and ICD-10 integration", () => {
+  it("places Past Medical History at the top before Vitals/Medications/Allergies and separates On-File vs Interrogation Findings", () => {
+    const html = renderToStaticMarkup(
+      createElement(PatientChartModal, {
+        open: true,
+        onClose: () => {},
+        profile: ROLE_PATIENTS["emergency-physician"],
+        difficulty: 6,
+        facts: [
+          makeFact({
+            id: "anamnesis-1",
+            category: "hpi",
+            label: "Chest pressure radiating to left arm",
+            detail: "It started spreading into my left shoulder.",
+          }),
+          makeFact({
+            id: "anamnesis-2",
+            category: "red_flag",
+            isCritical: true,
+            label: "Diaphoresis at rest",
+            detail: "I broke out in a cold sweat.",
+          }),
+        ],
+        revealedFactIds: ["anamnesis-1"],
+        mode: "live",
+      })
+    );
+
+    const onFileIdx = html.indexOf("01 // On-File Medical History");
+    const pmhIdx = html.indexOf("Past Medical History");
+    const vitalsIdx = html.indexOf("Vital signs");
+    const medsIdx = html.indexOf("Medications on File");
+    const allergiesIdx = html.indexOf("Allergies");
+    const interrogationIdx = html.indexOf("02 // Interrogation Findings");
+
+    assert.ok(onFileIdx !== -1);
+    assert.ok(pmhIdx > onFileIdx);
+    assert.ok(pmhIdx < vitalsIdx, "PMH must appear above Vitals");
+    assert.ok(vitalsIdx < medsIdx);
+    assert.ok(medsIdx < allergiesIdx);
+    assert.ok(
+      interrogationIdx > allergiesIdx,
+      "Interrogation Findings must appear after On-File Medical History"
+    );
+
+    // ICD-10 pills and Wikipedia links rendered for diagnoses
+    assert.match(html, />I10</);
+    assert.match(html, />E78\.5</);
+    assert.match(
+      html,
+      /href="https:\/\/en\.wikipedia\.org\/wiki\/Hypertension"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/
+    );
+    assert.match(
+      html,
+      /href="https:\/\/en\.wikipedia\.org\/wiki\/Hyperlipidemia"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/
+    );
+
+    // Fog of War preserved in Interrogation Findings
+    assert.match(html, /1\/2 discovered/);
+    assert.match(html, /Chest pressure radiating to left arm/);
+    assert.doesNotMatch(html, /Diaphoresis at rest/);
+  });
+
+  it("renders non-diagnosis PMH notes without ICD-10 or Wiki links and handles empty lists cleanly", () => {
+    const profile = {
+      ...ROLE_PATIENTS["psychiatrist"],
+      chart: {
+        ...ROLE_PATIENTS["psychiatrist"].chart,
+        priorHistory: ["No prior psychiatric inpatient history"],
+        medicationsOnFile: [],
+      },
+    };
+
+    const html = renderToStaticMarkup(
+      createElement(PatientChartModal, {
+        open: true,
+        onClose: () => {},
+        profile,
+      })
+    );
+
+    assert.match(html, /No prior psychiatric inpatient history/);
+    assert.doesNotMatch(html, /en\.wikipedia\.org/);
+    assert.match(html, /None on file/);
   });
 });
