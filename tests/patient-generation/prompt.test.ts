@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { buildGenerationPrompt, GENERATION_PROMPT_VERSION } from "../../src/modules/patient-generation/prompt";
-import { difficultyTargets } from "../../src/modules/patient-generation/difficulty";
+import { difficultyGuideline } from "../../src/modules/patient-generation/difficulty";
 import type { GenerationRequest } from "../../src/modules/patient-generation/request";
 
 const student: GenerationRequest = { mode: "student", department: "ER", difficulty: 5 };
@@ -98,16 +98,38 @@ describe("caching-friendly prompt structure", () => {
 });
 
 describe("difficulty guidance", () => {
-  test("bands get harder as difficulty rises", () => {
-    const easy = difficultyTargets(1);
-    const hard = difficultyTargets(10);
-    assert.ok(easy.band.includes("clear"));
-    assert.ok(hard.band.includes("highly guarded"));
-    assert.notEqual(easy.factCount, hard.factCount);
+  test("three qualitative bands: 1-3, 4-6, 7-10", () => {
+    for (const d of [1, 2, 3]) assert.ok(difficultyGuideline(d).startsWith("typical symptoms"), `d${d}`);
+    for (const d of [4, 5, 6]) assert.ok(difficultyGuideline(d).startsWith("some ambiguity"), `d${d}`);
+    for (const d of [7, 8, 9, 10]) assert.ok(difficultyGuideline(d).startsWith("complex or atypical"), `d${d}`);
   });
 
-  test("the prompt carries the fact target for the requested difficulty", () => {
-    const p = buildGenerationPrompt({ ...student, difficulty: 9 });
-    assert.ok(p.user.includes(difficultyTargets(9).factCount));
+  test("the prompt carries the band for the requested difficulty", () => {
+    assert.ok(buildGenerationPrompt({ ...student, difficulty: 2 }).user.includes("At this level: typical symptoms"));
+    assert.ok(buildGenerationPrompt({ ...student, difficulty: 9 }).user.includes("At this level: complex or atypical"));
+  });
+
+  test("no fixed fact counts or disclosure percentages are sent", () => {
+    for (const d of [1, 5, 10]) {
+      const p = buildGenerationPrompt({ ...student, difficulty: d });
+      const text = p.system + p.user;
+      assert.ok(!/\d+%/.test(text), `difficulty ${d} contains a percentage`);
+      assert.ok(!/about \d+ facts|acceptable range/.test(text), `difficulty ${d} contains a fact-count target`);
+    }
+  });
+
+  test("lower difficulty never asks for a less complete history", () => {
+    const system = buildGenerationPrompt({ ...student, difficulty: 1 }).system;
+    assert.ok(system.includes("not how complete it is"));
+    assert.ok(system.includes("always write a complete, realistic history"));
+  });
+
+  test("requested age and behaviour are binding at every level", () => {
+    assert.ok(buildGenerationPrompt(student).system.includes("Requested age and behaviour apply at every level"));
+    for (const d of [1, 10]) {
+      const p = buildGenerationPrompt({ mode: "teacher", department: "GP", difficulty: d, ageGroup: "child", age: 8, behaviours: ["reserved"] });
+      assert.ok(p.user.includes("Exact age (required): 8."));
+      assert.ok(p.user.includes('"reserved"'));
+    }
   });
 });

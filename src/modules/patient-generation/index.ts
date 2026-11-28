@@ -6,7 +6,7 @@ export {
   type GenerationRequest,
 } from "./request";
 export { buildGenerationPrompt, GENERATION_PROMPT_VERSION, type GenerationPrompt } from "./prompt";
-export { checkDifficulty, difficultyTargets, DIFFICULTY_TOLERANCE, measureDifficulty, type DifficultyMeasure } from "./difficulty";
+export { checkDifficulty, difficultyGuideline, DIFFICULTY_TOLERANCE, measureDifficulty, type DifficultyMeasure } from "./difficulty";
 export { checkPreferences, coverage, keyWords } from "./preferences";
 export { stampProvenance } from "./provenance";
 export { toStudentView, type StudentView } from "./projection";

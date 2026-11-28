@@ -1,4 +1,4 @@
-import { difficultyTargets } from "./difficulty";
+import { difficultyGuideline } from "./difficulty";
 import { patientCaseFormatRules } from "./format-rules";
 import { formatRetryFeedback, type RetryContext } from "./feedback";
 import { AGE_GROUP_RANGES, type GenerationRequest } from "./request";
@@ -9,7 +9,7 @@ import { AGE_GROUP_RANGES, type GenerationRequest } from "./request";
  * patient-agent prompt, which will be written in B3 to play the case.
  */
 
-export const GENERATION_PROMPT_VERSION = "b2-prompt-3";
+export const GENERATION_PROMPT_VERSION = "b2-prompt-4";
 
 export interface GenerationPrompt {
   system: string;
@@ -33,22 +33,20 @@ Speakers
 - Match vocabulary to the speaker's age. Do not infer communication ability from age alone.
 
 Difficulty
-- Show difficulty in the structure: more facts, more hidden or pressed facts, unknown answers, prerequisites (afterFactIds) and a more guarded speaker.
+- Difficulty changes how hard the history is to obtain, not how complete it is: always write a complete, realistic history. Requested age and behaviour apply at every level.
 
-Requested values in the user message are mandatory; choose everything else realistically. Use no real names of people or organisations.`;
+Requested values in the user message are mandatory; choose everything else realistically. No real people or organisations.`;
 
 export function buildGenerationPrompt(
   request: GenerationRequest,
   retry?: RetryContext
 ): GenerationPrompt {
-  const targets = difficultyTargets(request.difficulty);
   const lines: string[] = [];
 
   lines.push(`Mode: ${request.mode}`);
   lines.push(`Department (required): ${request.department}`);
   lines.push(`Difficulty (required): ${request.difficulty} of 10`);
-  lines.push(`  Difficulty targets: ${targets.band}.`);
-  lines.push(`  Structure: ${targets.factCount}; ${targets.askedShare}.`);
+  lines.push(`  At this level: ${difficultyGuideline(request.difficulty)}.`);
 
   if (request.ageGroup !== undefined) {
     const [low, high] = AGE_GROUP_RANGES[request.ageGroup];

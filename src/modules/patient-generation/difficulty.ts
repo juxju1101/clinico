@@ -84,27 +84,13 @@ export function checkDifficulty(
 }
 
 /**
- * Guidance for the generator prompt. These are targets for the model, not the
- * acceptance test. The acceptance test is checkDifficulty.
+ * Qualitative guidance for the generator prompt. It describes how hard the
+ * history is to obtain, never how complete it is: every case keeps a complete,
+ * realistic history. There are no fact-count or percentage targets.
+ * (The acceptance check is still checkDifficulty, a separate concern.)
  */
-export function difficultyTargets(difficulty: number): {
-  factCount: string;
-  askedShare: string;
-  band: string;
-} {
-  const facts = Math.round(2 + (difficulty - 1) * 0.7);
-  const asked = Math.round(((difficulty - 1) / 9) * 80);
-  const band =
-    difficulty <= 3
-      ? "clear, typical symptoms; a cooperative, forthcoming patient; few relevant complications; most facts volunteered or easy to elicit"
-      : difficulty <= 6
-        ? "some atypical or overlapping features; a moderately guarded or distracted patient; several facts that must be asked for; one follow-up needed for some answers"
-        : difficulty <= 8
-          ? "ambiguous or atypical presentation; a guarded or indirect patient; important facts only revealed after several follow-ups; some prerequisite questions; incomplete recall"
-          : "complex, multi-factorial history; a highly guarded, tangential, or emotionally challenging patient; key facts hidden until explicitly asked; partial or unreliable recall; several prerequisites";
-  return {
-    factCount: `about ${facts} facts (acceptable range ${Math.max(2, facts - 1)}-${facts + 2})`,
-    askedShare: `about ${asked}% of facts should need a specific question (when_pressed or explicit_only)`,
-    band,
-  };
+export function difficultyGuideline(difficulty: number): string {
+  if (difficulty <= 3) return "typical symptoms, clear descriptions, straightforward communication";
+  if (difficulty <= 6) return "some ambiguity, additional medical history, follow-up questions needed";
+  return "complex or atypical presentation, communication challenges, incomplete or indirect answers";
 }

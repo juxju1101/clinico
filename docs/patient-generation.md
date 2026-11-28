@@ -88,7 +88,7 @@ Difficulty is a structural score from 1 to 10. It reads the case's structure and
 
 Age and personality type are not inputs. Tests check that changing them leaves the score unchanged.
 
-The prompt gives the model targets for fact count and the share needing questions. The acceptance test is the ±2 check on the score. The targets are not the check.
+The prompt gives only qualitative guidance: 1–3 typical symptoms, clear descriptions and straightforward communication; 4–6 some ambiguity, additional history and follow-up questions; 7–10 complex or atypical presentations, communication challenges and incomplete or indirect answers. It has no fact-count or percentage targets, and it states that difficulty never makes a history less complete. The acceptance check is still the ±2 structural score, which is unchanged and will be revised separately.
 
 ## 6. Provenance and review
 
