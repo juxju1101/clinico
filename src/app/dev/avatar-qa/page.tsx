@@ -141,7 +141,10 @@ export default function AvatarQaPage() {
     const interval = setInterval(() => {
       setTelemetry(getTelemetry());
     }, 66);
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      abortSuiteRef.current = true;
+    };
   }, [getTelemetry]);
 
   // Continuous synthetic speech pulse while a phoneme is held manually.

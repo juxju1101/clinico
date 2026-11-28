@@ -241,21 +241,42 @@ export function useAvatarController(
     avatarRef.current?.setMouthLevel(level);
   }, []);
 
-  const getTelemetry = useCallback((): AvatarTelemetrySnapshot => {
-    const avatar = avatarRef.current;
-    const snap = avatar?.getTelemetrySnapshot?.();
-    return {
+  const telemetryStateRef = useRef({
+    loadState,
+    progress,
+    error,
+    resolvedMood,
+    clampedIntensity,
+    isSpeaking,
+  });
+
+  useEffect(() => {
+    telemetryStateRef.current = {
       loadState,
       progress,
       error,
-      mood: resolvedMood,
-      moodIntensity: clampedIntensity,
-      isSpeaking: snap?.isSpeaking ?? isSpeaking,
+      resolvedMood,
+      clampedIntensity,
+      isSpeaking,
+    };
+  }, [loadState, progress, error, resolvedMood, clampedIntensity, isSpeaking]);
+
+  const getTelemetry = useCallback((): AvatarTelemetrySnapshot => {
+    const avatar = avatarRef.current;
+    const snap = avatar?.getTelemetrySnapshot?.();
+    const state = telemetryStateRef.current;
+    return {
+      loadState: state.loadState,
+      progress: state.progress,
+      error: state.error,
+      mood: state.resolvedMood,
+      moodIntensity: state.clampedIntensity,
+      isSpeaking: snap?.isSpeaking ?? state.isSpeaking,
       mouthLevel: avatar?.level ?? 0,
       activeGesture: snap?.activeGesture ?? null,
       visemes: snap?.visemes ?? {},
     };
-  }, [loadState, progress, error, resolvedMood, clampedIntensity, isSpeaking]);
+  }, []);
 
   return {
     containerRef,
