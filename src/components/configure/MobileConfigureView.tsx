@@ -13,6 +13,7 @@ import {
 import {
   buildSurpriseMeOptions,
   fetchProductionCases,
+  filterPrebuiltCasesForRole,
   loadProductionCaseClient,
   type ProductionCaseEntry,
 } from "@/lib/patient-engine-client";
@@ -38,9 +39,10 @@ export function MobileConfigureView() {
   const [customizer, setCustomizer] = useState<CaseCustomizerState>(
     INITIAL_CUSTOMIZER_STATE
   );
-  const [availableCases, setAvailableCases] = useState<ProductionCaseEntry[]>(
+  const [catalog, setCatalog] = useState<ProductionCaseEntry[]>(
     []
   );
+  const availableCases = filterPrebuiltCasesForRole(catalog, selectedRole.id);
   const [isLaunching, setIsLaunching] = useState(false);
   const [launchKind, setLaunchKind] = useState<"start" | "surprise" | null>(
     null
@@ -48,17 +50,20 @@ export function MobileConfigureView() {
   const [generationProgress, setGenerationProgress] =
     useState<GenerationStreamProgress | null>(null);
   const [launchError, setLaunchError] = useState<string | null>(null);
-  const isLaunchingRef = useRef(false);
+  const launchRequestRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => launchRequestRef.current?.abort(), []);
 
   useEffect(() => {
     void fetchProductionCases().then((cases) => {
-      setAvailableCases(cases);
+      setCatalog(cases);
     });
   }, []);
 
   async function handleStartConsultation() {
-    if (isLaunchingRef.current) return;
-    isLaunchingRef.current = true;
+    if (launchRequestRef.current) return;
+    const launchRequest = new AbortController();
+    launchRequestRef.current = launchRequest;
     setLaunchError(null);
     setIsLaunching(true);
     setLaunchKind("start");
@@ -72,7 +77,6 @@ export function MobileConfigureView() {
             elapsedMs: 0,
           }
     );
-    let navigated = false;
     try {
       const validAge =
         typeof customizer.age === "number" &&
@@ -82,45 +86,54 @@ export function MobileConfigureView() {
           ? customizer.age
           : null;
 
-      const resolvedCaseKey =
-        customizer.selectedCaseKey || availableCases[0]?.key || "";
+      const selectedCase = availableCases.find((entry) => entry.key === customizer.selectedCaseKey);
+      const resolvedCaseKey = selectedCase?.key ?? availableCases[0]?.key;
       const loaded =
-        customizer.mode === "prebuilt" && resolvedCaseKey
-          ? await loadProductionCaseClient(
-              resolvedCaseKey,
-              customizer.selectedPersonalityId || undefined
-            )
+        customizer.mode === "prebuilt"
+          ? (resolvedCaseKey
+              ? await loadProductionCaseClient(
+                  resolvedCaseKey,
+                  selectedCase ? customizer.selectedPersonalityId || undefined : undefined
+                )
+              : null)
           : await generateProductionCaseStream(selectedRole.id, {
               difficulty: customizer.difficulty,
               age: validAge,
               sex: customizer.sex,
+              signal: launchRequest.signal,
               onProgress: setGenerationProgress,
             });
 
+      if (launchRequest.signal.aborted) return;
+      if (!loaded) {
+        setLaunchError(availableCases.length > 0
+          ? "Could not prepare the requested patient. Retry, lower the difficulty, or choose a prebuilt case."
+          : "Could not prepare the requested patient. Retry or lower the difficulty.");
+        return;
+      }
       const params = new URLSearchParams({
         role: selectedRole.id,
-        difficulty: String(loaded?.difficulty ?? customizer.difficulty ?? 5),
+        difficulty: String(loaded.difficulty),
+        caseKey: loaded.key,
+        personalityId: loaded.personalityId,
       });
-      if (loaded) {
-        params.set("caseKey", loaded.key);
-        params.set("personalityId", loaded.personalityId);
-      }
-      navigated = true;
       router.push(`/patient?${params.toString()}`);
     } catch {
       setLaunchError("Unable to launch consultation. Please try again.");
     } finally {
-      if (!navigated) {
-        isLaunchingRef.current = false;
+      launchRequestRef.current = null;
+      if (!launchRequest.signal.aborted) {
         setIsLaunching(false);
         setLaunchKind(null);
+        setGenerationProgress(null);
       }
     }
   }
 
   async function handleSurpriseMe() {
-    if (isLaunchingRef.current) return;
-    isLaunchingRef.current = true;
+    if (launchRequestRef.current) return;
+    const launchRequest = new AbortController();
+    launchRequestRef.current = launchRequest;
     setLaunchError(null);
     setIsLaunching(true);
     setLaunchKind("surprise");
@@ -130,30 +143,35 @@ export function MobileConfigureView() {
       label: "Validating clinical parameters",
       elapsedMs: 0,
     });
-    let navigated = false;
     try {
       const surprise = buildSurpriseMeOptions(selectedRole.id);
       const loaded = await generateProductionCaseStream(selectedRole.id, {
         ...surprise,
+        signal: launchRequest.signal,
         onProgress: setGenerationProgress,
       });
+      if (launchRequest.signal.aborted) return;
+      if (!loaded) {
+        setLaunchError(availableCases.length > 0
+          ? "Could not prepare the requested patient. Retry, lower the difficulty, or choose a prebuilt case."
+          : "Could not prepare the requested patient. Retry or lower the difficulty.");
+        return;
+      }
       const params = new URLSearchParams({
         role: selectedRole.id,
-        difficulty: String(loaded?.difficulty ?? surprise.difficulty ?? 5),
+        difficulty: String(loaded.difficulty),
+        caseKey: loaded.key,
+        personalityId: loaded.personalityId,
       });
-      if (loaded) {
-        params.set("caseKey", loaded.key);
-        params.set("personalityId", loaded.personalityId);
-      }
-      navigated = true;
       router.push(`/patient?${params.toString()}`);
     } catch {
       setLaunchError("Unable to launch Surprise Me consultation. Please try again.");
     } finally {
-      if (!navigated) {
-        isLaunchingRef.current = false;
+      launchRequestRef.current = null;
+      if (!launchRequest.signal.aborted) {
         setIsLaunching(false);
         setLaunchKind(null);
+        setGenerationProgress(null);
       }
     }
   }
@@ -216,11 +234,12 @@ export function MobileConfigureView() {
                     className="group flex w-full items-center justify-between gap-3 py-3.5 text-left transition-colors hover:bg-[var(--bg-surface-hover)]"
                   >
                     <div className="flex min-w-0 items-center gap-3">
-                      <span
+                      <role.icon
+                        aria-hidden="true"
                         className={
                           isSelected
-                            ? "h-[5px] w-[5px] shrink-0 rounded-full bg-[var(--accent-primary)]"
-                            : "h-[5px] w-[5px] shrink-0 rounded-full bg-[var(--dot-subtle)]"
+                            ? "size-5 shrink-0 text-[var(--accent-primary)]"
+                            : "size-5 shrink-0 text-[var(--text-muted)] group-hover:text-[var(--accent-primary)]"
                         }
                       />
                       <div className="min-w-0">

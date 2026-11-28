@@ -99,6 +99,8 @@ export interface VoiceEmotionEvent {
   timestamp: number;
 }
 
+export type MicrophoneStatus = "requesting" | "ready" | "unavailable";
+
 export interface VoiceAdapterCallbacks {
   onTranscript?: (event: VoiceTranscriptEvent) => void;
   onEmotion?: (event: VoiceEmotionEvent) => void;
@@ -116,6 +118,7 @@ export interface VoiceAdapterCallbacks {
     }
   ) => void;
   onStatusChange?: (status: VoiceStatus) => void;
+  onMicrophoneStatusChange?: (status: MicrophoneStatus) => void;
   onError?: (error: Error) => void;
 }
 

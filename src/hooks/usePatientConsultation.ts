@@ -147,10 +147,14 @@ export function usePatientConsultation() {
   const [sessionRevision, setSessionRevision] = useState(0);
 
   const storedSession = useMemo(() => {
-    if (!isHydrated || !sessionIdParam) return undefined;
+    if (!isHydrated) return undefined;
     void sessionRevision;
-    return getChatSessionById(sessionIdParam);
-  }, [isHydrated, sessionIdParam, sessionRevision]);
+    const entry = window.history.state?.clinicoConsultation as
+      | { routeSignature: string; sessionId: string }
+      | undefined;
+    const id = sessionIdParam ?? (entry?.routeSignature === routeSignature ? entry.sessionId : undefined);
+    return id ? getChatSessionById(id) : undefined;
+  }, [isHydrated, sessionIdParam, routeSignature, sessionRevision]);
 
   const effectiveCaseKey = storedSession?.caseKey ?? caseKeyParam;
   const effectivePersonalityId =
@@ -341,6 +345,7 @@ export function usePatientConsultation() {
     []
   );
   const [draftText, setDraftText] = useState("");
+  const [chatError, setChatError] = useState<string | null>(null);
   const [pendingLiveTurnCount, setPendingLiveTurnCount] = useState<
     number | null
   >(null);
@@ -627,7 +632,8 @@ export function usePatientConsultation() {
     [clinicalSession.transcript]
   );
 
-  const isListening = clinicalSession.isConnected && !clinicalSession.isMuted;
+  const isListening = clinicalSession.isConnected && !clinicalSession.isMuted &&
+    (clinicalSession.microphoneStatus === null || clinicalSession.microphoneStatus === "ready");
   const isSpeaking = clinicalSession.isConnected
     ? clinicalSession.isSpeaking
     : fallbackIsSpeaking;
@@ -791,6 +797,7 @@ export function usePatientConsultation() {
       setLocalStatus(null);
       setFallbackMessages([]);
       setDraftText("");
+      setChatError(null);
       setPendingLiveTurnCount(null);
       setFallbackIsThinking(false);
       setFallbackIsSpeaking(false);
@@ -858,8 +865,16 @@ export function usePatientConsultation() {
       });
     };
     persist();
+    if (!sessionIdParam && window.history.state?.clinicoConsultation?.sessionId !== sessionId) {
+      window.history.replaceState({
+        ...window.history.state,
+        clinicoConsultation: { routeSignature, sessionId },
+      }, "");
+    }
     return persist;
   }, [
+    routeSignature,
+    sessionIdParam,
     sessionId,
     profile,
     difficulty,
@@ -905,12 +920,13 @@ export function usePatientConsultation() {
       const trimmed = rawText.trim();
       if (!trimmed || isThinking) return;
 
+      setChatError(null);
       if (via === "write") setDraftText("");
       setLocalStatus("in_progress");
       resumeClinicalOutputAudio();
 
-      // Prefer the live realtime voice session when connected or still connecting
-      if (isLiveSessionActive) {
+      // Written questions use the HTTP reply stream, independently of the audio session.
+      if (via === "talk" && isLiveSessionActive) {
         setPendingLiveTurnCount(finalizedPatientTurnCount);
         try {
           await sendClinicalMessage(trimmed);
@@ -948,6 +964,7 @@ export function usePatientConsultation() {
       try {
         const res = await fetch("/api/patient/chat", {
           method: "POST",
+          signal: AbortSignal.timeout(32_000),
           headers: {
             "Content-Type": "application/json",
             Accept: "text/event-stream, application/json",
@@ -968,6 +985,7 @@ export function usePatientConsultation() {
           }),
         });
 
+        if (!res.ok) throw new Error("Patient chat request failed");
         const contentType = res.headers.get("content-type") ?? "";
         let replyText = "";
         let replyEmotion: EmotionState | undefined;
@@ -1021,19 +1039,15 @@ export function usePatientConsultation() {
             reader.releaseLock();
           }
 
-          if (!replyText) {
-            replyText =
-              "Could you ask that one more time? I want to make sure I understood you.";
-          }
+          if (!replyText.trim()) throw new Error("Patient chat returned an empty reply");
         } else {
           const data = (await res.json()) as {
             reply?: string;
             emotion?: EmotionState;
           };
 
-          replyText =
-            data.reply ??
-            "Could you ask that one more time? I want to make sure I understood you.";
+          replyText = data.reply?.trim() ?? "";
+          if (!replyText) throw new Error("Patient chat returned an empty reply");
           replyEmotion = data.emotion;
         }
 
@@ -1052,11 +1066,12 @@ export function usePatientConsultation() {
         runFactExtraction(updatedMessages);
       } catch {
         if (!streamedAnyText) {
-          const fallbackText =
-            "Sorry, I lost my train of thought for a second. Could you repeat that?";
-          upsertStreamingPatientMessage(fallbackText);
-          speakFallbackReply(fallbackText);
+          setFallbackMessages((previous) => previous.filter((message) => message.id !== userMsg.id));
+          if (via === "write") setDraftText(trimmed);
         }
+        setChatError(streamedAnyText
+          ? "The reply was interrupted. You can ask a follow-up."
+          : "No patient reply was received. Please try again.");
       } finally {
         setFallbackIsThinking(false);
       }
@@ -1261,6 +1276,7 @@ export function usePatientConsultation() {
       setLocalStatus("in_progress");
       setLocalFallbackEmotion(null);
       setDraftText("");
+      setChatError(null);
       setPendingLiveTurnCount(null);
       setFallbackIsThinking(false);
       setFallbackIsSpeaking(false);
@@ -1325,13 +1341,14 @@ export function usePatientConsultation() {
     voiceOverride,
     handleVoiceOverrideChange,
     isVoiceConnected: clinicalSession.isConnected,
-    isVoiceConnecting: clinicalSession.isConnecting,
+    isVoiceConnecting: clinicalSession.isConnecting || clinicalSession.microphoneStatus === "requesting",
     coachHint,
     difficulty,
     mode,
     messages,
     emotion,
     draftText,
+    chatError,
     setDraftText,
     interimVoiceText,
     isListening,
@@ -1339,7 +1356,11 @@ export function usePatientConsultation() {
     isThinking,
     isSpeaking,
     audioEnabled,
-    voiceError: clinicalSession.error,
+    voiceError: clinicalSession.microphoneStatus === "unavailable"
+      ? "Mic unavailable. Retry or use Write."
+      : clinicalSession.microphoneStatus === "requesting"
+        ? "Waiting for microphone access…"
+        : clinicalSession.error,
     elapsedSeconds,
     isCompleting,
     isResetting,

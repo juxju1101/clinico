@@ -1,0 +1,185 @@
+{
+  "schemaVersion": "1.0.0",
+  "metadata": {
+    "id": "gp-infant-ear-caregiver",
+    "title": "Pulling at the ear in a 13-month-old (GP, caregiver interview)",
+    "creationSource": "teacher",
+    "department": "GP",
+    "createdAt": "2026-11-28T10:00:00Z",
+    "revision": 1,
+    "medicalReview": {
+      "status": "illustrative"
+    },
+    "createdBy": "teacher-role-paediatric-module"
+  },
+  "profile": {
+    "name": "Oskar Lind",
+    "age": 1,
+    "sex": "male",
+    "occupation": "Infant",
+    "personalBackground": "Lives with both parents; attends nursery two days a week.",
+    "preferredLanguage": "en"
+  },
+  "difficulty": 3,
+  "studentBrief": {
+    "setting": "GP surgery, same-day appointment",
+    "referralReason": "Mother reports pulling at the left ear and crying more than usual since yesterday."
+  },
+  "learningObjectives": [
+    {
+      "id": "lo-caregiver",
+      "area": "communication",
+      "skill": "involve_caregiver",
+      "description": "Gets a clear history from the parent about what she has observed, and checks the infant directly."
+    }
+  ],
+  "medical": {
+    "facts": [
+      {
+        "id": "cc-ear-pulling",
+        "category": "chief_complaint",
+        "topics": [
+          "ear",
+          "crying",
+          "pulling"
+        ],
+        "groundTruth": {
+          "finding": "present",
+          "description": "Pulling at the left ear and increased crying since yesterday."
+        },
+        "awareness": "unknown_to_patient",
+        "layPhrasing": {
+          "unknownAnswer": "He is pulling at his left ear and crying more."
+        },
+        "intervieweeKnowledge": "observed",
+        "disclosure": {
+          "strategy": "volunteer"
+        },
+        "reviewStatus": "illustrative"
+      },
+      {
+        "id": "fever-reported",
+        "category": "symptom",
+        "topics": [
+          "temperature",
+          "fever"
+        ],
+        "groundTruth": {
+          "finding": "present",
+          "description": "Mild fever, 38.1 C measured at home."
+        },
+        "awareness": "unknown_to_patient",
+        "layPhrasing": {
+          "unknownAnswer": "I took his temperature this morning and it was a bit high."
+        },
+        "intervieweeKnowledge": "direct",
+        "disclosure": {
+          "strategy": "when_asked",
+          "topics": [
+            "temperature",
+            "fever",
+            "hot"
+          ]
+        },
+        "reviewStatus": "illustrative"
+      }
+    ],
+    "clinicalAssessment": {
+      "expectedDiagnosis": "Probable acute otitis media",
+      "differentialDiagnoses": [
+        "Teething",
+        "Viral upper respiratory infection"
+      ],
+      "correctNextStep": {
+        "description": "Examine the ear with an otoscope and assess fever and feeding; treat according to local guidance.",
+        "urgency": "urgent"
+      },
+      "essentialFactIds": [
+        "cc-ear-pulling",
+        "fever-reported"
+      ],
+      "redFlags": [
+        {
+          "factId": "fever-reported",
+          "rationale": "Fever in an infant needs prompt assessment."
+        }
+      ],
+      "reviewStatus": "illustrative"
+    }
+  },
+  "personalities": [
+    {
+      "id": "oskar-fussy",
+      "type": "fussy_infant",
+      "label": "Irritable and clingy",
+      "openingLine": "(crying)",
+      "behaviour": {
+        "speakingStyle": {
+          "verbosity": "terse",
+          "register": "plain",
+          "description": "Infant: vocalises rather than speaks."
+        },
+        "emotionalBaseline": "distressed",
+        "disclosureWillingness": "neutral",
+        "typicalReactions": [
+          {
+            "trigger": "silence",
+            "emotion": "distressed",
+            "description": "Cries more when handled."
+          }
+        ]
+      },
+      "voice": {
+        "profile": {
+          "timbre": "high",
+          "speakingRate": 1,
+          "locale": "en-GB",
+          "ageImpression": "child"
+        },
+        "emotionalExpression": {
+          "intensity": 0.8,
+          "audibleCues": [
+            "tearfulness"
+          ]
+        }
+      }
+    }
+  ],
+  "defaultPersonalityId": "oskar-fussy",
+  "interviewee": {
+    "relationship": "parent",
+    "name": "Mother",
+    "age": 33,
+    "sex": "female",
+    "behaviour": {
+      "speakingStyle": {
+        "verbosity": "moderate",
+        "register": "plain",
+        "description": "Anxious but clear; describes what she has seen."
+      },
+      "emotionalBaseline": "anxious",
+      "disclosureWillingness": "forthcoming",
+      "typicalReactions": [
+        {
+          "trigger": "reassurance_given",
+          "emotion": "relieved",
+          "description": "Calms and answers more fully."
+        }
+      ]
+    },
+    "voice": {
+      "profile": {
+        "timbre": "medium",
+        "speakingRate": 1.05,
+        "locale": "en-GB",
+        "ageImpression": "young_adult"
+      },
+      "emotionalExpression": {
+        "intensity": 0.5,
+        "audibleCues": [
+          "hesitation"
+        ]
+      }
+    }
+  }
+}

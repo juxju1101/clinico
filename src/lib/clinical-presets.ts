@@ -1,11 +1,11 @@
 import type { ComponentType } from "react";
 import {
-  Activity,
   Baby,
   Brain,
+  Dumbbell,
   HeartPulse,
-  ShieldAlert,
   Stethoscope,
+  TriangleAlert,
 } from "lucide-react";
 import type { EmotionState } from "@/types/patient";
 
@@ -58,13 +58,13 @@ export const PRACTITIONER_ROLES: PractitionerRole[] = [
     id: "physiotherapist",
     name: "Physiotherapist",
     subtitle: "Mobility, pain & rehabilitation",
-    icon: Activity,
+    icon: Dumbbell,
   },
   {
     id: "emergency-physician",
     name: "Emergency Physician",
     subtitle: "Acute triage & red-flag screening",
-    icon: ShieldAlert,
+    icon: TriangleAlert,
   },
   {
     id: "cardiologist",

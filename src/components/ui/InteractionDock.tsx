@@ -60,7 +60,7 @@ export function InteractionDock({
   className,
 }: InteractionDockProps) {
   const isLg = size === "lg";
-  const micMuted = isMuted ?? !isListening;
+  const micMuted = Boolean(isMuted) || !isListening;
 
   const [isCalibrating, setIsCalibrating] = useState(false);
   const [calibrationStatus, setCalibrationStatus] = useState<string | null>(
