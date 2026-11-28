@@ -55,6 +55,9 @@ export function buildGenerationPrompt(
   } else {
     lines.push("Department: not specified. Choose ER, GP or specialist (with a specialty) to suit the scenario.");
   }
+  if (request.specialty) {
+    lines.push(`Specialty (required): ${request.specialty}.`);
+  }
   if (request.difficulty !== undefined) {
     lines.push(`Difficulty (required): ${request.difficulty} of 10`);
     lines.push(`  At this level: ${difficultyGuideline(request.difficulty)}.`);
@@ -88,6 +91,9 @@ export function buildGenerationPrompt(
     lines.push("Interviewee: not specified. Use a caregiver if the patient cannot give their own history; otherwise choose what suits the scenario.");
   }
 
+  if (request.promptHint) {
+    lines.push(`Clinical focus / chief complaint hint: ${request.promptHint}.`);
+  }
   if (request.condition) lines.push(`Medical condition (required): ${request.condition}.`);
   if (request.symptoms?.length) {
     lines.push(`Symptoms that must be present (required): ${request.symptoms.map((s) => `"${s}"`).join("; ")}.`);

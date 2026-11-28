@@ -19,6 +19,8 @@ import type { ValidationIssue } from "../patient-case/validate";
 export interface GenerationRequest {
   mode: "student" | "teacher";
   department?: (typeof DEPARTMENTS)[number];
+  /** Optional medical specialty (e.g. "Cardiology", "Pediatrics"). */
+  specialty?: string;
   /** 1 to 10. */
   difficulty?: number;
   /**
@@ -29,6 +31,8 @@ export interface GenerationRequest {
   /** Patient sex, in either mode. Unspecified: the generator chooses a medically appropriate one. */
   sex?: RequestableSex;
   behaviours?: string[];
+  /** Optional clinical focus / chief complaint hint (in either mode). */
+  promptHint?: string;
   /** Teacher only. */
   condition?: string;
   /** Teacher only. */
@@ -131,6 +135,8 @@ export function validateGenerationRequest(input: unknown): RequestResult {
   const symptoms = stringList(raw.symptoms, "symptoms", MAX_LIST, 1, 120, issues);
   const history = stringList(raw.history, "history", MAX_LIST, 1, 120, issues);
   const objectives = stringList(raw.learningObjectives, "learningObjectives", MAX_OBJECTIVES, 1, 240, issues);
+  const specialty = optionalText(raw.specialty, "specialty", 80, issues);
+  const promptHint = optionalText(raw.promptHint ?? raw.chiefComplaint, "promptHint", 200, issues);
   const condition = optionalText(raw.condition, "condition", 120, issues);
   const instructions = optionalText(raw.additionalInstructions, "additionalInstructions", 1000, issues);
 
@@ -138,10 +144,12 @@ export function validateGenerationRequest(input: unknown): RequestResult {
 
   const request: GenerationRequest = { mode: mode as "student" | "teacher" };
   if (raw.department !== undefined) request.department = raw.department as (typeof DEPARTMENTS)[number];
+  if (specialty) request.specialty = specialty;
   if (raw.difficulty !== undefined) request.difficulty = raw.difficulty as number;
   if (raw.age !== undefined) request.age = raw.age as number;
   if (raw.sex !== undefined) request.sex = raw.sex as RequestableSex;
   if (behaviours.length > 0) request.behaviours = behaviours;
+  if (promptHint) request.promptHint = promptHint;
   if (condition) request.condition = condition;
   if (symptoms.length > 0) request.symptoms = symptoms;
   if (history.length > 0) request.history = history;

@@ -17,6 +17,7 @@ import {
 
 export function DesktopPatientSessionView() {
   const {
+    sessionId,
     profile,
     facts,
     revealedFactIds,
@@ -45,7 +46,8 @@ export function DesktopPatientSessionView() {
     handleCompleteSession,
   } = usePatientConsultation();
 
-  const [isChartOpen, setIsChartOpen] = useState(false);
+  const [chartSessionId, setChartSessionId] = useState<string | null>(null);
+  const isChartOpen = chartSessionId === sessionId;
 
   return (
     <DesktopFrame label="Patient consultation desktop workspace">
@@ -77,7 +79,7 @@ export function DesktopPatientSessionView() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setIsChartOpen(true)}
+              onClick={() => setChartSessionId(sessionId)}
               title="View patient chart"
               className="h-7 rounded-full px-3 text-xs"
             >
@@ -249,8 +251,9 @@ export function DesktopPatientSessionView() {
       )}
 
       <PatientChartModal
+        key={sessionId}
         open={isChartOpen}
-        onClose={() => setIsChartOpen(false)}
+        onClose={() => setChartSessionId(null)}
         profile={profile}
         difficulty={difficulty}
         facts={facts}

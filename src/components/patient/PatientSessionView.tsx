@@ -17,6 +17,7 @@ import {
 
 export function PatientSessionView() {
   const {
+    sessionId,
     profile,
     facts,
     revealedFactIds,
@@ -45,7 +46,8 @@ export function PatientSessionView() {
     handleCompleteSession,
   } = usePatientConsultation();
 
-  const [isChartOpen, setIsChartOpen] = useState(false);
+  const [chartSessionId, setChartSessionId] = useState<string | null>(null);
+  const isChartOpen = chartSessionId === sessionId;
 
   return (
     <MobileFrame label="Patient consultation screen">
@@ -115,7 +117,7 @@ export function PatientSessionView() {
               </button>
               <button
                 type="button"
-                onClick={() => setIsChartOpen(true)}
+                onClick={() => setChartSessionId(sessionId)}
                 aria-label="View patient chart"
                 className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-background/80 px-2.5 text-[11px] font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
               >
@@ -177,8 +179,9 @@ export function PatientSessionView() {
       </MobileFrameFooter>
 
       <PatientChartModal
+        key={sessionId}
         open={isChartOpen}
-        onClose={() => setIsChartOpen(false)}
+        onClose={() => setChartSessionId(null)}
         profile={profile}
         difficulty={difficulty}
         facts={facts}

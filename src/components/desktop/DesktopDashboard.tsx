@@ -3,32 +3,36 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight, History, Loader2, Sparkles, Stethoscope } from "lucide-react";
+import { ChevronRight, History, Stethoscope } from "lucide-react";
 import {
   getChatSessionsServerSnapshot,
   getChatSessionsSnapshot,
+  isUnfinishedSessionStatus,
   subscribeChatSessions,
   type StoredChatSession,
 } from "@/lib/chat-sessions";
 import {
   PRACTITIONER_ROLES,
-  getDifficultySummary,
   type PractitionerRole,
 } from "@/lib/clinical-presets";
 import {
+  buildSurpriseMeOptions,
   fetchProductionCases,
   generateProductionCaseClient,
   loadProductionCaseClient,
   type ProductionCaseEntry,
 } from "@/lib/patient-engine-client";
 import {
-  Button,
+  CaseCustomizerPanel,
+  INITIAL_CUSTOMIZER_STATE,
+  type CaseCustomizerState,
+} from "@/components/dashboard/CaseCustomizerPanel";
+import {
   ChatSessionCard,
   ChatTranscript,
   DepartmentCard,
   DesktopFrame,
   DesktopHeader,
-  DifficultySlider,
   Panel,
   TimerBadge,
   buttonVariants,
@@ -48,17 +52,19 @@ export function DesktopDashboard() {
   const [selectedRole, setSelectedRole] = useState<PractitionerRole | null>(
     null
   );
-  const [difficulty, setDifficulty] = useState<number>(5);
+  const [customizer, setCustomizer] = useState<CaseCustomizerState>(
+    INITIAL_CUSTOMIZER_STATE
+  );
   const [selectedPastChatId, setSelectedPastChatId] = useState<string | null>(
     null
   );
   const [availableCases, setAvailableCases] = useState<ProductionCaseEntry[]>(
     []
   );
-  const [selectedCaseKey, setSelectedCaseKey] = useState<string>("generate");
-  const [selectedPersonalityId, setSelectedPersonalityId] =
-    useState<string>("");
   const [isLaunching, setIsLaunching] = useState(false);
+  const [launchKind, setLaunchKind] = useState<"start" | "surprise" | null>(
+    null
+  );
 
   useEffect(() => {
     void fetchProductionCases().then((cases) => {
@@ -66,26 +72,37 @@ export function DesktopDashboard() {
     });
   }, []);
 
-  const selectedCaseEntry = useMemo(
-    () => availableCases.find((c) => c.key === selectedCaseKey),
-    [availableCases, selectedCaseKey]
-  );
-
   async function handleStartConsultation() {
     if (!selectedRole || isLaunching) return;
     setIsLaunching(true);
+    setLaunchKind("start");
     try {
+      const parsedAge =
+        customizer.age.trim() !== "" ? Number(customizer.age) : null;
+      const validAge =
+        parsedAge !== null && Number.isInteger(parsedAge) && parsedAge >= 0 && parsedAge <= 120
+          ? parsedAge
+          : null;
+
+      const resolvedCaseKey =
+        customizer.selectedCaseKey || availableCases[0]?.key || "";
       const loaded =
-        selectedCaseKey === "generate"
-          ? await generateProductionCaseClient(selectedRole.id, difficulty)
-          : await loadProductionCaseClient(
-              selectedCaseKey,
-              selectedPersonalityId || undefined
-            );
+        customizer.mode === "prebuilt" && resolvedCaseKey
+          ? await loadProductionCaseClient(
+              resolvedCaseKey,
+              customizer.selectedPersonalityId || undefined
+            )
+          : await generateProductionCaseClient(selectedRole.id, {
+              difficulty: customizer.difficulty,
+              age: validAge,
+              sex: customizer.sex,
+              personality: customizer.personality,
+              chiefComplaint: customizer.chiefComplaint,
+            });
 
       const params = new URLSearchParams({
         role: selectedRole.id,
-        difficulty: String(loaded?.difficulty ?? difficulty),
+        difficulty: String(loaded?.difficulty ?? customizer.difficulty ?? 5),
       });
       if (loaded) {
         params.set("caseKey", loaded.key);
@@ -94,11 +111,43 @@ export function DesktopDashboard() {
       router.push(`/patient?${params.toString()}`);
     } finally {
       setIsLaunching(false);
+      setLaunchKind(null);
+    }
+  }
+
+  async function handleSurpriseMe() {
+    if (!selectedRole || isLaunching) return;
+    const surprise = buildSurpriseMeOptions(selectedRole.id);
+    setCustomizer((prev) => ({
+      ...prev,
+      mode: "generate",
+      difficulty: surprise.difficulty ?? null,
+      age: surprise.age !== undefined && surprise.age !== null ? String(surprise.age) : "",
+      sex: surprise.sex ?? "any",
+      personality: surprise.personality ?? "Any",
+      chiefComplaint: "",
+    }));
+    setIsLaunching(true);
+    setLaunchKind("surprise");
+    try {
+      const loaded = await generateProductionCaseClient(selectedRole.id, surprise);
+      const params = new URLSearchParams({
+        role: selectedRole.id,
+        difficulty: String(loaded?.difficulty ?? surprise.difficulty ?? 5),
+      });
+      if (loaded) {
+        params.set("caseKey", loaded.key);
+        params.set("personalityId", loaded.personalityId);
+      }
+      router.push(`/patient?${params.toString()}`);
+    } finally {
+      setIsLaunching(false);
+      setLaunchKind(null);
     }
   }
 
   const unfinishedSessions = useMemo(
-    () => sessions.filter((s) => s.status === "in_progress"),
+    () => sessions.filter((s) => isUnfinishedSessionStatus(s.status)),
     [sessions]
   );
 
@@ -219,90 +268,17 @@ export function DesktopDashboard() {
                       </div>
                     </div>
 
-                    <DifficultySlider
-                      label="Difficulty Level"
-                      value={difficulty}
-                      onChange={setDifficulty}
-                      showPresets
-                      helperText={getDifficultySummary(difficulty)}
+                    <CaseCustomizerPanel
+                      idPrefix="desktop"
+                      state={customizer}
+                      onChange={setCustomizer}
+                      availableCases={availableCases}
+                      isLaunching={isLaunching}
+                      launchKind={launchKind}
+                      onStartConsultation={() => void handleStartConsultation()}
+                      onSurpriseMe={() => void handleSurpriseMe()}
                     />
-
-                    {availableCases.length > 0 && (
-                      <div className="space-y-2 border-t border-border pt-4">
-                        <label
-                          htmlFor="desktop-case-select"
-                          className="flex items-center gap-1.5 text-xs font-semibold text-foreground"
-                        >
-                          <Sparkles className="h-3.5 w-3.5 text-primary" />
-                          <span>Patient Case</span>
-                        </label>
-                        <select
-                          id="desktop-case-select"
-                          value={selectedCaseKey}
-                          onChange={(e) => {
-                            const nextKey = e.target.value;
-                            setSelectedCaseKey(nextKey);
-                            const match = availableCases.find(
-                              (c) => c.key === nextKey
-                            );
-                            setSelectedPersonalityId(
-                              match?.defaultPersonalityId ?? ""
-                            );
-                            if (match) setDifficulty(match.difficulty);
-                          }}
-                          className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:border-primary focus:outline-none"
-                        >
-                          <option value="generate">
-                            Generate new Patient Engine case
-                          </option>
-                          {availableCases.map((entry) => (
-                            <option key={entry.key} value={entry.key}>
-                              {entry.label}
-                            </option>
-                          ))}
-                        </select>
-
-                        {selectedCaseEntry &&
-                          selectedCaseEntry.personalities.length > 1 && (
-                            <div className="flex flex-wrap gap-1.5 pt-1">
-                              {selectedCaseEntry.personalities.map((p) => (
-                                <button
-                                  key={p.id}
-                                  type="button"
-                                  onClick={() => setSelectedPersonalityId(p.id)}
-                                  className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                                    (selectedPersonalityId ||
-                                      selectedCaseEntry.defaultPersonalityId) ===
-                                    p.id
-                                      ? "border-primary bg-primary/15 text-foreground"
-                                      : "border-border bg-surface text-muted hover:border-primary/50"
-                                  }`}
-                                >
-                                  {p.label}
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                      </div>
-                    )}
                   </div>
-
-                  <Button
-                    variant="primary"
-                    size="lg"
-                    className="w-full"
-                    disabled={isLaunching}
-                    onClick={() => void handleStartConsultation()}
-                  >
-                    {isLaunching ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        Preparing Case…
-                      </>
-                    ) : (
-                      "Start Consultation"
-                    )}
-                  </Button>
                 </>
               ) : (
                 <div className="flex flex-1 flex-col items-center justify-center gap-3 py-12 text-center">
@@ -357,7 +333,11 @@ export function DesktopDashboard() {
                         previewText={lastMessage}
                         elapsedSeconds={session.elapsedSeconds}
                         updatedAt={session.updatedAt}
-                        status={session.status}
+                        status={
+                          session.status === "completed"
+                            ? "completed"
+                            : "in_progress"
+                        }
                         selected={activePastChat?.id === session.id}
                         onSelect={() => setSelectedPastChatId(session.id)}
                       />

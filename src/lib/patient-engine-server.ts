@@ -245,10 +245,115 @@ export function loadProductionCase(
   return buildLoadedCase(found.key, found.doc, personalityId);
 }
 
+const TEACHER_FORWARDED_FIELDS = [
+  "condition",
+  "symptoms",
+  "history",
+  "learningObjectives",
+  "intervieweeRelationship",
+  "additionalInstructions",
+] as const;
+
+function parseOptionalInt(value: unknown): unknown {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed || trimmed.toLowerCase() === "any") return undefined;
+    if (/^-?\d+$/.test(trimmed)) return Number(trimmed);
+    return value;
+  }
+  return value;
+}
+
+/**
+ * Normalizes optional client parameters (age, sex, personality, difficulty,
+ * chiefComplaint / promptHint, specialty) into the shape expected by
+ * validateGenerationRequest while leaving omitted/"Any" fields unconstrained.
+ */
+export function normalizeGeneratePayload(input: unknown): unknown {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) {
+    return input;
+  }
+  const raw = input as Record<string, unknown>;
+  const normalized: Record<string, unknown> = {};
+
+  if (raw.mode !== undefined) {
+    normalized.mode = raw.mode;
+  }
+
+  if (typeof raw.department === "string") {
+    const dept = raw.department.trim();
+    if (dept && dept.toLowerCase() !== "any") {
+      normalized.department = dept;
+    }
+  } else if (raw.department !== undefined && raw.department !== null) {
+    normalized.department = raw.department;
+  }
+
+  if (typeof raw.specialty === "string" && raw.specialty.trim()) {
+    normalized.specialty = raw.specialty.trim();
+  } else if (raw.specialty !== undefined && raw.specialty !== null && raw.specialty !== "") {
+    normalized.specialty = raw.specialty;
+  }
+
+  if (raw.difficulty !== undefined && raw.difficulty !== null && raw.difficulty !== "" && raw.difficulty !== "any") {
+    const parsedDifficulty = parseOptionalInt(raw.difficulty);
+    if (parsedDifficulty !== undefined) {
+      normalized.difficulty = parsedDifficulty;
+    }
+  }
+
+  if (raw.age !== undefined && raw.age !== null && raw.age !== "" && raw.age !== "any") {
+    const parsedAge = parseOptionalInt(raw.age);
+    if (parsedAge !== undefined) {
+      normalized.age = parsedAge;
+    }
+  }
+
+  if (typeof raw.sex === "string") {
+    const sex = raw.sex.trim().toLowerCase();
+    if (sex && sex !== "any") {
+      normalized.sex = sex;
+    }
+  } else if (raw.sex !== undefined && raw.sex !== null) {
+    normalized.sex = raw.sex;
+  }
+
+  if (raw.behaviours !== undefined) {
+    normalized.behaviours = raw.behaviours;
+  } else if (typeof raw.personality === "string") {
+    const personality = raw.personality.trim();
+    if (personality && personality.toLowerCase() !== "any") {
+      normalized.behaviours = [personality.toLowerCase()];
+    }
+  }
+
+  const hint =
+    typeof raw.promptHint === "string" && raw.promptHint.trim()
+      ? raw.promptHint.trim()
+      : typeof raw.chiefComplaint === "string" && raw.chiefComplaint.trim()
+        ? raw.chiefComplaint.trim()
+        : undefined;
+  if (hint !== undefined) {
+    normalized.promptHint = hint;
+  } else if (raw.promptHint !== undefined && typeof raw.promptHint !== "string" && raw.promptHint !== null) {
+    normalized.promptHint = raw.promptHint;
+  } else if (raw.chiefComplaint !== undefined && typeof raw.chiefComplaint !== "string" && raw.chiefComplaint !== null) {
+    normalized.promptHint = raw.chiefComplaint;
+  }
+
+  for (const field of TEACHER_FORWARDED_FIELDS) {
+    if (raw[field] !== undefined) {
+      normalized[field] = raw[field];
+    }
+  }
+
+  return normalized;
+}
+
 export async function generateProductionCase(
   input: unknown
 ): Promise<LoadedProductionCase | { error: string; issues?: { path: string; message: string }[] }> {
-  const generated = await generateSessionCase(input);
+  const generated = await generateSessionCase(normalizeGeneratePayload(input));
   if ("error" in generated) return generated;
   const loaded = loadProductionCase(generated.key, generated.personalityId);
   return loaded;

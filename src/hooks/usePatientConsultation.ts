@@ -102,15 +102,21 @@ export function usePatientConsultation() {
   const searchParams = useSearchParams();
   const sessionIdParam = searchParams.get("sessionId");
   const roleParam = searchParams.get("role") ?? "family-doctor";
-  const difficultyParam = Number(searchParams.get("difficulty") ?? "5");
+  const rawDifficultyParam = searchParams.get("difficulty") ?? "";
+  const difficultyParam = Number(rawDifficultyParam || "5");
   const caseKeyParam = searchParams.get("caseKey");
   const personalityIdParam = searchParams.get("personalityId");
+  const routeSignature = `${sessionIdParam ?? ""}|${roleParam}|${rawDifficultyParam}|${caseKeyParam ?? ""}|${personalityIdParam ?? ""}`;
 
   const isHydrated = useSyncExternalStore(
     emptySubscribe,
     () => true,
     () => false
   );
+
+  const [activeRouteSignature, setActiveRouteSignature] =
+    useState<string>(routeSignature);
+  const isSwitchingRoute = activeRouteSignature !== routeSignature;
 
   const storedSession = useMemo(() => {
     if (!isHydrated || !sessionIdParam) return undefined;
@@ -126,10 +132,24 @@ export function usePatientConsultation() {
     return readActivePatientCase(effectiveCaseKey, effectivePersonalityId);
   }, [effectiveCaseKey, effectivePersonalityId, isHydrated]);
 
+  const savedPatientCase = useMemo(() => {
+    const candidate = storedSession?.patientCase;
+    if (!candidate) return null;
+    if (effectiveCaseKey && candidate.key !== effectiveCaseKey) return null;
+    if (
+      effectivePersonalityId &&
+      candidate.personalityId !== effectivePersonalityId
+    ) {
+      return null;
+    }
+    return candidate;
+  }, [effectiveCaseKey, effectivePersonalityId, storedSession?.patientCase]);
+
   const [fetchedCase, setFetchedCase] = useState<LoadedProductionCase | null>(
     null
   );
-  const activeCase = fetchedCase ?? cachedLocalCase;
+  const scopedFetchedCase = isSwitchingRoute ? null : fetchedCase;
+  const activeCase = scopedFetchedCase ?? savedPatientCase ?? cachedLocalCase;
   const [settledCaseRequestKey, setSettledCaseRequestKey] = useState<
     string | null
   >(null);
@@ -154,6 +174,7 @@ export function usePatientConsultation() {
   useEffect(() => {
     if (
       !isHydrated ||
+      isSwitchingRoute ||
       !effectiveCaseKey ||
       !expectedCaseRequestKey ||
       caseMatchesExpected
@@ -182,6 +203,7 @@ export function usePatientConsultation() {
     effectivePersonalityId,
     expectedCaseRequestKey,
     isHydrated,
+    isSwitchingRoute,
   ]);
 
   const effectiveRoleId = storedSession?.roleId ?? roleParam;
@@ -226,18 +248,21 @@ export function usePatientConsultation() {
     string[] | null
   >(null);
   const revealedFactIds = useMemo(
-    () => extraRevealedFactIds ?? storedSession?.revealedFactIds ?? [],
-    [extraRevealedFactIds, storedSession?.revealedFactIds]
+    () =>
+      isSwitchingRoute
+        ? (storedSession?.revealedFactIds ?? [])
+        : (extraRevealedFactIds ?? storedSession?.revealedFactIds ?? []),
+    [extraRevealedFactIds, isSwitchingRoute, storedSession?.revealedFactIds]
   );
   const revealedFactIdsRef = useRef<string[]>(revealedFactIds);
   useEffect(() => {
     revealedFactIdsRef.current = revealedFactIds;
   }, [revealedFactIds]);
 
-  const [fallbackSessionId] = useState<string>(
-    () => sessionIdParam ?? `session-${crypto.randomUUID()}`
+  const [generatedSessionId, setGeneratedSessionId] = useState<string>(
+    () => `session-${crypto.randomUUID()}`
   );
-  const sessionId = storedSession?.id ?? fallbackSessionId;
+  const sessionId = sessionIdParam ?? storedSession?.id ?? generatedSessionId;
 
   const [localStatus, setLocalStatus] = useState<ChatSessionStatus | null>(
     null
@@ -274,7 +299,7 @@ export function usePatientConsultation() {
 
   const [tickSeconds, setTickSeconds] = useState<number>(0);
   const elapsedSeconds = (storedSession?.elapsedSeconds ?? 0) + tickSeconds;
-  const [defaultStartedAt] = useState<string>(() =>
+  const [defaultStartedAt, setDefaultStartedAt] = useState<string>(() =>
     new Date().toISOString().slice(0, 10)
   );
   const startedAt = storedSession?.startedAt ?? defaultStartedAt;
@@ -322,14 +347,32 @@ export function usePatientConsultation() {
   const {
     startSession: startClinicalSession,
     endSession: endClinicalSession,
+    resetSession: resetClinicalSession,
     sendMessage: sendClinicalMessage,
     toggleMuted: toggleClinicalMuted,
     setMuted: setClinicalMuted,
   } = clinicalSession;
 
   const resolvedPayload = useMemo<ClinicalPatientPayload>(() => {
+    const resumedContextBlock =
+      storedSession && storedSession.messages.length > 1
+        ? [
+            "",
+            "[Resumed Consultation History — continue naturally from this point]",
+            ...storedSession.messages.map(
+              (m) =>
+                `${m.speaker === "doctor" ? "Clinician" : "Patient"}: ${m.text}`
+            ),
+          ].join("\n")
+        : "";
+
     if (activeCase?.payload) {
-      return activeCase.payload;
+      return resumedContextBlock
+        ? {
+            ...activeCase.payload,
+            systemPrompt: `${activeCase.payload.systemPrompt}${resumedContextBlock}`,
+          }
+        : activeCase.payload;
     }
     return {
       systemPrompt: [
@@ -339,6 +382,7 @@ export function usePatientConsultation() {
         `Difficulty level: ${difficulty}/10 (higher means more guarded, terse, or emotionally complex until rapport is built).`,
         "Stay strictly in character as the patient. Respond naturally in 1–3 concise spoken sentences.",
         "Call set_emotion whenever your emotional state shifts during the consultation.",
+        ...(resumedContextBlock ? [resumedContextBlock] : []),
       ].join("\n"),
       difficultyLevel: difficulty,
       patientMeta: {
@@ -348,11 +392,11 @@ export function usePatientConsultation() {
         baselineEmotion: emotionStateToVoiceEmotion(profile.initialEmotion),
       },
     };
-  }, [activeCase, difficulty, profile]);
+  }, [activeCase, difficulty, profile, storedSession]);
 
   // Auto-connect the realtime voice session once storage hydration and case payload are ready
   useEffect(() => {
-    if (!isHydrated || !caseLoadSettled) return;
+    if (!isHydrated || isSwitchingRoute || !caseLoadSettled) return;
     const payloadKey = `${sessionId}:${activeCase?.key ?? "fallback"}:${activeCase?.personalityId ?? ""}`;
     if (startedPayloadKeyRef.current === payloadKey) return;
     startedPayloadKeyRef.current = payloadKey;
@@ -362,6 +406,7 @@ export function usePatientConsultation() {
     activeCase?.personalityId,
     caseLoadSettled,
     isHydrated,
+    isSwitchingRoute,
     resolvedPayload,
     sessionId,
     startClinicalSession,
@@ -377,6 +422,9 @@ export function usePatientConsultation() {
 
   // Merge seed/opening messages + finalized live transcript + text fallback messages
   const messages = useMemo<ChatBubbleItem[]>(() => {
+    if (isSwitchingRoute) {
+      return seedMessages;
+    }
     const liveFinalized: ChatBubbleItem[] = clinicalSession.transcript
       .filter((t) => t.isFinal && t.text.trim().length > 0)
       .map((t) => ({
@@ -392,7 +440,12 @@ export function usePatientConsultation() {
       seen.add(m.id);
       return true;
     });
-  }, [clinicalSession.transcript, fallbackMessages, seedMessages]);
+  }, [
+    clinicalSession.transcript,
+    fallbackMessages,
+    isSwitchingRoute,
+    seedMessages,
+  ]);
 
   const interimVoiceText = useMemo(() => {
     for (let i = clinicalSession.transcript.length - 1; i >= 0; i -= 1) {
@@ -525,10 +578,67 @@ export function usePatientConsultation() {
     openTopics,
     difficultyLevel: difficulty,
   });
+  const { clearHint } = coachHint;
+
+  // Clean reset when /patient switches to a different sessionId, caseKey, personalityId, or role
+  useEffect(() => {
+    if (routeSignature === activeRouteSignature) return;
+
+    let cancelled = false;
+    if (speakTimerRef.current) {
+      clearTimeout(speakTimerRef.current);
+      speakTimerRef.current = null;
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+
+    revealedFactIdsRef.current = storedSession?.revealedFactIds ?? [];
+    statusRef.current = storedSession?.status ?? "in_progress";
+    elapsedSecondsRef.current = storedSession?.elapsedSeconds ?? 0;
+    startedAtRef.current =
+      storedSession?.startedAt ?? new Date().toISOString().slice(0, 10);
+    completedAtRef.current = storedSession?.completedAt;
+    metricsRef.current = storedSession?.metrics;
+    processedTurnIdsRef.current = new Set();
+    wasSpeakingRef.current = false;
+    startedPayloadKeyRef.current = null;
+    isCompletingRef.current = false;
+
+    clearHint();
+    void resetClinicalSession().then(() => {
+      if (cancelled) return;
+      setGeneratedSessionId(`session-${crypto.randomUUID()}`);
+      setFetchedCase(null);
+      setSettledCaseRequestKey(null);
+      setExtraRevealedFactIds(null);
+      setLocalStatus(null);
+      setFallbackMessages([]);
+      setDraftText("");
+      setPendingLiveTurnCount(null);
+      setFallbackIsThinking(false);
+      setFallbackIsSpeaking(false);
+      setLocalFallbackEmotion(null);
+      setIsCompleting(false);
+      setTickSeconds(0);
+      setDefaultStartedAt(new Date().toISOString().slice(0, 10));
+      setActiveRouteSignature(routeSignature);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeRouteSignature,
+    clearHint,
+    resetClinicalSession,
+    routeSignature,
+    storedSession,
+  ]);
 
   // Persist session updates on conversation/status changes and unmount
   useEffect(() => {
-    if (!isHydrated) return;
+    if (!isHydrated || isSwitchingRoute || !caseLoadSettled) return;
     const criticalFacts = facts.filter((f) => f.isCritical);
     const revealedSet = new Set(revealedFactIdsRef.current);
     const revealedCriticalCount = criticalFacts.filter((f) =>
@@ -538,6 +648,7 @@ export function usePatientConsultation() {
     const persist = () => {
       upsertChatSession({
         id: sessionId,
+        sessionId,
         roleId: profile.roleId,
         roleName: profile.roleName,
         patientName: profile.patientName,
@@ -555,6 +666,7 @@ export function usePatientConsultation() {
         caseId: activeCase?.caseId ?? storedSession?.caseId,
         personalityId:
           activeCase?.personalityId ?? effectivePersonalityId ?? undefined,
+        patientCase: activeCase ?? storedSession?.patientCase ?? undefined,
         revealedFactIds: revealedFactIdsRef.current,
         factsTotalCount: facts.length > 0 ? facts.length : undefined,
         criticalFactsTotalCount:
@@ -577,7 +689,10 @@ export function usePatientConsultation() {
     effectiveCaseKey,
     effectivePersonalityId,
     isHydrated,
+    isSwitchingRoute,
+    caseLoadSettled,
     storedSession?.caseId,
+    storedSession?.patientCase,
     revealedFactIds,
     facts,
     clinicalSession.latencyMs,
@@ -785,6 +900,7 @@ export function usePatientConsultation() {
 
     const baseSession: StoredChatSession = {
       id: sessionId,
+      sessionId,
       roleId: profile.roleId,
       roleName: profile.roleName,
       patientName: profile.patientName,
@@ -801,6 +917,7 @@ export function usePatientConsultation() {
       caseId: activeCase?.caseId ?? storedSession?.caseId,
       personalityId:
         activeCase?.personalityId ?? effectivePersonalityId ?? undefined,
+      patientCase: activeCase ?? storedSession?.patientCase ?? undefined,
       revealedFactIds: revealedFactIdsRef.current,
       factsTotalCount: facts.length > 0 ? facts.length : undefined,
       criticalFactsTotalCount:
@@ -863,9 +980,7 @@ export function usePatientConsultation() {
 
     router.push(`/results?sessionId=${encodeURIComponent(sessionId)}`);
   }, [
-    activeCase?.caseId,
-    activeCase?.key,
-    activeCase?.personalityId,
+    activeCase,
     clinicalSession.latencyMs,
     difficulty,
     effectiveCaseKey,
@@ -874,6 +989,7 @@ export function usePatientConsultation() {
     endClinicalSession,
     facts,
     storedSession?.caseId,
+    storedSession?.patientCase,
     messages,
     profile,
     router,
@@ -891,6 +1007,7 @@ export function usePatientConsultation() {
     : clinicalSession.avatarStageProps.avatarUrl;
 
   return {
+    sessionId,
     profile,
     activeCase,
     facts,

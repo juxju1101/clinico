@@ -38,17 +38,27 @@ export function saveActivePatientCase(loaded: LoadedProductionCase): void {
   }
 }
 
+export function clearActivePatientCase(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(ACTIVE_CASE_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function readActivePatientCase(
   expectedKey?: string | null,
   expectedPersonalityId?: string | null
 ): LoadedProductionCase | null {
   if (typeof window === "undefined") return null;
+  if (!expectedKey) return null;
   try {
     const raw = window.localStorage.getItem(ACTIVE_CASE_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as LoadedProductionCase;
     if (!parsed || typeof parsed.key !== "string") return null;
-    if (expectedKey && parsed.key !== expectedKey) return null;
+    if (parsed.key !== expectedKey) return null;
     if (expectedPersonalityId && parsed.personalityId !== expectedPersonalityId) {
       return null;
     }
@@ -88,20 +98,83 @@ export async function loadProductionCaseClient(
   }
 }
 
+export type CustomizerSex = "any" | "female" | "male";
+
+export const PERSONALITY_OPTIONS = [
+  "Any",
+  "Cooperative",
+  "Anxious",
+  "Guarded",
+  "Defensive",
+  "Evasive",
+  "Talkative",
+] as const;
+
+export type PersonalityOption = (typeof PERSONALITY_OPTIONS)[number];
+
+export interface GeneratePatientCaseOptions {
+  difficulty?: number | null;
+  age?: number | null;
+  sex?: CustomizerSex | null;
+  personality?: string | null;
+  chiefComplaint?: string | null;
+  promptHint?: string | null;
+}
+
+export function buildSurpriseMeOptions(roleId: string): GeneratePatientCaseOptions {
+  const difficulty = Math.floor(Math.random() * 10) + 1;
+  const age =
+    roleId === "pediatrician"
+      ? Math.floor(Math.random() * 16) + 2 // 2..17
+      : Math.floor(Math.random() * 68) + 18; // 18..85
+  const sex: CustomizerSex = Math.random() < 0.5 ? "female" : "male";
+  const personalities = PERSONALITY_OPTIONS.filter((p) => p !== "Any");
+  const personality =
+    personalities[Math.floor(Math.random() * personalities.length)] ?? "Cooperative";
+  return {
+    difficulty,
+    age,
+    sex,
+    personality,
+  };
+}
+
 export async function generateProductionCaseClient(
   roleId: string,
-  difficulty: number
+  difficultyOrOptions?: number | GeneratePatientCaseOptions
 ): Promise<LoadedProductionCase | null> {
   try {
+    const opts: GeneratePatientCaseOptions =
+      typeof difficultyOrOptions === "number"
+        ? { difficulty: difficultyOrOptions }
+        : (difficultyOrOptions ?? {});
     const { department, specialty } = mapRoleToDepartment(roleId);
+    const body: Record<string, unknown> = {
+      department,
+      ...(specialty ? { specialty } : {}),
+    };
+
+    if (typeof opts.difficulty === "number" && Number.isFinite(opts.difficulty)) {
+      body.difficulty = Math.round(opts.difficulty);
+    }
+    if (typeof opts.age === "number" && Number.isFinite(opts.age)) {
+      body.age = Math.round(opts.age);
+    }
+    if (opts.sex && opts.sex !== "any") {
+      body.sex = opts.sex;
+    }
+    if (opts.personality && opts.personality.toLowerCase() !== "any") {
+      body.personality = opts.personality;
+    }
+    const hint = opts.promptHint?.trim() || opts.chiefComplaint?.trim();
+    if (hint) {
+      body.chiefComplaint = hint;
+    }
+
     const res = await fetch("/api/patient/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        department,
-        ...(specialty ? { specialty } : {}),
-        difficulty,
-      }),
+      body: JSON.stringify(body),
     });
     if (!res.ok) return null;
     const loaded = (await res.json()) as LoadedProductionCase;

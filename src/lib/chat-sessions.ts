@@ -1,7 +1,12 @@
 import type { ChatBubbleItem } from "@/components/ui/ChatTranscript";
+import type { LoadedProductionCase } from "@/lib/patient-engine-server";
 import type { EmotionState } from "@/types/patient";
 
-export type ChatSessionStatus = "in_progress" | "completed";
+export type ChatSessionStatus = "in_progress" | "active" | "completed";
+
+export function isUnfinishedSessionStatus(status: ChatSessionStatus): boolean {
+  return status === "in_progress" || status === "active";
+}
 
 export interface SessionPerformanceMetrics {
   overallPct: number;
@@ -14,6 +19,7 @@ export interface SessionPerformanceMetrics {
 
 export interface StoredChatSession {
   id: string;
+  sessionId?: string;
   roleId: string;
   roleName: string;
   patientName: string;
@@ -30,6 +36,7 @@ export interface StoredChatSession {
   caseKey?: string;
   caseId?: string;
   personalityId?: string;
+  patientCase?: LoadedProductionCase;
   revealedFactIds?: string[];
   factsTotalCount?: number;
   criticalFactsTotalCount?: number;
@@ -288,13 +295,55 @@ function readFromStorage(): StoredChatSession[] {
   return cachedSessions;
 }
 
+function clonePatientCase(
+  patientCase?: LoadedProductionCase
+): LoadedProductionCase | undefined {
+  if (!patientCase) return undefined;
+  try {
+    return typeof structuredClone === "function"
+      ? structuredClone(patientCase)
+      : (JSON.parse(JSON.stringify(patientCase)) as LoadedProductionCase);
+  } catch {
+    return patientCase;
+  }
+}
+
+function cloneSession(session: StoredChatSession): StoredChatSession {
+  return {
+    ...session,
+    sessionId: session.sessionId ?? session.id,
+    messages: session.messages.map((m) => ({ ...m })),
+    revealedFactIds: session.revealedFactIds
+      ? [...session.revealedFactIds]
+      : undefined,
+    patientCase: clonePatientCase(session.patientCase),
+    metrics: session.metrics ? { ...session.metrics } : undefined,
+    strengths: session.strengths ? [...session.strengths] : undefined,
+    improvements: session.improvements ? [...session.improvements] : undefined,
+    missedCriticalFacts: session.missedCriticalFacts
+      ? [...session.missedCriticalFacts]
+      : undefined,
+  };
+}
+
 function writeToStorage(sessions: StoredChatSession[]): void {
   cachedSessions = sessions;
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
   } catch {
-    // Ignore storage errors
+    // If localStorage quota is exceeded, strip heavy patientCase snapshots from completed sessions and retry
+    try {
+      const trimmed = sessions.map((s) =>
+        s.status === "completed" && s.patientCase
+          ? { ...s, patientCase: undefined }
+          : s
+      );
+      cachedSessions = trimmed;
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(trimmed));
+    } catch {
+      // Ignore storage errors
+    }
   }
   window.dispatchEvent(new Event(SESSIONS_EVENT));
 }
@@ -324,15 +373,17 @@ export function getChatSessionsServerSnapshot(): StoredChatSession[] {
 export function getChatSessionById(
   id: string
 ): StoredChatSession | undefined {
-  return readFromStorage().find((s) => s.id === id);
+  const found = readFromStorage().find((s) => s.id === id);
+  return found ? cloneSession(found) : undefined;
 }
 
 export function upsertChatSession(session: StoredChatSession): void {
+  const cloned = cloneSession(session);
   const current = readFromStorage();
-  const idx = current.findIndex((s) => s.id === session.id);
+  const idx = current.findIndex((s) => s.id === cloned.id);
   const next =
     idx >= 0
-      ? [session, ...current.filter((s) => s.id !== session.id)]
-      : [session, ...current];
+      ? [cloned, ...current.filter((s) => s.id !== cloned.id)]
+      : [cloned, ...current];
   writeToStorage(next);
 }
