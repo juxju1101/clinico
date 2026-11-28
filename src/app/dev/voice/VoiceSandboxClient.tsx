@@ -140,6 +140,13 @@ const INITIAL_AUTOPILOT_GREETING =
 const AUTOPILOT_MAX_TURNS = 8;
 const AUTOPILOT_WAIT_MS = 1200;
 
+const GESTURE_BY_VOICE_EMOTION: Partial<Record<VoiceEmotion, AvatarGesture>> = {
+  in_pain: "wince",
+  anxious: "look_away",
+  relieved: "sigh",
+  defensive: "shake_head",
+};
+
 const EMOTION_BADGE_CLASSES: Record<VoiceEmotion, string> = {
   calm: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40",
   anxious: "bg-amber-500/15 text-amber-300 border-amber-500/40",
@@ -217,6 +224,7 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
   const [autopilotError, setAutopilotError] = useState<string | null>(null);
 
   const avatarControllerRef = useRef<AvatarController | null>(null);
+  const lastVoiceEmotionRef = useRef<VoiceEmotion | null>(null);
 
   const handleEmotionEvent = useCallback((evt: VoiceEmotionEvent) => {
     setEmotionEvents((prev) => [...prev, evt]);
@@ -224,6 +232,13 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
     setAvatarMood(mood);
     setAvatarIntensity(intensity);
     avatarControllerRef.current?.setMood(mood, intensity);
+    if (evt.emotion !== lastVoiceEmotionRef.current) {
+      lastVoiceEmotionRef.current = evt.emotion;
+      const gesture = GESTURE_BY_VOICE_EMOTION[evt.emotion];
+      if (gesture) {
+        avatarControllerRef.current?.playGesture(gesture);
+      }
+    }
   }, []);
 
   const handleLatencyEvent = useCallback((ms: number) => {

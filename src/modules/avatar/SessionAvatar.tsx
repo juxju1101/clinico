@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import { useEffect, useRef } from 'react';
 import type { VipEventBus } from '@/types/events';
 import type { EmotionState } from '@/types/patient';
-import type { AvatarConfig, AvatarController, AvatarMood } from './types';
+import type { AvatarConfig, AvatarController, AvatarGesture, AvatarMood } from './types';
 
 const AvatarView = dynamic(
   () => import('./AvatarView').then((module) => module.AvatarView),
@@ -20,6 +20,13 @@ const MOOD_BY_EMOTION: Record<EmotionState, AvatarMood> = {
   confused: 'neutral',
   relieved: 'happy',
   distressed: 'anxious',
+};
+
+const GESTURE_BY_EMOTION: Partial<Record<EmotionState, AvatarGesture>> = {
+  in_pain: 'wince',
+  anxious: 'look_away',
+  relieved: 'sigh',
+  defensive: 'shake_head',
 };
 
 interface SessionAvatarProps {
@@ -51,10 +58,14 @@ function SessionAvatarContent({
 
   useEffect(() => eventBus.on('EMOTION_CHANGE', (event) => {
     if (event.sessionId !== sessionId) return;
-    const mood = MOOD_BY_EMOTION[event.payload.currentEmotion];
-    const intensity = event.payload.intensity;
+    const { currentEmotion, previousEmotion, intensity } = event.payload;
+    const mood = MOOD_BY_EMOTION[currentEmotion];
     currentMood.current = { mood, intensity };
     controller.current?.setMood(mood, intensity);
+    if (currentEmotion !== previousEmotion) {
+      const gesture = GESTURE_BY_EMOTION[currentEmotion];
+      if (gesture) controller.current?.playGesture(gesture);
+    }
   }), [eventBus, sessionId]);
 
   useEffect(() => {

@@ -4,6 +4,8 @@ declare module '@met4citizen/talkinghead' {
     realtime: number | null;
     fixed: number | null;
     needsUpdate: boolean;
+    value?: number;
+    baseline?: number | null;
   }
 
   interface MoodTemplate {

@@ -35,6 +35,26 @@ export class TalkingHeadAvatar implements AvatarController {
   private silentFrames = 0;
   private mouthActive = false;
   private speechMotionActive = false;
+  private isSpeaking = false;
+
+  // gesture <-> speech arbitration state
+  private activeFacialGesture: {
+    animName: string;
+    targets: readonly string[];
+    timerId: ReturnType<typeof setTimeout> | null;
+  } | null = null;
+  private pendingFacialGesture: {
+    gesture: AvatarGesture;
+    durationS?: number;
+    queuedAt: number;
+  } | null = null;
+  private gestureFadeOut: {
+    startedAt: number;
+    durationMs: number;
+    from: Record<string, number>;
+    targets: readonly string[];
+    rafId: number;
+  } | null = null;
 
   // per-viseme co-articulation state
   private readonly visemeState: Record<MouthTarget, number> = {
@@ -46,6 +66,7 @@ export class TalkingHeadAvatar implements AvatarController {
     viseme_I: 0,
     viseme_SS: 0,
     viseme_FF: 0,
+    viseme_PP: 0,
   };
 
   // subtle micro-head/brow prosody state during speech
@@ -125,8 +146,8 @@ export class TalkingHeadAvatar implements AvatarController {
     }
     head.setMood(name);
     this.activeMoodName = name;
-    if (mood === 'tired' && this.currentMood !== 'tired') {
-      head.playGesture('vip_yawn', null);
+    if (mood === 'tired' && this.currentMood !== 'tired' && !this.isSpeaking) {
+      this.startFacialGesture('vip_yawn');
     }
     this.currentMood = mood;
   }
@@ -134,7 +155,16 @@ export class TalkingHeadAvatar implements AvatarController {
   playGesture(gesture: AvatarGesture, durationS?: number): void {
     if (!this.head) return;
     const name = GESTURE_TO_ANIM[gesture];
-    // null = use the animation's natural length
+    if (MOUTH_BLOCKING_GESTURES.has(gesture)) {
+      if (this.isSpeaking) {
+        // Queue the latest mouth-blocking gesture until speech ends.
+        this.pendingFacialGesture = { gesture, durationS, queuedAt: performance.now() };
+        return;
+      }
+      this.startFacialGesture(name, durationS);
+      return;
+    }
+    // Body/head-only gestures are safe during speech.
     this.head.playGesture(name, durationS ?? null);
   }
 
@@ -178,6 +208,7 @@ export class TalkingHeadAvatar implements AvatarController {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
     this.resetLipSyncState();
+    this.handleSpeechEnded(performance.now());
   }
 
   setMouthLevel(level: number): void {
@@ -198,6 +229,10 @@ export class TalkingHeadAvatar implements AvatarController {
   }
 
   dispose(): void {
+    this.clearActiveFacialGestureTimer();
+    this.activeFacialGesture = null;
+    this.pendingFacialGesture = null;
+    this.clearGestureFadeOut(false);
     this.detachAudio();
     this.head?.dispose();
     this.head = null;
@@ -265,14 +300,25 @@ export class TalkingHeadAvatar implements AvatarController {
     const head = this.head;
     if (!head) return;
 
-    // Asymmetric exponential smoothing: fast attack (~0.45), smooth release (~0.18)
-    this.smoothed = smoothAsymmetric(this.smoothed, clamp(bands.rms, 0, 1), 0.45, 0.18);
-    this.smoothLow = smoothAsymmetric(this.smoothLow, clamp(bands.low, 0, 1), 0.45, 0.18);
-    this.smoothMid = smoothAsymmetric(this.smoothMid, clamp(bands.mid, 0, 1), 0.45, 0.18);
-    this.smoothHigh = smoothAsymmetric(this.smoothHigh, clamp(bands.high, 0, 1), 0.45, 0.18);
+    // Noise-gate / deadzone on incoming bands so micro-noise never holds the jaw open.
+    const gatedRms = gateAndRescale(bands.rms, BAND_NOISE_FLOOR);
+    const gatedLow = gatedRms === 0 ? 0 : gateAndRescale(bands.low, BAND_NOISE_FLOOR * 0.75);
+    const gatedMid = gatedRms === 0 ? 0 : gateAndRescale(bands.mid, BAND_NOISE_FLOOR * 0.75);
+    const gatedHigh = gatedRms === 0 ? 0 : gateAndRescale(bands.high, BAND_NOISE_FLOOR * 0.6);
+
+    // Tuned asymmetric smoothing: fast attack (~0.52), snappy release (~0.38) for syllable dips.
+    this.smoothed = smoothAsymmetric(this.smoothed, gatedRms, AUDIO_ATTACK, AUDIO_RELEASE);
+    this.smoothLow = smoothAsymmetric(this.smoothLow, gatedLow, AUDIO_ATTACK, AUDIO_RELEASE);
+    this.smoothMid = smoothAsymmetric(this.smoothMid, gatedMid, AUDIO_ATTACK, AUDIO_RELEASE);
+    this.smoothHigh = smoothAsymmetric(this.smoothHigh, gatedHigh, AUDIO_ATTACK, AUDIO_RELEASE);
+
+    if (gatedRms === 0 && this.smoothed < 0.015) this.smoothed = 0;
+    if (gatedLow === 0 && this.smoothLow < 0.015) this.smoothLow = 0;
+    if (gatedMid === 0 && this.smoothMid < 0.015) this.smoothMid = 0;
+    if (gatedHigh === 0 && this.smoothHigh < 0.015) this.smoothHigh = 0;
 
     const open = this.smoothed;
-    const isSilent = open < 0.03;
+    const isSilent = open < 0.025;
 
     let targets: Record<MouthTarget, number>;
     if (isSilent) {
@@ -286,9 +332,11 @@ export class TalkingHeadAvatar implements AvatarController {
         viseme_I: 0,
         viseme_SS: 0,
         viseme_FF: 0,
+        viseme_PP: 0,
       };
     } else {
       this.silentFrames = 0;
+      this.handleSpeechStarted();
 
       const total = this.smoothLow + this.smoothMid + this.smoothHigh + 1e-5;
       const lowRatio = this.smoothLow / total;
@@ -305,30 +353,52 @@ export class TalkingHeadAvatar implements AvatarController {
       const round = clamp((lowRatio - 0.3) * 2.5 + cue.round * cueWeight, 0, 1);
       const spread = clamp((midRatio - 0.28) * 2.6 + cue.spread * cueWeight, 0, 1);
       const hiss = clamp((highRatio - 0.14) * 3.6 + cue.hiss * cueWeight, 0, 1);
-      const bilabialDamp = 1 - cue.closed * cueWeight * 0.45;
+      const bilabialDamp = 1 - cue.closed * cueWeight * 0.65;
+
+      const visemeSS = clamp(open * (hiss * 0.7 + cue.hiss * cueWeight * 0.22), 0, 0.78);
+      const visemeFF = clamp(open * (hiss * 0.28 + cue.hiss * cueWeight * 0.14), 0, 0.42);
+      const visemePP = clamp(open * cue.closed * cueWeight * 0.85, 0, 0.72);
+
+      // Damp mouth-opening visemes on bilabial/sibilant/labiodental consonants
+      const consonantClose = clamp(visemePP * 0.9 + visemeSS * 0.5 + visemeFF * 0.6, 0, 0.9);
+      let jawOpen = clamp(open * (0.3 + 0.14 * lowRatio) * (1 - hiss * 0.45) * bilabialDamp, 0, 0.48);
+      let visemeAa = clamp(open * (0.78 - round * 0.48 - hiss * 0.55) * organicDrift * bilabialDamp, 0, 0.82);
+      let visemeO = clamp(open * (round * 0.68 + cue.round * cueWeight * 0.22) * (1 - hiss * 0.45), 0, 0.76);
+
+      // Normalize combined mouth-opening visemes (jawOpen + viseme_aa + viseme_O) to prevent additive jaw inflation
+      const maxOpenSum = clamp(open * 0.95 * (1 - consonantClose * 0.85), 0, 0.95);
+      const openSum = jawOpen + visemeAa + visemeO;
+      if (openSum > maxOpenSum && openSum > 1e-5) {
+        const scale = maxOpenSum / openSum;
+        jawOpen *= scale;
+        visemeAa *= scale;
+        visemeO *= scale;
+      }
 
       targets = {
-        jawOpen: clamp(open * (0.3 + 0.14 * lowRatio) * (1 - hiss * 0.45) * bilabialDamp, 0, 0.52),
-        viseme_aa: clamp(open * (0.8 - round * 0.48 - hiss * 0.55) * organicDrift * bilabialDamp, 0, 0.88),
-        viseme_O: clamp(open * (round * 0.72 + cue.round * cueWeight * 0.22) * (1 - hiss * 0.45), 0, 0.82),
-        viseme_U: clamp(open * round * 0.32 * (1 - hiss * 0.45), 0, 0.48),
-        viseme_E: clamp(open * (spread * 0.56 + cue.spread * cueWeight * 0.2) * (1 - round * 0.35), 0, 0.72),
-        viseme_I: clamp(open * (spread * 0.34 + cue.spread * cueWeight * 0.16) * (1 - round * 0.35), 0, 0.56),
-        viseme_SS: clamp(open * (hiss * 0.7 + cue.hiss * cueWeight * 0.22), 0, 0.78),
-        viseme_FF: clamp(open * (hiss * 0.28 + cue.hiss * cueWeight * 0.14), 0, 0.42),
+        jawOpen,
+        viseme_aa: visemeAa,
+        viseme_O: visemeO,
+        viseme_U: clamp(open * round * 0.32 * (1 - hiss * 0.45) * (1 - consonantClose * 0.6), 0, 0.48),
+        viseme_E: clamp(open * (spread * 0.56 + cue.spread * cueWeight * 0.2) * (1 - round * 0.35) * (1 - consonantClose * 0.45), 0, 0.72),
+        viseme_I: clamp(open * (spread * 0.34 + cue.spread * cueWeight * 0.16) * (1 - round * 0.35) * (1 - consonantClose * 0.45), 0, 0.56),
+        viseme_SS: visemeSS,
+        viseme_FF: visemeFF,
+        viseme_PP: visemePP,
       };
     }
 
-    // Second-stage per-viseme co-articulation smoothing so shapes glide smoothly
+    // Second-stage per-viseme co-articulation smoothing: smooth vowels, fast closure on dips
     let maxActive = 0;
     for (const name of MOUTH_TARGETS) {
-      const next = smoothAsymmetric(this.visemeState[name], targets[name], 0.42, 0.2);
-      this.visemeState[name] = next < 0.004 && targets[name] === 0 ? 0 : next;
+      const next = smoothAsymmetric(this.visemeState[name], targets[name], VISEME_ATTACK, VISEME_RELEASE);
+      this.visemeState[name] = next < 0.008 && targets[name] === 0 ? 0 : next;
       if (this.visemeState[name] > maxActive) maxActive = this.visemeState[name];
     }
 
-    if (isSilent && maxActive < 0.01 && this.silentFrames > 14) {
+    if (isSilent && maxActive < 0.01 && this.silentFrames > SILENT_RELEASE_FRAMES) {
       this.releaseMouth();
+      this.handleSpeechEnded(now);
       return;
     }
 
@@ -418,6 +488,148 @@ export class TalkingHeadAvatar implements AvatarController {
     this.mouthActive = true;
   }
 
+  private handleSpeechStarted(): void {
+    if (this.isSpeaking) return;
+    this.isSpeaking = true;
+    if (this.activeFacialGesture) {
+      this.cancelActiveFacialGesture(GESTURE_INTERRUPT_FADE_MS);
+    }
+  }
+
+  private handleSpeechEnded(now: number): void {
+    if (!this.isSpeaking) return;
+    this.isSpeaking = false;
+    const pending = this.pendingFacialGesture;
+    this.pendingFacialGesture = null;
+    if (pending && now - pending.queuedAt < PENDING_GESTURE_MAX_AGE_MS) {
+      this.startFacialGesture(GESTURE_TO_ANIM[pending.gesture], pending.durationS);
+    }
+  }
+
+  private startFacialGesture(animName: string, durationS?: number): void {
+    const head = this.head;
+    if (!head) return;
+
+    if (this.activeFacialGesture) {
+      this.cancelActiveFacialGesture(80);
+    }
+    this.clearGestureFadeOut(false);
+
+    head.playGesture(animName, durationS ?? null);
+
+    const targets = FACIAL_ANIM_TARGETS[animName] ?? [];
+    const animDef = head.animEmojis[animName];
+    const naturalMs = animDef ? animDef.dt.reduce((sum, d) => sum + d, 0) : 1200;
+    const durationMs =
+      durationS !== undefined && Number.isFinite(durationS)
+        ? Math.max(100, durationS * 1000)
+        : naturalMs;
+
+    const timerId = setTimeout(() => {
+      this.finishFacialGesture(animName);
+    }, durationMs + 50);
+
+    this.activeFacialGesture = { animName, targets, timerId };
+  }
+
+  private finishFacialGesture(animName: string): void {
+    if (this.activeFacialGesture?.animName !== animName || !this.head) return;
+    const { targets } = this.activeFacialGesture;
+    this.clearActiveFacialGestureTimer();
+    this.activeFacialGesture = null;
+
+    const mt = this.head.mtAvatar;
+    for (const name of targets) {
+      if (this.mouthActive && MOUTH_TARGET_SET.has(name)) continue;
+      const t = mt[name];
+      if (!t) continue;
+      t.realtime = null;
+      t.needsUpdate = true;
+    }
+  }
+
+  private cancelActiveFacialGesture(fadeMs = GESTURE_INTERRUPT_FADE_MS): void {
+    if (!this.activeFacialGesture || !this.head) return;
+    const { targets } = this.activeFacialGesture;
+    this.clearActiveFacialGestureTimer();
+    this.activeFacialGesture = null;
+    this.head.stopGesture(fadeMs);
+
+    const mt = this.head.mtAvatar;
+    const from: Record<string, number> = {};
+    const fadeTargets: string[] = [];
+    for (const name of targets) {
+      // Mouth targets are immediately driven by speech lip-sync.
+      if (MOUTH_TARGET_SET.has(name)) continue;
+      const t = mt[name];
+      if (!t) continue;
+      from[name] = t.value ?? 0;
+      fadeTargets.push(name);
+    }
+
+    if (fadeTargets.length === 0) return;
+
+    this.clearGestureFadeOut(false);
+    const startedAt = performance.now();
+    const step = () => {
+      if (!this.head || !this.gestureFadeOut) return;
+      const elapsed = performance.now() - this.gestureFadeOut.startedAt;
+      const progress = clamp(elapsed / this.gestureFadeOut.durationMs, 0, 1);
+      const baseline = this.head.animMoods[this.activeMoodName]?.baseline ?? {};
+      const avatarMt = this.head.mtAvatar;
+
+      for (const name of this.gestureFadeOut.targets) {
+        const t = avatarMt[name];
+        if (!t) continue;
+        if (progress >= 1) {
+          t.realtime = null;
+          t.needsUpdate = true;
+        } else {
+          const startVal = this.gestureFadeOut.from[name] ?? 0;
+          const endVal = baseline[name] ?? 0;
+          t.realtime = startVal + (endVal - startVal) * progress;
+          t.needsUpdate = true;
+        }
+      }
+
+      if (progress >= 1) {
+        this.gestureFadeOut = null;
+      } else {
+        this.gestureFadeOut.rafId = requestAnimationFrame(step);
+      }
+    };
+
+    this.gestureFadeOut = {
+      startedAt,
+      durationMs: fadeMs,
+      from,
+      targets: fadeTargets,
+      rafId: requestAnimationFrame(step),
+    };
+  }
+
+  private clearActiveFacialGestureTimer(): void {
+    if (this.activeFacialGesture?.timerId !== null && this.activeFacialGesture?.timerId !== undefined) {
+      clearTimeout(this.activeFacialGesture.timerId);
+      this.activeFacialGesture.timerId = null;
+    }
+  }
+
+  private clearGestureFadeOut(releaseTargets: boolean): void {
+    if (!this.gestureFadeOut) return;
+    cancelAnimationFrame(this.gestureFadeOut.rafId);
+    if (releaseTargets && this.head) {
+      const mt = this.head.mtAvatar;
+      for (const name of this.gestureFadeOut.targets) {
+        const t = mt[name];
+        if (!t) continue;
+        t.realtime = null;
+        t.needsUpdate = true;
+      }
+    }
+    this.gestureFadeOut = null;
+  }
+
   private releaseSpeechMotion(): void {
     if (!this.speechMotionActive || !this.head) return;
     for (const name of SPEECH_MOTION_TARGETS) {
@@ -445,6 +657,15 @@ export class TalkingHeadAvatar implements AvatarController {
 
 // ---------------------------------------------------------------- helpers
 
+const BAND_NOISE_FLOOR = 0.04;
+const AUDIO_ATTACK = 0.52;
+const AUDIO_RELEASE = 0.38;
+const VISEME_ATTACK = 0.48;
+const VISEME_RELEASE = 0.36;
+const SILENT_RELEASE_FRAMES = 6;
+const GESTURE_INTERRUPT_FADE_MS = 100;
+const PENDING_GESTURE_MAX_AGE_MS = 3000;
+
 const MOUTH_TARGETS = [
   'jawOpen',
   'viseme_aa',
@@ -454,9 +675,67 @@ const MOUTH_TARGETS = [
   'viseme_I',
   'viseme_SS',
   'viseme_FF',
+  'viseme_PP',
 ] as const;
 
 type MouthTarget = (typeof MOUTH_TARGETS)[number];
+const MOUTH_TARGET_SET = new Set<string>(MOUTH_TARGETS);
+
+const MOUTH_BLOCKING_GESTURES = new Set<AvatarGesture>(['grimace', 'wince', 'cough', 'sigh']);
+
+const FACIAL_ANIM_TARGETS: Record<string, readonly string[]> = {
+  vip_grimace: [
+    'eyeBlinkLeft',
+    'eyeBlinkRight',
+    'eyeSquintLeft',
+    'eyeSquintRight',
+    'jawOpen',
+    'mouthUpperUpLeft',
+    'mouthUpperUpRight',
+    'mouthLowerDownLeft',
+    'mouthLowerDownRight',
+    'mouthStretchLeft',
+    'mouthStretchRight',
+  ],
+  vip_wince: [
+    'browDownLeft',
+    'browDownRight',
+    'eyeSquintLeft',
+    'eyeSquintRight',
+    'eyeBlinkLeft',
+    'eyeBlinkRight',
+    'jawOpen',
+    'mouthStretchLeft',
+    'mouthStretchRight',
+    'headRotateX',
+  ],
+  vip_cough: [
+    'jawOpen',
+    'mouthFunnel',
+    'eyeBlinkLeft',
+    'eyeBlinkRight',
+    'browDownLeft',
+    'browDownRight',
+    'headRotateX',
+    'bodyRotateX',
+  ],
+  vip_sigh: [
+    'chestInhale',
+    'browInnerUp',
+    'eyeBlinkLeft',
+    'eyeBlinkRight',
+    'mouthFunnel',
+    'headRotateX',
+  ],
+  vip_yawn: [
+    'headRotateX',
+    'jawOpen',
+    'mouthFunnel',
+    'eyeBlinkLeft',
+    'eyeBlinkRight',
+    'chestInhale',
+  ],
+};
 
 const SPEECH_MOTION_TARGETS = [
   'browInnerUp',
@@ -553,6 +832,12 @@ function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
 }
 
+function gateAndRescale(value: number, floor: number): number {
+  const clamped = clamp(value, 0, 1);
+  if (clamped <= floor) return 0;
+  return clamp((clamped - floor) / (1 - floor), 0, 1);
+}
+
 function band(buf: Uint8Array, hzPerBin: number, from: number, to: number): number {
   const a = Math.max(0, Math.floor(from / hzPerBin));
   const b = Math.min(buf.length - 1, Math.ceil(to / hzPerBin));
@@ -576,8 +861,7 @@ function registerCustomExpressions(head: TalkingHead): void {
     browOuterUpRight: 0.75,
     eyeWideLeft: 0.95,
     eyeWideRight: 0.95,
-    jawOpen: 0.28,
-    mouthFunnel: 0.38,
+    mouthFunnel: 0.22,
   };
   moods.disgust.baseline = {
     browDownLeft: 0.46,
@@ -606,7 +890,6 @@ function registerCustomExpressions(head: TalkingHead): void {
       mouthFrownRight: 0.46,
       mouthUpperUpLeft: 0.34,
       mouthUpperUpRight: 0.26,
-      jawOpen: 0.18,
       noseSneerLeft: 0.32,
       noseSneerRight: 0.24,
       headRotateX: 0.12,
@@ -625,7 +908,6 @@ function registerCustomExpressions(head: TalkingHead): void {
       mouthStretchRight: 0.37,
       mouthPressLeft: 0.27,
       mouthPressRight: 0.27,
-      jawOpen: 0.12,
       headRotateX: -0.08,
     },
   };
@@ -793,8 +1075,6 @@ function registerCustomExpressions(head: TalkingHead): void {
       eyesRotateY: [-0.6, -0.6, 0],
       eyesRotateX: [0.3, 0.3, 0],
       headRotateY: [-0.2, -0.2, 0],
-      mouthPressLeft: [0.3, 0.3, 0],
-      mouthPressRight: [0.3, 0.3, 0],
     },
   };
 }

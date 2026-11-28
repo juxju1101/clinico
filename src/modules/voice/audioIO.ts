@@ -4,11 +4,12 @@ export const TARGET_OUTPUT_SAMPLE_RATE = 24000;
 const INPUT_WORKLET_CHUNK_SAMPLES = 1024;
 const BASE64_CHUNK_SIZE = 0x8000;
 const RMS_GAIN = 3.2;
-const RMS_NOISE_FLOOR = 0.01;
+const RMS_NOISE_FLOOR = 0.012;
 const ANALYSER_FFT_SIZE = 1024;
-const BAND_ATTACK = 0.45;
-const BAND_RELEASE = 0.18;
-const BAND_EPSILON = 0.004;
+const BAND_NOISE_FLOOR = 0.04;
+const BAND_ATTACK = 0.52;
+const BAND_RELEASE = 0.36;
+const BAND_EPSILON = 0.015;
 
 export interface AudioVisemeBands {
   /** Smoothed overall RMS amplitude (0..1) */
@@ -32,10 +33,33 @@ function clamp01(value: number): number {
   return value <= 0 ? 0 : value >= 1 ? 1 : value;
 }
 
+function gateAndRescale(value: number, floor: number): number {
+  const clamped = clamp01(value);
+  if (clamped <= floor) return 0;
+  return clamp01((clamped - floor) / (1 - floor));
+}
+
+/**
+ * Applies a noise gate / deadzone to raw audio viseme bands so micro-noise
+ * never keeps the avatar's jaw hovering open.
+ */
+export function applyBandNoiseGate(raw: AudioVisemeBands): AudioVisemeBands {
+  const rms = gateAndRescale(raw.rms, BAND_NOISE_FLOOR);
+  if (rms === 0) {
+    return ZERO_AUDIO_BANDS;
+  }
+  return {
+    rms,
+    low: gateAndRescale(raw.low, BAND_NOISE_FLOOR * 0.75),
+    mid: gateAndRescale(raw.mid, BAND_NOISE_FLOOR * 0.75),
+    high: gateAndRescale(raw.high, BAND_NOISE_FLOOR * 0.6),
+  };
+}
+
 function smoothAsymmetric(prev: number, target: number): number {
   const alpha = target > prev ? BAND_ATTACK : BAND_RELEASE;
   const next = prev + (target - prev) * alpha;
-  return next < BAND_EPSILON && target === 0 ? 0 : next;
+  return target === 0 && next < BAND_EPSILON ? 0 : next;
 }
 
 function averageFrequencyBand(
@@ -86,10 +110,11 @@ export class AudioBandSmoother {
   private high = 0;
 
   update(raw: AudioVisemeBands): AudioVisemeBands {
-    this.rms = smoothAsymmetric(this.rms, clamp01(raw.rms));
-    this.low = smoothAsymmetric(this.low, clamp01(raw.low));
-    this.mid = smoothAsymmetric(this.mid, clamp01(raw.mid));
-    this.high = smoothAsymmetric(this.high, clamp01(raw.high));
+    const gated = applyBandNoiseGate(raw);
+    this.rms = smoothAsymmetric(this.rms, gated.rms);
+    this.low = smoothAsymmetric(this.low, gated.low);
+    this.mid = smoothAsymmetric(this.mid, gated.mid);
+    this.high = smoothAsymmetric(this.high, gated.high);
     return this.snapshot();
   }
 
@@ -232,11 +257,11 @@ export function computeRmsAmplitude(samples: Float32Array): number {
   }
 
   const rms = Math.sqrt(sumSquares / samples.length);
-  if (rms < RMS_NOISE_FLOOR) {
+  if (rms <= RMS_NOISE_FLOOR) {
     return 0;
   }
 
-  return Math.min(1, rms * RMS_GAIN);
+  return clamp01((rms - RMS_NOISE_FLOOR) * RMS_GAIN);
 }
 
 const CAPTURE_WORKLET_SOURCE = `
