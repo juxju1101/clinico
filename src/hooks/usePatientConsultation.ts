@@ -628,7 +628,8 @@ export function usePatientConsultation() {
     [clinicalSession.transcript]
   );
 
-  const isListening = clinicalSession.isConnected && !clinicalSession.isMuted;
+  const isListening = clinicalSession.isConnected && !clinicalSession.isMuted &&
+    (clinicalSession.microphoneStatus === null || clinicalSession.microphoneStatus === "ready");
   const isSpeaking = clinicalSession.isConnected
     ? clinicalSession.isSpeaking
     : fallbackIsSpeaking;
@@ -1328,7 +1329,7 @@ export function usePatientConsultation() {
     voiceOverride,
     handleVoiceOverrideChange,
     isVoiceConnected: clinicalSession.isConnected,
-    isVoiceConnecting: clinicalSession.isConnecting,
+    isVoiceConnecting: clinicalSession.isConnecting || clinicalSession.microphoneStatus === "requesting",
     coachHint,
     difficulty,
     mode,
@@ -1343,7 +1344,11 @@ export function usePatientConsultation() {
     isThinking,
     isSpeaking,
     audioEnabled,
-    voiceError: clinicalSession.error,
+    voiceError: clinicalSession.microphoneStatus === "unavailable"
+      ? "Mic unavailable. Retry or use Write."
+      : clinicalSession.microphoneStatus === "requesting"
+        ? "Waiting for microphone access…"
+        : clinicalSession.error,
     elapsedSeconds,
     isCompleting,
     isResetting,

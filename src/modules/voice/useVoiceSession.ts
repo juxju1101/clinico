@@ -40,6 +40,7 @@ import {
   type VoiceProvider,
   type VoiceProviderPreference,
   type VoiceStatus,
+  type MicrophoneStatus,
   type VoiceTranscriptEvent,
 } from "./types";
 
@@ -296,6 +297,11 @@ export class FailoverVoiceController {
         if (seq !== this.connectSeq || adapterToken !== this.adapterSeq) return;
         this.callbacks.onTelemetryEvent?.(evt);
       },
+      onMicrophoneStatusChange: (status) => {
+        if (seq !== this.connectSeq || adapterToken !== this.adapterSeq) return;
+        if (status === "unavailable") this._isMuted = true;
+        this.callbacks.onMicrophoneStatusChange?.(status);
+      },
       onStatusChange: (nextStatus) => {
         if (seq !== this.connectSeq || adapterToken !== this.adapterSeq) return;
         if (nextStatus === "connected" && adapter.activeVoice) {
@@ -517,6 +523,7 @@ export interface UseVoiceSessionReturn {
   activeVoice: string | null;
   availableProviders: { gemini: boolean; openai: boolean };
   status: VoiceStatus;
+  microphoneStatus: MicrophoneStatus | null;
   isConnected: boolean;
   isConnecting: boolean;
   isReconnecting: boolean;
@@ -642,6 +649,7 @@ export function useVoiceSession(
     openai: false,
   });
   const [status, setStatus] = useState<VoiceStatus>("idle");
+  const [microphoneStatus, setMicrophoneStatus] = useState<MicrophoneStatus | null>(null);
   const [isMuted, setIsMuted] = useState<boolean>(resolvedInitialMuted);
   const [isOutputMuted, setIsOutputMuted] = useState<boolean>(false);
   const [micMode, setMicModeState] = useState<MicInputMode>(
@@ -991,8 +999,16 @@ export function useVoiceSession(
           const recorded = callbacksRef.current.telemetryCollector.record(evt);
           callbacksRef.current.onTelemetryEvent?.(recorded);
         },
+        onMicrophoneStatusChange: (nextStatus) => {
+          setMicrophoneStatus(nextStatus);
+          if (nextStatus === "unavailable") {
+            isMutedRef.current = true;
+            setIsMuted(true);
+          }
+        },
         onStatusChange: (nextStatus) => {
           setStatus(nextStatus);
+          if (nextStatus !== "connected") setMicrophoneStatus(null);
           if (nextStatus === "disconnected" || nextStatus === "error") {
             clearSpeakingTimer();
             setIsSpeaking(false);
@@ -1361,6 +1377,7 @@ export function useVoiceSession(
     activeVoice,
     availableProviders,
     status,
+    microphoneStatus,
     isConnected: status === "connected",
     isConnecting: status === "connecting",
     isReconnecting: status === "reconnecting",

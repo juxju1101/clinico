@@ -87,6 +87,7 @@ export {
   type VoiceProvider,
   type VoiceProviderPreference,
   type VoiceStatus,
+  type MicrophoneStatus,
   type VoiceTranscriptEvent,
 } from "./types";
 export {

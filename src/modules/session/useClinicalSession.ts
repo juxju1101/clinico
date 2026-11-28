@@ -409,6 +409,7 @@ export function useClinicalSession(
   return {
     phase,
     voiceStatus: voice.status,
+    microphoneStatus: voice.microphoneStatus,
     provider: voice.provider,
     activeVoice: voice.activeVoice,
     availableProviders: voice.availableProviders,

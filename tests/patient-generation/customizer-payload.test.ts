@@ -2,8 +2,8 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { normalizeGeneratePayload } from "../../src/lib/patient-engine-server";
-import { buildSurpriseMeOptions, PERSONALITY_OPTIONS } from "../../src/lib/patient-engine-client";
+import { listProductionCases, normalizeGeneratePayload } from "../../src/lib/patient-engine-server";
+import { buildSurpriseMeOptions, filterPrebuiltCasesForRole, PERSONALITY_OPTIONS } from "../../src/lib/patient-engine-client";
 import { validateGenerationRequest } from "../../src/modules/patient-generation/request";
 import { buildGenerationPrompt } from "../../src/modules/patient-generation/prompt";
 import {
@@ -120,4 +120,17 @@ describe("CaseCustomizerPanel sex picker feature flag", () => {
     assert.equal(html.includes('aria-label="Patient sex"'), false);
     assert.equal(html.includes('role="radiogroup"'), false);
   });
+});
+
+test("prebuilt cases match the selected specialty and Pediatrics excludes adult ER cases", () => {
+  const catalog = listProductionCases();
+  const pediatricCases = filterPrebuiltCasesForRole(catalog, "pediatrician");
+  assert.ok(pediatricCases.some((entry) => entry.caseId === "gp-infant-ear-caregiver"));
+  assert.ok(pediatricCases.every((entry) => entry.age < 18 && entry.department !== "ER"));
+  const emergencyCases = filterPrebuiltCasesForRole(catalog, "emergency-physician");
+  assert.ok(emergencyCases.some((entry) => entry.caseId === "er-ankle-injury-minimal"));
+  assert.ok(emergencyCases.every((entry) => entry.department === "ER"));
+  const specialistCases = filterPrebuiltCasesForRole(catalog, "psychiatrist");
+  assert.ok(specialistCases.length > 0);
+  assert.ok(specialistCases.every((entry) => entry.specialty?.toLowerCase() === "psychiatry"));
 });

@@ -162,6 +162,20 @@ export function buildSurpriseMeOptions(roleId: string): GeneratePatientCaseOptio
   };
 }
 
+export function filterPrebuiltCasesForRole(
+  cases: ProductionCaseEntry[],
+  roleId: string
+): ProductionCaseEntry[] {
+  const { department, specialty } = mapRoleToDepartment(roleId);
+  return cases.filter((entry) => {
+    if (roleId === "pediatrician") {
+      return entry.age < 18 && (entry.department === "GP" || entry.specialty?.toLowerCase() === "pediatrics");
+    }
+    return entry.department === department &&
+      (!specialty || entry.specialty?.toLowerCase() === specialty.toLowerCase());
+  });
+}
+
 /**
  * Picks and loads an avatar-capable prebuilt case as a fallback when live
  * generation fails or produces an audio-only presentation.

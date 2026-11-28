@@ -13,6 +13,7 @@ import {
 import {
   buildSurpriseMeOptions,
   fetchProductionCases,
+  filterPrebuiltCasesForRole,
   loadProductionCaseClient,
   type ProductionCaseEntry,
 } from "@/lib/patient-engine-client";
@@ -38,9 +39,10 @@ export function MobileConfigureView() {
   const [customizer, setCustomizer] = useState<CaseCustomizerState>(
     INITIAL_CUSTOMIZER_STATE
   );
-  const [availableCases, setAvailableCases] = useState<ProductionCaseEntry[]>(
+  const [catalog, setCatalog] = useState<ProductionCaseEntry[]>(
     []
   );
+  const availableCases = filterPrebuiltCasesForRole(catalog, selectedRole.id);
   const [isLaunching, setIsLaunching] = useState(false);
   const [launchKind, setLaunchKind] = useState<"start" | "surprise" | null>(
     null
@@ -54,7 +56,7 @@ export function MobileConfigureView() {
 
   useEffect(() => {
     void fetchProductionCases().then((cases) => {
-      setAvailableCases(cases);
+      setCatalog(cases);
     });
   }, []);
 
@@ -84,14 +86,16 @@ export function MobileConfigureView() {
           ? customizer.age
           : null;
 
-      const resolvedCaseKey =
-        customizer.selectedCaseKey || availableCases[0]?.key || "";
+      const selectedCase = availableCases.find((entry) => entry.key === customizer.selectedCaseKey);
+      const resolvedCaseKey = selectedCase?.key ?? availableCases[0]?.key;
       const loaded =
-        customizer.mode === "prebuilt" && resolvedCaseKey
-          ? await loadProductionCaseClient(
-              resolvedCaseKey,
-              customizer.selectedPersonalityId || undefined
-            )
+        customizer.mode === "prebuilt"
+          ? (resolvedCaseKey
+              ? await loadProductionCaseClient(
+                  resolvedCaseKey,
+                  selectedCase ? customizer.selectedPersonalityId || undefined : undefined
+                )
+              : null)
           : await generateProductionCaseStream(selectedRole.id, {
               difficulty: customizer.difficulty,
               age: validAge,
