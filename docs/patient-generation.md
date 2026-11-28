@@ -40,7 +40,9 @@ Each attempt goes through these gates. A failure sends the exact problems back t
 3. **Provenance** (`provenance.ts`): the generator sets the id, timestamps, revision, `generation.requested`, `creationSource`, and difficulty. It resets the review status to `illustrative` whatever the model wrote. Generated content is never approved automatically.
 4. **Schema and cross-field rules** (`load.ts`, `validate.ts`): the full B1 validator, including the caregiver rules in section 4.
 5. **Explicit preferences** (`preferences.ts`): department, exact age or age group, requested behaviour words on the default personality, condition, symptoms, history, learning objectives, interviewee relationship. Optional values that were not requested are not checked.
-6. **Difficulty** (`difficulty.ts`): structural score within ±2 of the requested difficulty (section 5).
+6. **History completeness** (`completeness.ts`): every history area covered (section 15).
+
+Difficulty is **not** a gate. The structural score is calculated for debugging only (section 5).
 
 Text matches are lenient: at least 60% of the key words must appear, because the model paraphrases. Behaviour matching is lexical, so "anxious" must appear in the default personality's type or label.
 
@@ -74,7 +76,9 @@ A caregiver "may observe symptoms but cannot automatically know everything the p
 
 ## 5. Difficulty
 
-Difficulty is a structural score from 1 to 10. It reads the case's structure and nothing else:
+The **requested difficulty (1–10) is authoritative.** It is a required input, it is written into the case and the student view, and it is never replaced by a calculated value. The prompt describes each level qualitatively (see below).
+
+A structural score from 1 to 10 is still calculated, **for debugging only** (Fix 2.2). It never accepts, rejects or retries a case. It appears in the report and the CLI's offline check next to the requested difficulty. It reads the case's structure and nothing else:
 
 | Component (weight) | What it measures |
 | --- | --- |
@@ -88,7 +92,9 @@ Difficulty is a structural score from 1 to 10. It reads the case's structure and
 
 Age and personality type are not inputs. Tests check that changing them leaves the score unchanged.
 
-The prompt gives only qualitative guidance: 1–3 typical symptoms, clear descriptions and straightforward communication; 4–6 some ambiguity, additional history and follow-up questions; 7–10 complex or atypical presentations, communication challenges and incomplete or indirect answers. It has no fact-count or percentage targets, and it states that difficulty never makes a history less complete. The acceptance check is still the ±2 structural score, which is unchanged and will be revised separately.
+The prompt gives only qualitative guidance: 1–3 typical symptoms, clear descriptions and straightforward communication; 4–6 some ambiguity, additional history and follow-up questions; 7–10 complex or atypical presentations, communication challenges and incomplete or indirect answers. It has no fact-count or percentage targets, and it states that difficulty never makes a history less complete.
+
+**Why it is no longer a gate.** A live run at difficulty 9 rejected an otherwise valid case because its structural score was 6.2. The score rewards more facts and more hidden facts, which conflicts with the qualitative guidelines and with complete histories at every level. `difficulty_mismatch` and the difficulty retry were removed. `tests/patient-generation/regression-live.test.ts` proves that a valid, complete case requested at 9 with a score of 6.2 is accepted on the first attempt, with its difficulty kept at 9.
 
 ## 6. Provenance and review
 
@@ -196,7 +202,7 @@ Saved files:
 2. an instruction to change only the listed locations, keeping every other field, id and valid value exactly as it was,
 3. the model's previous answer, verbatim, in `<previous_answer>` tags.
 
-A difficulty retry is handled differently. It may change the medical structure, but it must keep the department, age and existing ids.
+(There used to be a separate difficulty retry. It was removed in Fix 2.2, because difficulty is no longer a rejection reason.)
 
 **Cost.** Sending the previous answer roughly doubles the input for each retry. The retry limit is unchanged, so the total is bounded at three attempts.
 
@@ -255,7 +261,7 @@ The B1 schema file is unchanged. Only the converted copy sent to Gemini is simpl
 
 ### 12.4 Unchanged
 
-The B1 validator, the difficulty score, the medical history requirements and the retry limit of three attempts are unchanged. The difficulty mismatch in attempt 2 is a separate issue.
+The B1 validator, the medical history requirements and the retry limit of three attempts were unchanged by this fix. (The difficulty mismatch seen in attempt 2 led to Fix 2.2, which removed structural difficulty as a rejection reason; see section 5.)
 
 ---
 
@@ -320,3 +326,9 @@ There must also be at least one relevant negative (`finding: "absent"`).
 - **Facts, not background.** The prompt says medical details belong in facts, not in `personalBackground`, and that essential facts, red flags and learning objectives rest on the facts.
 - **How it is enforced.** `completeness.ts` is a deterministic check on fact categories. There is no extra LLM call, no fixed number of facts, and no medical content in the code. A gap is reported as outcome `incomplete_history` and sent back with the missing areas named, as part of the normal bounded retry. The retry asks the model to add the missing facts and keep every existing fact, id and value. The B1 validator, the repair step, the difficulty changes and the retry limit are unchanged.
 - **Inspecting it.** The report has a "History coverage" section that lists the facts covering each area, the explicit negatives and the unknowns. The CLI's offline check (`2` for saved cases then `c`, or `3` for any file) runs the completeness check on any case.
+
+---
+
+## 16. Provider: DeepSeek by default
+
+B2 uses `createLlmFromEnv`, so the provider follows `LLM_PROVIDER` (default `deepseek`, model `deepseek-flash`, thinking `none`). Gemini still works with `LLM_PROVIDER=gemini`. DeepSeek has JSON mode but no schema enforcement, so the compact schema is appended to the system message. Everything after the model call is unchanged: repairs, the B1 validator, history completeness, preference checks and the retry limit. See `docs/llm-architecture.md`.

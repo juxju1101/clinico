@@ -1,15 +1,15 @@
 import type { PatientCaseV1 } from "../patient-case/types";
-import type { ValidationIssue } from "../patient-case/validate";
 
 /**
+ * Structural difficulty, for DEBUGGING ONLY. It never accepts or rejects a
+ * case and never replaces the requested difficulty.
+ *
  * Structural difficulty. The score reads only the case's structure: how many
  * facts there are, how much must be asked for, how many follow-ups it takes,
  * how many facts the interviewee cannot report, how guarded the personalities
  * are, and whether someone else is answering. It never reads age or personality
  * type, so those cannot change difficulty on their own.
  */
-
-export const DIFFICULTY_TOLERANCE = 2;
 
 /** Weights sum to 1. Each component is in [0, 1]. */
 const WEIGHTS = {
@@ -68,26 +68,10 @@ export function measureDifficulty(doc: PatientCaseV1): DifficultyMeasure {
   return { score: Math.round(score * 10) / 10, components };
 }
 
-export function checkDifficulty(
-  doc: PatientCaseV1,
-  requested: number,
-  tolerance: number = DIFFICULTY_TOLERANCE
-): ValidationIssue[] {
-  const { score } = measureDifficulty(doc);
-  if (Math.abs(score - requested) <= tolerance) return [];
-  return [
-    {
-      path: "/difficulty",
-      message: `structural difficulty is ${score} but ${requested} was requested (allowed ±${tolerance}). Adjust the number of facts, how many need asking for, unknown answers, prerequisites, or guardedness.`,
-    },
-  ];
-}
-
 /**
  * Qualitative guidance for the generator prompt. It describes how hard the
  * history is to obtain, never how complete it is: every case keeps a complete,
  * realistic history. There are no fact-count or percentage targets.
- * (The acceptance check is still checkDifficulty, a separate concern.)
  */
 export function difficultyGuideline(difficulty: number): string {
   if (difficulty <= 3) return "typical symptoms, clear descriptions, straightforward communication";

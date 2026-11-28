@@ -1,7 +1,7 @@
 import { loadPatientCase } from "../patient-case/load";
 import type { DeepReadonly, PatientCaseV1 } from "../patient-case/types";
 import type { ValidationIssue } from "../patient-case/validate";
-import { checkDifficulty, DIFFICULTY_TOLERANCE, measureDifficulty, type DifficultyMeasure } from "./difficulty";
+import { measureDifficulty, type DifficultyMeasure } from "./difficulty";
 import { completeWithRetry, LlmError, type LlmClient, type LlmResponse, type LlmUsage } from "../llm";
 import { repairModelOutput, type Repair } from "./normalize";
 import { patientCaseResponseSchema } from "./response-schema";
@@ -27,7 +27,6 @@ export type AttemptOutcome =
   | "not_json"
   | "invalid_case"
   | "preference_mismatch"
-  | "difficulty_mismatch"
   | "incomplete_history"
   | "truncated";
 
@@ -55,8 +54,6 @@ export interface GenerationOptions {
   maxAttempts?: number;
   /** Retries of a transient API failure within one attempt. Default 2. */
   maxTransportRetries?: number;
-  /** Allowed gap between requested and measured difficulty. Default 2. */
-  tolerance?: number;
   now?: () => Date;
   makeId?: () => string;
   sleep?: (ms: number) => Promise<void>;
@@ -108,7 +105,6 @@ export async function generatePatientCase(
 
   const maxAttempts = options.maxAttempts ?? 3;
   const maxTransportRetries = options.maxTransportRetries ?? 2;
-  const tolerance = options.tolerance ?? DIFFICULTY_TOLERANCE;
   const now = options.now ?? (() => new Date());
   const makeId = options.makeId ?? defaultId;
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
@@ -213,14 +209,6 @@ export async function generatePatientCase(
       continue;
     }
 
-    const difficultyIssues = checkDifficulty(stamped.doc, request.difficulty, tolerance);
-    if (difficultyIssues.length > 0) {
-      lastIssues = difficultyIssues;
-      record("difficulty_mismatch", { ...responseMeta(response), rawResponse: response.content, issues: lastIssues, repairs });
-      retry = { kind: "difficulty", issues: lastIssues, previousJson: response.content, previousDoc: parsed };
-      continue;
-    }
-
     record("ok", { ...responseMeta(response), rawResponse: response.content, repairs });
     return {
       ok: true,
@@ -228,6 +216,7 @@ export async function generatePatientCase(
       patientCase: loaded.patientCase,
       medicalDigest: loaded.medicalDigest,
       studentView: toStudentView(stamped.doc),
+      /** Structural score, for debugging only. The requested difficulty is kept in the case. */
       difficulty: measureDifficulty(stamped.doc),
       attempts,
       latencyMs: elapsed(),

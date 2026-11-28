@@ -13,14 +13,14 @@ import { join, resolve } from "node:path";
 import { loadPatientCase } from "../src/modules/patient-case/load";
 import { validatePatientCase } from "../src/modules/patient-case/validate";
 import { AGE_GROUPS, DEPARTMENTS, INTERVIEWEE_RELATIONSHIPS, type PatientCaseV1 } from "../src/modules/patient-case/types";
-import { convertWithReport, createGeminiClient, describeGeminiConfig, LlmConfigError, readGeminiConfig } from "../src/modules/llm";
+import { convertWithReport, createLlmFromEnv, LlmConfigError, type ConfiguredLlm } from "../src/modules/llm";
 import {
   buildGenerationPrompt,
-  checkDifficulty,
   checkHistoryCompleteness,
   checkPreferences,
   formatCaseReport,
   generatePatientCase,
+  measureDifficulty,
   patientCaseResponseSchema,
   toRequestRecord,
   toStudentView,
@@ -128,24 +128,24 @@ function previewPrompt(request: GenerationRequest) {
   ensureDebugDir();
   const file = join(PROMPTS_DIR, `preview-${stamp}.txt`);
   const dropped = convertWithReport(patientCaseResponseSchema()).dropped.length;
-  const text = `=== SYSTEM ===\n${prompt.system}\n\n=== USER ===\n${prompt.user}\n\n=== RESPONSE SCHEMA ===\n"patient_case" (${schemaChars} chars of JSON Schema). Converted to Gemini's subset at call time; ${dropped} constraint groups it cannot carry are stated in FORMAT RULES above.\n`;
+  const text = `=== SYSTEM ===\n${prompt.system}\n\n=== USER ===\n${prompt.user}\n\n=== RESPONSE SCHEMA ===\n"patient_case" (${schemaChars} chars of JSON Schema). Sent in compact form: appended to the system message for DeepSeek (which has JSON mode only), or as responseSchema for Gemini. ${dropped} constraint groups it cannot express are stated in the rules above.\n`;
   writeFileSync(file, text);
   say(text);
   say(`(Preview only. No API call. Also saved to ${file})`);
 }
 
 async function runGeneration(request: GenerationRequest): Promise<GenerationResult | undefined> {
-  let config;
+  let llm: ConfiguredLlm;
   try {
-    config = readGeminiConfig(process.env);
+    llm = createLlmFromEnv(process.env);
   } catch (error) {
     say(error instanceof LlmConfigError ? error.message : String(error));
     return undefined;
   }
-  say(`\nCalling Gemini (${config.model}, thinking ${config.thinkingLevel}). Each attempt is shown as it finishes:`);
+  say(`\nCalling ${llm.description}. Each attempt is shown as it finishes:`);
   const result = await generatePatientCase(request, {
-    llm: createGeminiClient(config),
-    generator: `gemini:${config.model}`,
+    llm: llm.client,
+    generator: `${llm.provider}:${llm.model}`,
     onAttempt: printAttempt,
   });
   printResult(result);
@@ -305,6 +305,8 @@ function checkOffline(raw: unknown) {
   const historyIssues = checkHistoryCompleteness(raw as PatientCaseV1);
   if (historyIssues.length === 0) say("History completeness: every area covered.");
   else for (const issue of historyIssues) say(`  history: ${issue.message}`);
+  const doc = raw as PatientCaseV1;
+  say(`Difficulty: requested ${doc.difficulty}; structural score ${measureDifficulty(doc).score} (debug only, never a reason to reject).`);
   const requested = (raw as { metadata: { generation?: { requested?: Record<string, unknown> } } }).metadata.generation?.requested;
   if (!requested) {
     say("No generation provenance: hand-written case, so no preferences to check.");
@@ -317,8 +319,8 @@ function checkOffline(raw: unknown) {
     return;
   }
   const typed = raw as PatientCaseV1;
-  const issues = [...checkPreferences(request.request, typed), ...checkDifficulty(typed, request.request.difficulty)];
-  if (issues.length === 0) say("Preferences and difficulty: consistent with the saved request.");
+  const issues = checkPreferences(request.request, typed);
+  if (issues.length === 0) say("Preferences: consistent with the saved request.");
   else for (const issue of issues) say(`  ${issue.path}: ${issue.message}`);
 }
 
@@ -344,9 +346,9 @@ async function validateFileFlow() {
 async function main() {
   say("VIP patient case generator (B2) — local test CLI");
   try {
-    say(`Gemini: ${describeGeminiConfig(readGeminiConfig(process.env))}`);
-  } catch {
-    say("Gemini: GEMINI_API_KEY NOT SET (generation disabled, preview works)");
+    say(`LLM: ${createLlmFromEnv(process.env).description}`);
+  } catch (error) {
+    say(`LLM: ${error instanceof Error ? error.message : String(error)} (generation disabled, preview works)`);
   }
   say(`Debug output: ${DEBUG_DIR} (gitignored, contains medical content)`);
 

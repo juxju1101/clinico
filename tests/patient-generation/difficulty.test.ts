@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- tests and fixtures deliberately build and mutate arbitrary JSON */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { checkDifficulty, measureDifficulty, DIFFICULTY_TOLERANCE } from "../../src/modules/patient-generation/difficulty";
+import { measureDifficulty } from "../../src/modules/patient-generation/difficulty";
 import { baseCase } from "../helpers/case-factory";
 import { withInterviewee } from "../helpers/mock-llm";
 import { loadFixture } from "../helpers/fixtures";
@@ -71,24 +71,5 @@ describe("structural difficulty", () => {
   test("score stays within 1 to 10", () => {
     const { score } = measureDifficulty(mutate((d) => (d.medical.facts[0].disclosure = { strategy: "volunteer" })));
     assert.ok(score >= 1 && score <= 10);
-  });
-});
-
-describe("checking requested difficulty", () => {
-  test("a case within tolerance passes", () => {
-    const score = measureDifficulty(baseCase()).score;
-    assert.deepEqual(checkDifficulty(baseCase(), Math.round(score)), []);
-  });
-
-  test("a case far from the requested difficulty is reported", () => {
-    const issues = checkDifficulty(baseCase(), 10);
-    assert.equal(issues.length, 1);
-    assert.equal(issues[0].path, "/difficulty");
-    assert.ok(issues[0].message.includes(`±${DIFFICULTY_TOLERANCE}`));
-  });
-
-  test("the tolerance is configurable", () => {
-    const score = measureDifficulty(baseCase()).score;
-    assert.equal(checkDifficulty(baseCase(), score + 1, 0).length, 1);
   });
 });

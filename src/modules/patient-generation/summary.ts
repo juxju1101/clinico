@@ -56,7 +56,7 @@ export function formatCaseReport(doc: PatientCaseV1, info: ReportInfo = {}): str
 
   h("Difficulty");
   const c = measure.components;
-  line(`requested ${doc.difficulty}, structural score ${measure.score}`);
+  line(`requested ${doc.difficulty} (authoritative); structural score ${measure.score} (debug only, not used to accept or reject)`);
   line(`  facts ${doc.medical.facts.length} (${c.factCount.toFixed(2)}), hidden ${c.hiddenShare.toFixed(2)}, asked ${c.askedShare.toFixed(2)}, unknown ${c.unknownShare.toFixed(2)}, prerequisites ${c.prerequisites.toFixed(2)}, guardedness ${c.guardedness.toFixed(2)}, interviewee answers ${c.intervieweeAnswers.toFixed(2)}`);
 
   h(`Medical facts (${doc.medical.facts.length})`);

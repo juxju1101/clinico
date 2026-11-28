@@ -46,17 +46,6 @@ describe("retry feedback", () => {
     assert.ok(text.includes(previous));
   });
 
-  test("a difficulty retry allows structural change but keeps ids and the department", () => {
-    const text = formatRetryFeedback({
-      kind: "difficulty",
-      issues: [{ path: "/difficulty", message: "structural difficulty is 3.7 but 9 was requested" }],
-      previousDoc: doc,
-    });
-    assert.ok(text.includes("Change only the medical facts"));
-    assert.ok(text.includes("keep every id that already exists"));
-    assert.ok(!text.includes("Fix ONLY"));
-  });
-
   test("a non-JSON retry asks for only the object, and shows what came back", () => {
     const text = formatRetryFeedback({
       kind: "json",

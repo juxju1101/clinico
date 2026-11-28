@@ -14,3 +14,15 @@ export {
   type GeminiConfig,
 } from "./gemini";
 export { convertWithReport, type ConversionReport, type DroppedConstraint } from "./schema";
+export {
+  createDeepSeekClient,
+  deepSeekSystemMessage,
+  describeDeepSeekConfig,
+  readDeepSeekConfig,
+  DEFAULT_DEEPSEEK_MODEL,
+  DEEPSEEK_MAX_OUTPUT_TOKENS,
+  DEEPSEEK_THINKING_LEVELS,
+  type DeepSeekConfig,
+  type DeepSeekThinking,
+} from "./deepseek";
+export { createLlmFromEnv, readLlmProvider, DEFAULT_LLM_PROVIDER, LLM_PROVIDERS, type ConfiguredLlm, type LlmProvider } from "./provider";

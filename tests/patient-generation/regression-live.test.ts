@@ -1,6 +1,9 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { generatePatientCase, type GenerationOptions } from "../../src/modules/patient-generation/generate";
+import { measureDifficulty } from "../../src/modules/patient-generation/difficulty";
+import { checkHistoryCompleteness } from "../../src/modules/patient-generation/completeness";
+import { validatePatientCase } from "../../src/modules/patient-case/validate";
 import { caseJson, mockLlm, type Scripted } from "../helpers/mock-llm";
 import { LlmError } from "../../src/modules/llm";
 
@@ -122,5 +125,57 @@ describe("live progress reporting", () => {
     const llm = mockLlm([new LlmError("bad key", false, 401)]);
     await generatePatientCase(student, { llm, sleep: async () => {}, onAttempt: (a) => reported.push(a.outcome) });
     assert.deepEqual(reported, ["api_error"]);
+  });
+});
+
+describe("Fix 2.2: structural difficulty no longer rejects (live attempt #2)", () => {
+  // The live run rejected a case at difficulty 9 because its structural score was 6.2.
+  // This builds an otherwise valid, complete case with exactly that score.
+  const scoredAt62 = () =>
+    caseJson((d) => {
+      d.personalities[0].behaviour.disclosureWillingness = "guarded";
+      d.medical.facts.slice(3).forEach((f: { topics: string[]; disclosure: unknown }, i: number) => {
+        if (i < 4) f.disclosure = { strategy: "when_pressed", topics: f.topics, minProbes: 2 };
+        else f.disclosure = { strategy: "when_asked", topics: f.topics };
+      });
+    });
+
+  test("the test case is valid, complete and scores exactly 6.2", () => {
+    const doc = JSON.parse(scoredAt62());
+    assert.equal(validatePatientCase(doc).ok, true);
+    assert.deepEqual(checkHistoryCompleteness(doc), []);
+    assert.equal(measureDifficulty(doc).score, 6.2);
+  });
+
+  test("requested at difficulty 9, it is accepted on the first attempt", async () => {
+    const { llm, opts } = run([scoredAt62()]);
+    const result = await generatePatientCase({ mode: "student", department: "ER", difficulty: 9 }, opts);
+    assert.ok(result.ok, JSON.stringify(result.ok ? [] : result.issues));
+    assert.equal(llm.calls.length, 1, "no retry, no extra LLM call");
+    assert.deepEqual(result.attempts.map((a) => a.outcome), ["ok"]);
+  });
+
+  test("the requested difficulty is kept; the score is reported for debugging only", async () => {
+    const { opts } = run([scoredAt62()]);
+    const result = await generatePatientCase({ mode: "student", department: "ER", difficulty: 9 }, opts);
+    assert.ok(result.ok);
+    assert.equal(result.patientCase.difficulty, 9, "never overwritten by the score");
+    assert.equal(result.studentView.difficulty, 9);
+    assert.equal(result.patientCase.metadata.generation?.requested?.difficulty, 9);
+    assert.equal(result.difficulty.score, 6.2, "the score is still calculated");
+  });
+
+  test("other checks still reject: an incomplete case at difficulty 9 is not accepted", async () => {
+    const { opts } = run([JSON.stringify((await import("../helpers/case-factory")).baseCase())]);
+    const result = await generatePatientCase({ mode: "student", department: "ER", difficulty: 9 }, opts);
+    assert.equal(result.ok, false);
+    assert.ok(result.attempts.every((a) => a.outcome === "incomplete_history"));
+  });
+
+  test("explicit preferences still reject: a wrong department at difficulty 9 is retried", async () => {
+    const { opts } = run([scoredAt62(), caseJson((d) => (d.metadata.department = "GP"))]);
+    const result = await generatePatientCase({ mode: "student", department: "GP", difficulty: 9 }, opts);
+    assert.ok(result.ok);
+    assert.deepEqual(result.attempts.map((a) => a.outcome), ["preference_mismatch", "ok"]);
   });
 });

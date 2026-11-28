@@ -2,7 +2,18 @@
 
 Written for: everyone building a B task (B2 generation, B5 and B11 reuse, B7 disclosure tracking, B9 interview simulation, B10 contradiction checks) and anyone reviewing them.
 
-**Decision (in force from B2 onwards):** every text-based LLM operation in the patient engine uses **Google Gemini**, through one shared, server-side client. **OpenAI is reserved for the voice agent** (realtime voice). The OpenAI voice code is not modified, reused or interfered with.
+**Decision (updated 2026-11-28):** every text-based LLM operation in the patient engine goes through one shared, server-side client layer (`src/modules/llm/`). The provider is chosen by `LLM_PROVIDER`:
+
+- **`deepseek` (default):** `deepseek-flash` with thinking off.
+- **`gemini` (alternative):** kept working and tested.
+
+**OpenAI is reserved for the voice agent** (realtime voice). The OpenAI voice code is not modified, reused or interfered with.
+
+**Why the switch.** On the free tier, Gemini calls waited 10 to 60 seconds before the first byte and hit HTTP 429 quota errors, so live generation often never completed. A DeepSeek call answered in under a second. Billing for Gemini was declined.
+
+**DeepSeek specifics.** DeepSeek offers JSON mode (`response_format: json_object`) but rejects schema-enforced output (`json_schema` returns "unavailable"). The client therefore appends the compact response schema to the system message. The system message is identical for every request, so DeepSeek's automatic prefix cache can reuse it, and hits are reported as `cachedTokens`. The output limit is 65,536 tokens (accepted by the API). `finish_reason: "length"` is mapped to `MAX_TOKENS`, so cut-off answers are handled the same way as with Gemini. The task validator stays the authority on every answer.
+
+*The sections below were written for Gemini. They still apply to the shared layer: one client per task call, the shared retry policy, prompts and schemas in the task module, mocked tests and no exposed keys. Read "Gemini" as "the configured provider" except where a section is Gemini-specific.*
 
 ---
 
@@ -31,7 +42,7 @@ Written for: everyone building a B task (B2 generation, B5 and B11 reuse, B7 dis
 
 ## 3. Rules for every B task
 
-1. **Use the shared client.** Get a client with `createGeminiClient(readGeminiConfig(process.env))`. Do not add another provider or SDK for text work.
+1. **Use the shared client.** Get a client with `createLlmFromEnv(process.env)`, which honours `LLM_PROVIDER`. Never construct a provider client in task code, and do not add another provider or SDK for text work.
 2. **Validate before you call.** Check the task's inputs first, so bad input costs no tokens.
 3. **Keep prompts and schemas in the task module,** not in `src/modules/llm/`.
 4. **Retry only through `completeWithRetry`,** with a bounded `maxRetries`.
@@ -48,7 +59,12 @@ Documented in `.env.example`:
 
 | Variable | Used by | Required | Default |
 | --- | --- | --- | --- |
-| `GEMINI_API_KEY` | all text LLM tasks | yes, for real calls | none |
+| `LLM_PROVIDER` | all text LLM tasks | no | `deepseek` (`deepseek` or `gemini`) |
+| `DEEPSEEK_API_KEY` | text LLM tasks when the provider is `deepseek` | yes, for real calls | none |
+| `DEEPSEEK_MODEL` | DeepSeek | no | `deepseek-flash` |
+| `DEEPSEEK_THINKING` | DeepSeek | no | `none` (`none`, `low`, `medium`, `high`) |
+| `DEEPSEEK_TIMEOUT_MS` | DeepSeek | no | `120000` |
+| `GEMINI_API_KEY` | text LLM tasks when the provider is `gemini` | yes, for real Gemini calls | none |
 | `GEMINI_MODEL` | all text LLM tasks | no | `gemini-3.5-flash` |
 | `GEMINI_TIMEOUT_MS` | all text LLM tasks | no | `120000` |
 | `GEMINI_THINKING_LEVEL` | all text LLM tasks | no | `low` (`minimal`, `low`, `medium`, `high`) |

@@ -88,8 +88,7 @@ describe("happy path", () => {
   });
 
   test("a caregiver interview generates for an infant", async () => {
-    // Difficulty 4: a full history answered by a caregiver scores about 5 on the (unchanged) structural measure.
-    const infantRequest = { mode: "teacher", department: "GP", difficulty: 4, ageGroup: "infant", intervieweeRelationship: "parent" };
+    const infantRequest = { mode: "teacher", department: "GP", difficulty: 3, ageGroup: "infant", intervieweeRelationship: "parent" };
     const { opts } = options([
       caseJson((d) => {
         d.profile.age = 1;
@@ -168,12 +167,12 @@ describe("explicit preferences drive retries", () => {
     assert.equal(result.attempts[0].outcome, "preference_mismatch");
   });
 
-  test("a structurally too-easy case is refused for difficulty", async () => {
-    const { opts } = options([caseJson()]);
+  test("structural difficulty never rejects: a structurally simple case is accepted at difficulty 10", async () => {
+    const { llm, opts } = options([caseJson()]);
     const result = await generatePatientCase({ ...student, difficulty: 10 }, opts);
-    assert.equal(result.ok, false);
-    assert.ok(!result.ok && result.reason === "attempts_exhausted");
-    assert.ok(!result.ok && result.attempts.every((a) => a.outcome === "difficulty_mismatch"));
+    assert.ok(result.ok, JSON.stringify(result.ok ? [] : result.issues));
+    assert.equal(llm.calls.length, 1, "no retry for difficulty");
+    assert.equal(result.patientCase.difficulty, 10, "the requested difficulty is kept");
   });
 });
 
