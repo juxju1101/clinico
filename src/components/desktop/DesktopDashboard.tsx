@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ChevronRight, History, Stethoscope } from "lucide-react";
 import {
   getChatSessionsServerSnapshot,
@@ -15,6 +16,7 @@ import {
   type PractitionerRole,
 } from "@/lib/clinical-presets";
 import {
+  Button,
   ChatSessionCard,
   ChatTranscript,
   DepartmentCard,
@@ -29,6 +31,7 @@ import {
 type DesktopView = "home" | "past-chats";
 
 export function DesktopDashboard() {
+  const router = useRouter();
   const sessions = useSyncExternalStore(
     subscribeChatSessions,
     getChatSessionsSnapshot,
@@ -43,6 +46,16 @@ export function DesktopDashboard() {
   const [selectedPastChatId, setSelectedPastChatId] = useState<string | null>(
     null
   );
+
+  function handleStartConsultation() {
+    if (!selectedRole) return;
+    const params = new URLSearchParams({
+      role: selectedRole.id,
+      difficulty: String(difficulty),
+      chat: crypto.randomUUID(),
+    });
+    router.push(`/patient?${params.toString()}`);
+  }
 
   const unfinishedSessions = useMemo(
     () => sessions.filter((s) => s.status === "in_progress"),
@@ -175,16 +188,14 @@ export function DesktopDashboard() {
                     />
                   </div>
 
-                  <Link
-                    href={`/patient?role=${encodeURIComponent(selectedRole.id)}&difficulty=${difficulty}`}
-                    className={buttonVariants({
-                      variant: "primary",
-                      size: "lg",
-                      className: "w-full",
-                    })}
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    className="w-full"
+                    onClick={handleStartConsultation}
                   >
                     Start Consultation
-                  </Link>
+                  </Button>
                 </>
               ) : (
                 <div className="flex flex-1 flex-col items-center justify-center gap-3 py-12 text-center">

@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useSyncExternalStore } from "react";
-import { useSearchParams } from "next/navigation";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   getChatSessionsServerSnapshot,
   getChatSessionsSnapshot,
@@ -13,6 +13,7 @@ import {
 } from "@/lib/profile-stats";
 
 export function useResultSession() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const sessionId = searchParams.get("sessionId");
 
@@ -22,7 +23,7 @@ export function useResultSession() {
     getChatSessionsServerSnapshot
   );
 
-  return useMemo(() => {
+  const result = useMemo(() => {
     const completed = sessions.filter((s) => s.status === "completed");
     const session =
       (sessionId ? sessions.find((s) => s.id === sessionId) : undefined) ??
@@ -41,4 +42,15 @@ export function useResultSession() {
       redoHref,
     };
   }, [sessions, sessionId]);
+
+  const handleRedo = useCallback(() => {
+    router.push(
+      `${result.redoHref}&chat=${crypto.randomUUID()}`
+    );
+  }, [router, result.redoHref]);
+
+  return {
+    ...result,
+    handleRedo,
+  };
 }

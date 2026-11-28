@@ -5,6 +5,7 @@ import {
   Award,
   BarChart3,
   CheckCircle2,
+  ClipboardList,
   Clock,
   Flame,
   Target,
@@ -15,6 +16,7 @@ import { getPerformanceTier } from "@/lib/profile-stats";
 import { useProfileStats } from "@/hooks/useProfileStats";
 import {
   ActivityCalendar,
+  CollapsiblePanel,
   DesktopFrame,
   DesktopHeader,
   Panel,
@@ -28,6 +30,20 @@ export function DesktopProfileView() {
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(
     null
   );
+  const [isPercentagesOpen, setIsPercentagesOpen] = useState(false);
+  const [isIndividualStatsOpen, setIsIndividualStatsOpen] = useState(false);
+
+  const openAndScrollTo = (
+    setter: (open: boolean) => void,
+    targetId: string
+  ) => {
+    setter(true);
+    requestAnimationFrame(() => {
+      document
+        .getElementById(targetId)
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
 
   const activeSession = useMemo(() => {
     if (stats.completedSessions.length === 0) return undefined;
@@ -136,6 +152,13 @@ export function DesktopProfileView() {
               value={`${stats.overallScorePct}%`}
               hint="Average across all completed consultations"
               icon={<Award className="h-4 w-4 text-primary" />}
+              onAction={() =>
+                openAndScrollTo(
+                  setIsPercentagesOpen,
+                  "overall-clinical-percentages"
+                )
+              }
+              actionLabel="Show overall clinical percentages"
               className="justify-between p-5"
             />
             <StatCard
@@ -150,6 +173,13 @@ export function DesktopProfileView() {
               value={stats.completedCount}
               hint={`${stats.inProgressCount} currently in progress`}
               icon={<CheckCircle2 className="h-4 w-4 text-primary" />}
+              onAction={() =>
+                openAndScrollTo(
+                  setIsIndividualStatsOpen,
+                  "individual-consultation-stats"
+                )
+              }
+              actionLabel="Show individual consultation stats"
               className="justify-between p-5"
             />
             <StatCard
@@ -169,19 +199,18 @@ export function DesktopProfileView() {
         >
           {/* Left: Overall Skill Breakdown & Specialty Percentages */}
           <div className="flex flex-col gap-6 lg:col-span-5">
-            <Panel className="space-y-4 p-6">
-              <div className="flex items-center justify-between border-b border-border pb-3">
-                <div className="flex items-center gap-2">
-                  <BarChart3 className="h-4 w-4 text-primary" />
-                  <h2 className="text-base font-semibold text-foreground">
-                    Overall Clinical Percentages
-                  </h2>
-                </div>
+            <CollapsiblePanel
+              id="overall-clinical-percentages"
+              title="Overall Clinical Percentages"
+              open={isPercentagesOpen}
+              onOpenChange={setIsPercentagesOpen}
+              icon={<BarChart3 className="h-4 w-4 text-primary" />}
+              badge={
                 <span className="font-mono text-xs text-secondary">
                   Avg {stats.overallScorePct}%
                 </span>
-              </div>
-
+              }
+            >
               <div className="space-y-4">
                 {stats.skillAverages.map((skill) => (
                   <ProgressBar
@@ -194,21 +223,17 @@ export function DesktopProfileView() {
                   />
                 ))}
               </div>
-            </Panel>
+            </CollapsiblePanel>
 
-            <Panel className="space-y-4 p-6">
-              <div className="flex items-center justify-between border-b border-border pb-3">
-                <div className="flex items-center gap-2">
-                  <TrendingUp className="h-4 w-4 text-secondary" />
-                  <h2 className="text-base font-semibold text-foreground">
-                    Specialty Breakdown
-                  </h2>
-                </div>
+            <CollapsiblePanel
+              title="Specialty Breakdown"
+              icon={<TrendingUp className="h-4 w-4 text-secondary" />}
+              badge={
                 <span className="font-mono text-xs text-muted">
                   6 Departments
                 </span>
-              </div>
-
+              }
+            >
               <div className="space-y-3.5">
                 {stats.specialtyStats.map(({ role, completedCount, averagePct }) => (
                   <ProgressBar
@@ -225,28 +250,26 @@ export function DesktopProfileView() {
                   />
                 ))}
               </div>
-            </Panel>
+            </CollapsiblePanel>
           </div>
 
           {/* Right: Individual Past Consultation Breakdown */}
-          <div className="flex flex-col gap-4 lg:col-span-7">
-            <Panel className="flex flex-1 flex-col gap-5 p-6">
-              <div className="flex items-center justify-between border-b border-border pb-3">
-                <div>
-                  <h2 className="text-base font-semibold text-foreground">
-                    Individual Consultation Stats
-                  </h2>
-                  <p className="text-xs text-muted">
-                    Select any past consultation to inspect individual percentages.
-                  </p>
-                </div>
+          <div className="flex flex-col gap-6 lg:col-span-7">
+            <CollapsiblePanel
+              id="individual-consultation-stats"
+              title="Individual Consultation Stats"
+              subtitle="Select any past consultation to inspect individual percentages."
+              open={isIndividualStatsOpen}
+              onOpenChange={setIsIndividualStatsOpen}
+              icon={<ClipboardList className="h-4 w-4 text-primary" />}
+              badge={
                 <span className="font-mono text-xs text-muted">
                   {stats.completedSessions.length} recorded
                 </span>
-              </div>
-
+              }
+            >
               {stats.completedSessions.length === 0 ? (
-                <div className="flex flex-1 items-center justify-center py-12 text-xs text-muted">
+                <div className="flex items-center justify-center py-10 text-xs text-muted">
                   Complete your first consultation to see individual breakdown stats.
                 </div>
               ) : (
@@ -372,7 +395,7 @@ export function DesktopProfileView() {
                   )}
                 </div>
               )}
-            </Panel>
+            </CollapsiblePanel>
 
             {/* Calendar underneath Individual Consultation Stats */}
             <ActivityCalendar

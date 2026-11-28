@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, FileText } from "lucide-react";
+import { CheckCircle2, FileText, NotebookPen } from "lucide-react";
 import { usePatientConsultation } from "@/hooks/usePatientConsultation";
 import { AvatarViewport } from "@/modules/avatar";
 import {
   Button,
   ChatTranscript,
+  ConsultationNotesModal,
   InteractionDock,
   MobileFrame,
   MobileFrameFooter,
@@ -17,6 +18,7 @@ import {
 
 export function PatientSessionView() {
   const {
+    sessionId,
     profile,
     difficulty,
     mode,
@@ -24,6 +26,8 @@ export function PatientSessionView() {
     emotion,
     draftText,
     setDraftText,
+    notes,
+    setNotes,
     interimVoiceText,
     isListening,
     isThinking,
@@ -38,7 +42,10 @@ export function PatientSessionView() {
     handleCompleteSession,
   } = usePatientConsultation();
 
-  const [isChartOpen, setIsChartOpen] = useState(false);
+  const [chartSessionId, setChartSessionId] = useState<string | null>(null);
+  const [notesSessionId, setNotesSessionId] = useState<string | null>(null);
+  const isChartOpen = chartSessionId === sessionId;
+  const isNotesOpen = notesSessionId === sessionId;
 
   return (
     <MobileFrame label="Patient consultation screen">
@@ -86,15 +93,26 @@ export function PatientSessionView() {
           audioEnabled={audioEnabled}
           onToggleAudio={handleToggleAudio}
           topActions={
-            <button
-              type="button"
-              onClick={() => setIsChartOpen(true)}
-              aria-label="View patient chart"
-              className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-background/80 px-2.5 text-[11px] font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
-            >
-              <FileText className="h-3 w-3 text-secondary" />
-              <span>Chart</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setNotesSessionId(sessionId)}
+                aria-label="Open personal notes"
+                className="inline-flex h-7 items-center gap-1 rounded-full border border-border bg-background/80 px-2.5 text-[11px] font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+              >
+                <NotebookPen className="h-3 w-3 text-primary" />
+                <span>Notes</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setChartSessionId(sessionId)}
+                aria-label="View patient chart"
+                className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-background/80 px-2.5 text-[11px] font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+              >
+                <FileText className="h-3 w-3 text-secondary" />
+                <span>Chart</span>
+              </button>
+            </div>
           }
           className={mode === "talk" ? "flex-1 justify-center py-6" : undefined}
         />
@@ -124,9 +142,18 @@ export function PatientSessionView() {
 
       <PatientChartModal
         open={isChartOpen}
-        onClose={() => setIsChartOpen(false)}
+        onClose={() => setChartSessionId(null)}
         profile={profile}
         difficulty={difficulty}
+      />
+
+      <ConsultationNotesModal
+        key={`notes-${sessionId}`}
+        open={isNotesOpen}
+        onClose={() => setNotesSessionId(null)}
+        notes={notes}
+        onChange={setNotes}
+        patientName={profile.patientName}
       />
     </MobileFrame>
   );

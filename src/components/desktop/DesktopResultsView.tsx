@@ -12,6 +12,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useResultSession } from "@/hooks/useResultSession";
 import {
+  Button,
   DesktopFrame,
   DesktopHeader,
   Panel,
@@ -22,7 +23,7 @@ import {
 } from "@/components/ui";
 
 export function DesktopResultsView() {
-  const { session, metrics, tier, redoHref } = useResultSession();
+  const { session, metrics, tier, handleRedo } = useResultSession();
 
   const durationMinutes = Math.floor(session.elapsedSeconds / 60);
   const durationSeconds = session.elapsedSeconds % 60;
@@ -79,16 +80,10 @@ export function DesktopResultsView() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3 lg:shrink-0">
-            <Link
-              href={redoHref}
-              className={buttonVariants({
-                variant: "outline",
-                size: "lg",
-              })}
-            >
+            <Button variant="outline" size="lg" onClick={handleRedo}>
               <RotateCcw className="h-4 w-4 text-secondary" />
               Redo
-            </Link>
+            </Button>
             <Link
               href="/"
               className={buttonVariants({

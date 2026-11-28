@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ChevronRight, History } from "lucide-react";
 import {
   getChatSessionsServerSnapshot,
@@ -15,6 +16,7 @@ import {
   type PractitionerRole,
 } from "@/lib/clinical-presets";
 import {
+  Button,
   ChatSessionCard,
   ChatTranscript,
   DepartmentCard,
@@ -30,6 +32,7 @@ import {
 type DashboardView = "home" | "difficulty" | "past-chats" | "past-chat-detail";
 
 export function DashboardWindow() {
+  const router = useRouter();
   const sessions = useSyncExternalStore(
     subscribeChatSessions,
     getChatSessionsSnapshot,
@@ -44,6 +47,16 @@ export function DashboardWindow() {
   const [selectedPastChatId, setSelectedPastChatId] = useState<string | null>(
     null
   );
+
+  function handleStartConsultation() {
+    if (!selectedRole) return;
+    const params = new URLSearchParams({
+      role: selectedRole.id,
+      difficulty: String(difficulty),
+      chat: crypto.randomUUID(),
+    });
+    router.push(`/patient?${params.toString()}`);
+  }
 
   const unfinishedSessions = useMemo(
     () => sessions.filter((s) => s.status === "in_progress"),
@@ -219,16 +232,14 @@ export function DashboardWindow() {
           </div>
 
           <div className="pt-4">
-            <Link
-              href={`/patient?role=${encodeURIComponent(selectedRole.id)}&difficulty=${difficulty}`}
-              className={buttonVariants({
-                variant: "primary",
-                size: "lg",
-                className: "w-full",
-              })}
+            <Button
+              variant="primary"
+              size="lg"
+              className="w-full"
+              onClick={handleStartConsultation}
             >
               Start Consultation
-            </Link>
+            </Button>
           </div>
         </div>
       )}

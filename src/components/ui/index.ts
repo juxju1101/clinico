@@ -18,6 +18,16 @@ export {
   type ChatBubbleItem,
   type ChatTranscriptProps,
 } from "./ChatTranscript";
+export {
+  CollapsiblePanel,
+  type CollapsiblePanelProps,
+} from "./CollapsiblePanel";
+export {
+  ConsultationNotesModal,
+  ConsultationNotesPanel,
+  type ConsultationNotesModalProps,
+  type ConsultationNotesPanelProps,
+} from "./ConsultationNotes";
 export { DepartmentCard, type DepartmentCardProps } from "./DepartmentCard";
 export {
   DesktopFrame,

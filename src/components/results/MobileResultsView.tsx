@@ -5,6 +5,7 @@ import { ArrowRight, Award, RotateCcw, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useResultSession } from "@/hooks/useResultSession";
 import {
+  Button,
   MobileFrame,
   MobileFrameFooter,
   MobileFrameHeader,
@@ -16,7 +17,7 @@ import {
 } from "@/components/ui";
 
 export function MobileResultsView() {
-  const { session, metrics, tier, redoHref } = useResultSession();
+  const { session, metrics, tier, handleRedo } = useResultSession();
 
   return (
     <MobileFrame label="Consultation results">
@@ -127,17 +128,15 @@ export function MobileResultsView() {
 
       <MobileFrameFooter>
         <div className="grid grid-cols-2 gap-2.5">
-          <Link
-            href={redoHref}
-            className={buttonVariants({
-              variant: "outline",
-              size: "md",
-              className: "w-full",
-            })}
+          <Button
+            variant="outline"
+            size="md"
+            className="w-full"
+            onClick={handleRedo}
           >
             <RotateCcw className="h-3.5 w-3.5 text-secondary" />
             Redo
-          </Link>
+          </Button>
           <Link
             href="/"
             className={buttonVariants({

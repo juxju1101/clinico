@@ -26,6 +26,7 @@ export interface StoredChatSession {
   completedAt?: string; // ISO date YYYY-MM-DD
   emotion: EmotionState;
   messages: ChatBubbleItem[];
+  notes?: string;
   metrics?: SessionPerformanceMetrics;
 }
 

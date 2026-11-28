@@ -1,7 +1,5 @@
 import { Suspense } from "react";
-import { DesktopPatientSessionView } from "@/components/desktop/DesktopPatientSessionView";
-import { ResponsiveView } from "@/components/layout/ResponsiveView";
-import { PatientSessionView } from "@/components/patient/PatientSessionView";
+import { PatientSessionBoundary } from "@/components/patient/PatientSessionBoundary";
 
 export default function PatientPage() {
   return (
@@ -12,10 +10,7 @@ export default function PatientPage() {
         </div>
       }
     >
-      <ResponsiveView
-        mobile={<PatientSessionView />}
-        desktop={<DesktopPatientSessionView />}
-      />
+      <PatientSessionBoundary />
     </Suspense>
   );
 }

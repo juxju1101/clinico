@@ -73,6 +73,7 @@ export function usePatientConsultation() {
     () => initialStored?.emotion ?? profile.initialEmotion
   );
   const [draftText, setDraftText] = useState("");
+  const [notes, setNotes] = useState<string>(() => initialStored?.notes ?? "");
   const [interimVoiceText, setInterimVoiceText] = useState("");
   const [isListening, setIsListening] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
@@ -118,6 +119,13 @@ export function usePatientConsultation() {
 
   // Persist session updates on conversation/status changes and unmount
   useEffect(() => {
+    const hasConversationStarted =
+      Boolean(initialStored) ||
+      messages.length > 1 ||
+      notes.trim().length > 0 ||
+      statusRef.current === "completed";
+    if (!hasConversationStarted) return;
+
     const persist = () => {
       upsertChatSession({
         id: sessionId,
@@ -133,12 +141,22 @@ export function usePatientConsultation() {
         completedAt: completedAtRef.current,
         emotion,
         messages,
+        notes,
         metrics: metricsRef.current,
       });
     };
     persist();
     return persist;
-  }, [sessionId, profile, difficulty, status, emotion, messages]);
+  }, [
+    sessionId,
+    initialStored,
+    profile,
+    difficulty,
+    status,
+    emotion,
+    messages,
+    notes,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -377,6 +395,7 @@ export function usePatientConsultation() {
       completedAt,
       emotion,
       messages,
+      notes,
     };
     const metrics = resolveSessionMetrics(baseSession);
 
@@ -396,6 +415,7 @@ export function usePatientConsultation() {
     elapsedSeconds,
     emotion,
     messages,
+    notes,
     profile,
     router,
     sessionId,
@@ -403,6 +423,7 @@ export function usePatientConsultation() {
   ]);
 
   return {
+    sessionId,
     profile,
     difficulty,
     mode,
@@ -410,6 +431,8 @@ export function usePatientConsultation() {
     emotion,
     draftText,
     setDraftText,
+    notes,
+    setNotes,
     interimVoiceText,
     isListening,
     isThinking,

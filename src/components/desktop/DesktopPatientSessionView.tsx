@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, FileText } from "lucide-react";
+import { CheckCircle2, FileText, NotebookPen } from "lucide-react";
 import { usePatientConsultation } from "@/hooks/usePatientConsultation";
 import { AvatarViewport } from "@/modules/avatar";
 import {
   Button,
   ChatTranscript,
+  ConsultationNotesModal,
+  ConsultationNotesPanel,
   DesktopFrame,
   DesktopHeader,
   InteractionDock,
@@ -17,6 +19,7 @@ import {
 
 export function DesktopPatientSessionView() {
   const {
+    sessionId,
     profile,
     difficulty,
     mode,
@@ -24,6 +27,8 @@ export function DesktopPatientSessionView() {
     emotion,
     draftText,
     setDraftText,
+    notes,
+    setNotes,
     interimVoiceText,
     isListening,
     isThinking,
@@ -38,7 +43,10 @@ export function DesktopPatientSessionView() {
     handleCompleteSession,
   } = usePatientConsultation();
 
-  const [isChartOpen, setIsChartOpen] = useState(false);
+  const [chartSessionId, setChartSessionId] = useState<string | null>(null);
+  const [notesSessionId, setNotesSessionId] = useState<string | null>(null);
+  const isChartOpen = chartSessionId === sessionId;
+  const isNotesOpen = notesSessionId === sessionId;
 
   return (
     <DesktopFrame label="Patient consultation desktop workspace">
@@ -56,10 +64,22 @@ export function DesktopPatientSessionView() {
         }
         right={
           <div className="flex items-center gap-2">
+            {mode === "talk" && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setNotesSessionId(sessionId)}
+                title="Open personal notes"
+                className="h-7 rounded-full px-3 text-xs"
+              >
+                <NotebookPen className="h-3.5 w-3.5 text-primary" />
+                Notes
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setIsChartOpen(true)}
+              onClick={() => setChartSessionId(sessionId)}
               title="View patient chart"
               className="h-7 rounded-full px-3 text-xs"
             >
@@ -129,19 +149,11 @@ export function DesktopPatientSessionView() {
               className="flex-1 justify-center px-6 py-8"
             />
 
-            <Panel className="space-y-2 p-5">
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-xs uppercase tracking-wider text-secondary">
-                  Patient Brief
-                </span>
-                <span className="font-mono text-xs text-muted">
-                  {profile.roleName} · Lv.{difficulty}
-                </span>
-              </div>
-              <p className="text-sm leading-relaxed text-muted">
-                {profile.summary}
-              </p>
-            </Panel>
+            <ConsultationNotesPanel
+              notes={notes}
+              onChange={setNotes}
+              patientName={profile.patientName}
+            />
           </div>
 
           <div className="flex min-h-0 flex-col lg:col-span-6 xl:col-span-7">
@@ -189,9 +201,18 @@ export function DesktopPatientSessionView() {
 
       <PatientChartModal
         open={isChartOpen}
-        onClose={() => setIsChartOpen(false)}
+        onClose={() => setChartSessionId(null)}
         profile={profile}
         difficulty={difficulty}
+      />
+
+      <ConsultationNotesModal
+        key={`notes-${sessionId}`}
+        open={isNotesOpen}
+        onClose={() => setNotesSessionId(null)}
+        notes={notes}
+        onChange={setNotes}
+        patientName={profile.patientName}
       />
     </DesktopFrame>
   );

@@ -6,15 +6,18 @@ import {
   BarChart3,
   ChevronDown,
   ChevronUp,
+  ClipboardList,
   Clock,
   Flame,
   Target,
+  TrendingUp,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getPerformanceTier } from "@/lib/profile-stats";
 import { useProfileStats } from "@/hooks/useProfileStats";
 import {
   ActivityCalendar,
+  CollapsiblePanel,
   MobileFrame,
   MobileFrameHeader,
   Panel,
@@ -28,6 +31,20 @@ export function MobileProfileView() {
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(
     () => stats.completedSessions[0]?.id ?? null
   );
+  const [isPercentagesOpen, setIsPercentagesOpen] = useState(false);
+  const [isIndividualStatsOpen, setIsIndividualStatsOpen] = useState(false);
+
+  const openAndScrollTo = (
+    setter: (open: boolean) => void,
+    targetId: string
+  ) => {
+    setter(true);
+    requestAnimationFrame(() => {
+      document
+        .getElementById(targetId)
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
 
   return (
     <MobileFrame label="Practitioner profile and statistics">
@@ -108,6 +125,13 @@ export function MobileProfileView() {
             label="Overall Score"
             value={`${stats.overallScorePct}%`}
             icon={<Award className="h-3.5 w-3.5 text-primary" />}
+            onAction={() =>
+              openAndScrollTo(
+                setIsPercentagesOpen,
+                "mobile-overall-clinical-percentages"
+              )
+            }
+            actionLabel="Show overall clinical percentages"
             className="p-3.5"
           />
           <StatCard
@@ -120,6 +144,13 @@ export function MobileProfileView() {
             label="Completed"
             value={stats.completedCount}
             hint={`${stats.inProgressCount} in progress`}
+            onAction={() =>
+              openAndScrollTo(
+                setIsIndividualStatsOpen,
+                "mobile-individual-consultation-stats"
+              )
+            }
+            actionLabel="Show individual consultation stats"
             className="p-3.5"
           />
           <StatCard
@@ -130,18 +161,20 @@ export function MobileProfileView() {
           />
         </div>
 
-        {/* Overall Skill Percentages */}
-        <Panel className="space-y-3 p-4">
-          <div className="flex items-center justify-between border-b border-border pb-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-              <BarChart3 className="h-3.5 w-3.5 text-primary" />
-              <span>Overall Percentages</span>
-            </div>
+        {/* Overall Clinical Percentages */}
+        <CollapsiblePanel
+          id="mobile-overall-clinical-percentages"
+          compact
+          title="Overall Clinical Percentages"
+          open={isPercentagesOpen}
+          onOpenChange={setIsPercentagesOpen}
+          icon={<BarChart3 className="h-3.5 w-3.5 text-primary" />}
+          badge={
             <span className="font-mono text-[11px] text-secondary">
               {stats.overallScorePct}% avg
             </span>
-          </div>
-
+          }
+        >
           <div className="space-y-3">
             {stats.skillAverages.map((skill) => (
               <ProgressBar
@@ -153,19 +186,19 @@ export function MobileProfileView() {
               />
             ))}
           </div>
-        </Panel>
+        </CollapsiblePanel>
 
-        {/* Specialty Mastery */}
-        <Panel className="space-y-3 p-4">
-          <div className="flex items-center justify-between border-b border-border pb-2">
-            <span className="text-xs font-semibold text-foreground">
-              By Specialty
-            </span>
+        {/* Specialty Breakdown */}
+        <CollapsiblePanel
+          compact
+          title="Specialty Breakdown"
+          icon={<TrendingUp className="h-3.5 w-3.5 text-secondary" />}
+          badge={
             <span className="font-mono text-[10px] text-muted">
               Average %
             </span>
-          </div>
-
+          }
+        >
           <div className="space-y-2.5">
             {stats.specialtyStats.map(({ role, completedCount, averagePct }) => (
               <ProgressBar
@@ -178,23 +211,26 @@ export function MobileProfileView() {
               />
             ))}
           </div>
-        </Panel>
+        </CollapsiblePanel>
 
-        {/* Individual Past Consultation Stats */}
-        <section aria-label="Individual past consultation stats" className="space-y-2.5 pb-2">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xs font-semibold text-foreground">
-              Past Consultation Stats
-            </h2>
+        {/* Individual Consultation Stats */}
+        <CollapsiblePanel
+          id="mobile-individual-consultation-stats"
+          compact
+          title="Individual Consultation Stats"
+          open={isIndividualStatsOpen}
+          onOpenChange={setIsIndividualStatsOpen}
+          icon={<ClipboardList className="h-3.5 w-3.5 text-primary" />}
+          badge={
             <span className="font-mono text-[10px] text-muted">
               {stats.completedSessions.length} cases
             </span>
-          </div>
-
+          }
+        >
           {stats.completedSessions.length === 0 ? (
-            <Panel className="p-4 text-center text-xs text-muted">
+            <p className="py-2 text-center text-xs text-muted">
               Finish a consultation to see individual percentages here.
-            </Panel>
+            </p>
           ) : (
             <ul className="space-y-2">
               {stats.completedSessions.map((session) => {
@@ -287,7 +323,7 @@ export function MobileProfileView() {
               })}
             </ul>
           )}
-        </section>
+        </CollapsiblePanel>
 
         {/* Calendar underneath Past Consultation Stats */}
         <ActivityCalendar
