@@ -6,6 +6,7 @@ const ChatRequestSchema = z.object({
   patientName: z.string().min(1),
   patientSummary: z.string().min(1),
   difficulty: z.number().int().min(1).max(10),
+  systemPrompt: z.string().min(1).optional(),
   messages: z
     .array(
       z.object({
@@ -118,7 +119,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const { roleName, patientName, patientSummary, difficulty, messages } =
+  const { roleName, patientName, patientSummary, difficulty, systemPrompt: customSystemPrompt, messages } =
     parsedBody;
   const lastDoctorMessage =
     [...messages].reverse().find((m) => m.speaker === "doctor")?.text ?? "";
@@ -134,14 +135,20 @@ export async function POST(request: Request) {
   }
 
   try {
-    const systemPrompt = [
-      `You are roleplaying as patient ${patientName} consulting a ${roleName}.`,
-      `Case background: ${patientSummary}`,
-      `Difficulty level: ${difficulty}/10 (1 = very open & cooperative, 10 = guarded, anxious, or tangential).`,
-      "Respond naturally in 1–3 concise spoken sentences using everyday lay language (no medical jargon).",
-      "Reply in the same language the practitioner uses (English or German).",
-      'Return JSON: {"reply": "...", "emotion": "neutral|anxious|cooperative|defensive|in_pain|relieved"}',
-    ].join("\n");
+    const systemPrompt = customSystemPrompt
+      ? [
+          customSystemPrompt,
+          "",
+          'Return JSON: {"reply": "...", "emotion": "neutral|anxious|cooperative|defensive|in_pain|relieved"}',
+        ].join("\n")
+      : [
+          `You are roleplaying as patient ${patientName} consulting a ${roleName}.`,
+          `Case background: ${patientSummary}`,
+          `Difficulty level: ${difficulty}/10 (1 = very open & cooperative, 10 = guarded, anxious, or tangential).`,
+          "Respond naturally in 1–3 concise spoken sentences using everyday lay language (no medical jargon).",
+          "Reply in the same language the practitioner uses (English or German).",
+          'Return JSON: {"reply": "...", "emotion": "neutral|anxious|cooperative|defensive|in_pain|relieved"}',
+        ].join("\n");
 
     const aiMessages = [
       { role: "system" as const, content: systemPrompt },

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { cases } from "@/db/schema";
+import { getCaseFactsByKey } from "@/lib/patient-engine-server";
 
 const TranscriptTurnSchema = z.object({
   speaker: z.enum(["student", "patient", "system"]),
@@ -11,11 +12,62 @@ const TranscriptTurnSchema = z.object({
 });
 
 const ExtractFactsRequestSchema = z.object({
-  caseId: z.string().min(1),
+  caseId: z.string().min(1).optional(),
+  caseKey: z.string().min(1).optional(),
   transcript: z.array(TranscriptTurnSchema),
   revealedFactIds: z.array(z.string().min(1)).optional().default([]),
   elapsedSec: z.number().nonnegative().optional(),
 });
+
+interface TruthFact {
+  id: string;
+  category: string;
+  label: string;
+  layDescription: string;
+  isCritical: boolean;
+}
+
+function heuristicExtractFacts(
+  transcript: Array<{ speaker: string; text: string }>,
+  unrevealedFacts: TruthFact[]
+) {
+  const patientTurns = transcript.filter((t) => t.speaker === "patient");
+  const newlyRevealed: Array<{
+    factId: string;
+    label: string;
+    category: string;
+    isCritical: boolean;
+    evidenceQuote: string;
+  }> = [];
+
+  for (const fact of unrevealedFacts) {
+    const tokens = `${fact.label} ${fact.layDescription}`
+      .toLowerCase()
+      .replace(/[^a-z0-9äöüß\s]/gi, " ")
+      .split(/\s+/)
+      .filter((w) => w.length >= 4);
+    const uniqueTokens = Array.from(new Set(tokens));
+    if (uniqueTokens.length === 0) continue;
+
+    for (const turn of patientTurns) {
+      const lower = turn.text.toLowerCase();
+      const matched = uniqueTokens.filter((tok) => lower.includes(tok));
+      const threshold = Math.min(2, uniqueTokens.length);
+      if (matched.length >= threshold) {
+        newlyRevealed.push({
+          factId: fact.id,
+          label: fact.label,
+          category: fact.category,
+          isCritical: fact.isCritical,
+          evidenceQuote: turn.text.slice(0, 140),
+        });
+        break;
+      }
+    }
+  }
+
+  return newlyRevealed;
+}
 
 const FACT_EXTRACTION_JSON_SCHEMA = {
   type: "object",
@@ -66,14 +118,6 @@ const FACT_EXTRACTION_JSON_SCHEMA = {
 } as const;
 
 export async function POST(request: Request) {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) {
-    return NextResponse.json(
-      { error: "OPENAI_API_KEY is not configured on the server." },
-      { status: 500 }
-    );
-  }
-
   let parsedBody: z.infer<typeof ExtractFactsRequestSchema>;
   try {
     const json = await request.json();
@@ -92,29 +136,64 @@ export async function POST(request: Request) {
     );
   }
 
-  const { caseId, transcript, revealedFactIds, elapsedSec } = parsedBody;
+  const { caseId, caseKey, transcript, revealedFactIds, elapsedSec } = parsedBody;
 
-  let caseRow;
-  try {
-    const db = getDb();
-    const [found] = await db
-      .select()
-      .from(cases)
-      .where(eq(cases.id, caseId))
-      .limit(1);
+  let truthFacts: TruthFact[] = [];
+  let resolvedCaseId = caseId ?? caseKey ?? "unknown";
+  let department = "GP";
+  let recommendedDurationSec = 420;
 
-    if (!found) {
+  if (caseKey) {
+    const engineFacts = getCaseFactsByKey(caseKey);
+    if (!engineFacts) {
       return NextResponse.json(
-        { error: `Case '${caseId}' not found.` },
+        { error: `Patient engine case '${caseKey}' not found.` },
         { status: 404 }
       );
     }
-    caseRow = found;
-  } catch (err) {
-    console.error("Database error in extract-facts:", err);
+    truthFacts = engineFacts.map((f) => ({
+      id: f.id,
+      category: f.category,
+      label: f.label,
+      layDescription: f.detail,
+      isCritical: Boolean(f.isCritical),
+    }));
+  } else if (caseId) {
+    try {
+      const db = getDb();
+      const [found] = await db
+        .select()
+        .from(cases)
+        .where(eq(cases.id, caseId))
+        .limit(1);
+
+      if (!found) {
+        return NextResponse.json(
+          { error: `Case '${caseId}' not found.` },
+          { status: 404 }
+        );
+      }
+      resolvedCaseId = found.id;
+      department = found.department;
+      recommendedDurationSec = found.recommendedDurationSec;
+      truthFacts = found.medicalTruth.facts.map((f) => ({
+        id: f.id,
+        category: f.category,
+        label: f.label,
+        layDescription: f.layDescription,
+        isCritical: f.isCritical,
+      }));
+    } catch (err) {
+      console.error("Database error in extract-facts:", err);
+      return NextResponse.json(
+        { error: "Failed to load case from database." },
+        { status: 500 }
+      );
+    }
+  } else {
     return NextResponse.json(
-      { error: "Failed to load case from database." },
-      { status: 500 }
+      { error: "Either caseKey or caseId is required." },
+      { status: 400 }
     );
   }
 
@@ -128,9 +207,20 @@ export async function POST(request: Request) {
   }
 
   const alreadyRevealedSet = new Set(revealedFactIds);
-  const unrevealedFacts = caseRow.medicalTruth.facts.filter(
-    (f) => !alreadyRevealedSet.has(f.id)
-  );
+  const unrevealedFacts = truthFacts.filter((f) => !alreadyRevealedSet.has(f.id));
+
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) {
+    const heuristicNew = heuristicExtractFacts(transcript, unrevealedFacts);
+    return NextResponse.json({
+      newlyRevealedFacts: heuristicNew,
+      allRevealedFactIds: Array.from(
+        new Set([...revealedFactIds, ...heuristicNew.map((f) => f.factId)])
+      ),
+      isStuck: false,
+      hint: null,
+    });
+  }
 
   const formattedTranscript = transcript
     .map((t, i) => `[${i + 1}] ${t.speaker.toUpperCase()}: ${t.text}`)
@@ -148,10 +238,10 @@ export async function POST(request: Request) {
   ].join("\n");
 
   const userPrompt = JSON.stringify({
-    caseId: caseRow.id,
-    department: caseRow.department,
+    caseId: resolvedCaseId,
+    department,
     elapsedSec: elapsedSec ?? null,
-    recommendedDurationSec: caseRow.recommendedDurationSec,
+    recommendedDurationSec,
     alreadyRevealedFactIds: revealedFactIds,
     unrevealedFacts: unrevealedFacts.map((f) => ({
       factId: f.id,
@@ -223,9 +313,7 @@ export async function POST(request: Request) {
       } | null;
     };
 
-    const validFactMap = new Map(
-      caseRow.medicalTruth.facts.map((f) => [f.id, f])
-    );
+    const validFactMap = new Map(truthFacts.map((f) => [f.id, f]));
     const filteredNew = extracted.newlyRevealedFacts
       .filter(
         (item) =>

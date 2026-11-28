@@ -11,7 +11,9 @@ import {
   X,
 } from "lucide-react";
 import type { PatientProfile } from "@/lib/clinical-presets";
+import type { FactItem } from "@/types/patient";
 import { Button } from "./Button";
+import { FactSheetPanel } from "./FactSheetPanel";
 import { Panel } from "./Panel";
 
 export interface PatientChartModalProps {
@@ -19,6 +21,8 @@ export interface PatientChartModalProps {
   onClose: () => void;
   profile: PatientProfile;
   difficulty?: number;
+  facts?: FactItem[];
+  revealedFactIds?: string[];
 }
 
 export function PatientChartModal({
@@ -26,6 +30,8 @@ export function PatientChartModal({
   onClose,
   profile,
   difficulty,
+  facts,
+  revealedFactIds,
 }: PatientChartModalProps) {
   useEffect(() => {
     if (!open) return;
@@ -200,6 +206,14 @@ export function PatientChartModal({
               </ul>
             </section>
           </div>
+
+          {/* Live Clinical Fact Sheet (when backed by PatientCaseV1) */}
+          {facts && facts.length > 0 && (
+            <FactSheetPanel
+              facts={facts}
+              revealedFactIds={revealedFactIds ?? []}
+            />
+          )}
         </div>
 
         {/* Footer */}

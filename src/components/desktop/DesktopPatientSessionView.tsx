@@ -18,6 +18,10 @@ import {
 export function DesktopPatientSessionView() {
   const {
     profile,
+    facts,
+    revealedFactIds,
+    avatarMode,
+    avatarUrl,
     difficulty,
     mode,
     messages,
@@ -93,6 +97,9 @@ export function DesktopPatientSessionView() {
             isThinking={isThinking}
             audioEnabled={audioEnabled}
             onToggleAudio={handleToggleAudio}
+            avatarMode={avatarMode}
+            avatarUrl={avatarUrl}
+            difficultyLevel={difficulty}
             size="lg"
             className="w-full flex-1 justify-center px-6 py-8"
           />
@@ -192,6 +199,8 @@ export function DesktopPatientSessionView() {
         onClose={() => setIsChartOpen(false)}
         profile={profile}
         difficulty={difficulty}
+        facts={facts}
+        revealedFactIds={revealedFactIds}
       />
     </DesktopFrame>
   );

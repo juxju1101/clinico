@@ -18,6 +18,10 @@ import {
 export function PatientSessionView() {
   const {
     profile,
+    facts,
+    revealedFactIds,
+    avatarMode,
+    avatarUrl,
     difficulty,
     mode,
     messages,
@@ -85,6 +89,9 @@ export function PatientSessionView() {
           isThinking={isThinking}
           audioEnabled={audioEnabled}
           onToggleAudio={handleToggleAudio}
+          avatarMode={avatarMode}
+          avatarUrl={avatarUrl}
+          difficultyLevel={difficulty}
           topActions={
             <button
               type="button"
@@ -127,6 +134,8 @@ export function PatientSessionView() {
         onClose={() => setIsChartOpen(false)}
         profile={profile}
         difficulty={difficulty}
+        facts={facts}
+        revealedFactIds={revealedFactIds}
       />
     </MobileFrame>
   );

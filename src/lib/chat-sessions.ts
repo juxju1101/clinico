@@ -27,6 +27,10 @@ export interface StoredChatSession {
   emotion: EmotionState;
   messages: ChatBubbleItem[];
   metrics?: SessionPerformanceMetrics;
+  caseKey?: string;
+  caseId?: string;
+  personalityId?: string;
+  revealedFactIds?: string[];
 }
 
 const STORAGE_KEY = "avelios-chat-sessions-v1";

@@ -11,8 +11,13 @@ import {
 } from "@/lib/chat-sessions";
 import { resolveSessionMetrics } from "@/lib/profile-stats";
 import { ROLE_PATIENTS, type PatientProfile } from "@/lib/clinical-presets";
+import {
+  loadProductionCaseClient,
+  readActivePatientCase,
+  type LoadedProductionCase,
+} from "@/lib/patient-engine-client";
 import type { ChatBubbleItem, InteractionMode } from "@/components/ui";
-import type { EmotionState } from "@/types/patient";
+import type { EmotionState, FactItem } from "@/types/patient";
 
 interface BrowserSpeechRecognitionEvent {
   results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }>;
@@ -35,22 +40,94 @@ export function usePatientConsultation() {
   const sessionIdParam = searchParams.get("sessionId");
   const roleParam = searchParams.get("role") ?? "family-doctor";
   const difficultyParam = Number(searchParams.get("difficulty") ?? "5");
+  const caseKeyParam = searchParams.get("caseKey");
+  const personalityIdParam = searchParams.get("personalityId");
 
   const initialStored = useMemo(() => {
     if (!sessionIdParam) return undefined;
     return getChatSessionById(sessionIdParam);
   }, [sessionIdParam]);
 
-  const effectiveRoleId = initialStored?.roleId ?? roleParam;
-  const difficulty = initialStored
-    ? initialStored.difficulty
-    : Number.isFinite(difficultyParam)
-      ? Math.max(1, Math.min(10, Math.round(difficultyParam)))
-      : 5;
+  const effectiveCaseKey = initialStored?.caseKey ?? caseKeyParam;
+  const effectivePersonalityId =
+    initialStored?.personalityId ?? personalityIdParam;
 
-  const profile = useMemo<PatientProfile>(() => {
+  const [activeCase, setActiveCase] = useState<LoadedProductionCase | null>(
+    () =>
+      effectiveCaseKey
+        ? readActivePatientCase(effectiveCaseKey, effectivePersonalityId)
+        : null
+  );
+
+  useEffect(() => {
+    if (!effectiveCaseKey) return;
+    if (
+      activeCase &&
+      activeCase.key === effectiveCaseKey &&
+      (!effectivePersonalityId ||
+        activeCase.personalityId === effectivePersonalityId)
+    ) {
+      return;
+    }
+    let cancelled = false;
+    void loadProductionCaseClient(
+      effectiveCaseKey,
+      effectivePersonalityId ?? undefined
+    ).then((loaded) => {
+      if (!cancelled && loaded) {
+        setActiveCase(loaded);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCase, effectiveCaseKey, effectivePersonalityId]);
+
+  const effectiveRoleId = initialStored?.roleId ?? roleParam;
+  const difficulty = activeCase
+    ? activeCase.difficulty
+    : initialStored
+      ? initialStored.difficulty
+      : Number.isFinite(difficultyParam)
+        ? Math.max(1, Math.min(10, Math.round(difficultyParam)))
+        : 5;
+
+  const baseProfile = useMemo<PatientProfile>(() => {
     return ROLE_PATIENTS[effectiveRoleId] ?? ROLE_PATIENTS["family-doctor"];
   }, [effectiveRoleId]);
+
+  const profile = useMemo<PatientProfile>(() => {
+    if (!activeCase || !activeCase.payload.patientMeta) return baseProfile;
+    const meta = activeCase.payload.patientMeta;
+    const speaker = activeCase.payload.speakerMeta;
+    const viaLabel =
+      speaker && speaker.relationship !== "self"
+        ? ` · via ${speaker.name ? `${speaker.name} (${speaker.relationship})` : speaker.relationship}`
+        : "";
+    const sexTag = meta.sex ? ` · ${meta.sex}` : "";
+    return {
+      roleId: baseProfile.roleId,
+      roleName: meta.department ?? baseProfile.roleName,
+      patientName: meta.name,
+      patientMeta: `${meta.age}y${sexTag}${viaLabel}`,
+      summary: meta.chiefComplaint ?? activeCase.chart.chiefComplaint,
+      openingLine: activeCase.openingLine,
+      initialEmotion: baseProfile.initialEmotion,
+      chart: activeCase.chart,
+    };
+  }, [activeCase, baseProfile]);
+
+  const facts = useMemo<FactItem[]>(
+    () => activeCase?.facts ?? [],
+    [activeCase]
+  );
+  const [revealedFactIds, setRevealedFactIds] = useState<string[]>(
+    () => initialStored?.revealedFactIds ?? []
+  );
+  const revealedFactIdsRef = useRef<string[]>(revealedFactIds);
+  useEffect(() => {
+    revealedFactIdsRef.current = revealedFactIds;
+  }, [revealedFactIds]);
 
   const [sessionId] = useState<string>(
     () => initialStored?.id ?? `session-${crypto.randomUUID()}`
@@ -134,11 +211,28 @@ export function usePatientConsultation() {
         emotion,
         messages,
         metrics: metricsRef.current,
+        caseKey: activeCase?.key ?? effectiveCaseKey ?? undefined,
+        caseId: activeCase?.caseId ?? initialStored?.caseId,
+        personalityId:
+          activeCase?.personalityId ?? effectivePersonalityId ?? undefined,
+        revealedFactIds: revealedFactIdsRef.current,
       });
     };
     persist();
     return persist;
-  }, [sessionId, profile, difficulty, status, emotion, messages]);
+  }, [
+    sessionId,
+    profile,
+    difficulty,
+    status,
+    emotion,
+    messages,
+    activeCase,
+    effectiveCaseKey,
+    effectivePersonalityId,
+    initialStored?.caseId,
+    revealedFactIds,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -219,6 +313,9 @@ export function usePatientConsultation() {
             patientName: profile.patientName,
             patientSummary: profile.summary,
             difficulty,
+            ...(activeCase?.payload.systemPrompt
+              ? { systemPrompt: activeCase.payload.systemPrompt }
+              : {}),
             messages: nextHistory.map((m) => ({
               speaker: m.speaker,
               text: m.text,
@@ -238,12 +335,39 @@ export function usePatientConsultation() {
           setEmotion(data.emotion);
         }
 
-        setMessages((prev) => [
-          ...prev,
+        const updatedMessages: ChatBubbleItem[] = [
+          ...nextHistory,
           { id: crypto.randomUUID(), speaker: "patient", text: replyText },
-        ]);
+        ];
+        setMessages(updatedMessages);
         setIsThinking(false);
         speakReply(replyText);
+
+        // Trigger incremental fact extraction when backed by a PatientCaseV1
+        if (activeCase?.key) {
+          void fetch("/api/engine/extract-facts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              caseKey: activeCase.key,
+              transcript: updatedMessages.map((m) => ({
+                speaker: m.speaker === "doctor" ? "student" : "patient",
+                text: m.text,
+              })),
+              revealedFactIds: revealedFactIdsRef.current,
+              elapsedSec: elapsedSecondsRef.current,
+            }),
+          })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((extracted: { allRevealedFactIds?: string[] } | null) => {
+              if (extracted?.allRevealedFactIds) {
+                setRevealedFactIds(extracted.allRevealedFactIds);
+              }
+            })
+            .catch(() => {
+              // Non-blocking fact extraction
+            });
+        }
       } catch {
         setIsThinking(false);
         const fallbackText =
@@ -255,7 +379,7 @@ export function usePatientConsultation() {
         speakReply(fallbackText);
       }
     },
-    [difficulty, isThinking, messages, profile, speakReply]
+    [activeCase, difficulty, isThinking, messages, profile, speakReply]
   );
 
   const toggleVoiceRecording = useCallback(() => {
@@ -402,8 +526,21 @@ export function usePatientConsultation() {
     startedAt,
   ]);
 
+  const avatarMode: "avatar" | "audio_only" =
+    activeCase && !activeCase.presentation.avatar.supported
+      ? "audio_only"
+      : "avatar";
+  const avatarUrl = activeCase?.presentation.avatar.supported
+    ? activeCase.presentation.avatar.avatarUrl
+    : undefined;
+
   return {
     profile,
+    activeCase,
+    facts,
+    revealedFactIds,
+    avatarMode,
+    avatarUrl,
     difficulty,
     mode,
     messages,

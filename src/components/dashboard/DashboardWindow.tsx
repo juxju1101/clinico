@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { ChevronRight, History } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ChevronRight, History, Loader2, Sparkles } from "lucide-react";
 import {
   getChatSessionsServerSnapshot,
   getChatSessionsSnapshot,
@@ -15,6 +16,13 @@ import {
   type PractitionerRole,
 } from "@/lib/clinical-presets";
 import {
+  fetchProductionCases,
+  generateProductionCaseClient,
+  loadProductionCaseClient,
+  type ProductionCaseEntry,
+} from "@/lib/patient-engine-client";
+import {
+  Button,
   ChatSessionCard,
   ChatTranscript,
   DepartmentCard,
@@ -30,6 +38,7 @@ import {
 type DashboardView = "home" | "difficulty" | "past-chats" | "past-chat-detail";
 
 export function DashboardWindow() {
+  const router = useRouter();
   const sessions = useSyncExternalStore(
     subscribeChatSessions,
     getChatSessionsSnapshot,
@@ -44,6 +53,50 @@ export function DashboardWindow() {
   const [selectedPastChatId, setSelectedPastChatId] = useState<string | null>(
     null
   );
+  const [availableCases, setAvailableCases] = useState<ProductionCaseEntry[]>(
+    []
+  );
+  const [selectedCaseKey, setSelectedCaseKey] = useState<string>("generate");
+  const [selectedPersonalityId, setSelectedPersonalityId] =
+    useState<string>("");
+  const [isLaunching, setIsLaunching] = useState(false);
+
+  useEffect(() => {
+    void fetchProductionCases().then((cases) => {
+      setAvailableCases(cases);
+    });
+  }, []);
+
+  const selectedCaseEntry = useMemo(
+    () => availableCases.find((c) => c.key === selectedCaseKey),
+    [availableCases, selectedCaseKey]
+  );
+
+  async function handleStartConsultation() {
+    if (!selectedRole || isLaunching) return;
+    setIsLaunching(true);
+    try {
+      const loaded =
+        selectedCaseKey === "generate"
+          ? await generateProductionCaseClient(selectedRole.id, difficulty)
+          : await loadProductionCaseClient(
+              selectedCaseKey,
+              selectedPersonalityId || undefined
+            );
+
+      const params = new URLSearchParams({
+        role: selectedRole.id,
+        difficulty: String(loaded?.difficulty ?? difficulty),
+      });
+      if (loaded) {
+        params.set("caseKey", loaded.key);
+        params.set("personalityId", loaded.personalityId);
+      }
+      router.push(`/patient?${params.toString()}`);
+    } finally {
+      setIsLaunching(false);
+    }
+  }
 
   const unfinishedSessions = useMemo(
     () => sessions.filter((s) => s.status === "in_progress"),
@@ -216,19 +269,79 @@ export function DashboardWindow() {
               showPresets
               helperText={getDifficultySummary(difficulty)}
             />
+
+            {availableCases.length > 0 && (
+              <div className="space-y-2">
+                <label
+                  htmlFor="mobile-case-select"
+                  className="flex items-center gap-1.5 text-xs font-semibold text-foreground"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-primary" />
+                  <span>Patient Case</span>
+                </label>
+                <select
+                  id="mobile-case-select"
+                  value={selectedCaseKey}
+                  onChange={(e) => {
+                    const nextKey = e.target.value;
+                    setSelectedCaseKey(nextKey);
+                    const match = availableCases.find((c) => c.key === nextKey);
+                    setSelectedPersonalityId(match?.defaultPersonalityId ?? "");
+                    if (match) setDifficulty(match.difficulty);
+                  }}
+                  className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:border-primary focus:outline-none"
+                >
+                  <option value="generate">
+                    Generate new Patient Engine case
+                  </option>
+                  {availableCases.map((entry) => (
+                    <option key={entry.key} value={entry.key}>
+                      {entry.label}
+                    </option>
+                  ))}
+                </select>
+
+                {selectedCaseEntry &&
+                  selectedCaseEntry.personalities.length > 1 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {selectedCaseEntry.personalities.map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => setSelectedPersonalityId(p.id)}
+                          className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                            (selectedPersonalityId ||
+                              selectedCaseEntry.defaultPersonalityId) === p.id
+                              ? "border-primary bg-primary/15 text-foreground"
+                              : "border-border bg-surface text-muted hover:border-primary/50"
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+              </div>
+            )}
           </div>
 
           <div className="pt-4">
-            <Link
-              href={`/patient?role=${encodeURIComponent(selectedRole.id)}&difficulty=${difficulty}`}
-              className={buttonVariants({
-                variant: "primary",
-                size: "lg",
-                className: "w-full",
-              })}
+            <Button
+              variant="primary"
+              size="lg"
+              className="w-full"
+              disabled={isLaunching}
+              onClick={() => void handleStartConsultation()}
             >
-              Start Consultation
-            </Link>
+              {isLaunching ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Preparing Case…
+                </>
+              ) : (
+                "Start Consultation"
+              )}
+            </Button>
           </div>
         </div>
       )}
