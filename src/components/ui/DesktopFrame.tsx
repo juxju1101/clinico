@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, User } from "lucide-react";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { ClinicoLogo } from "@/components/ui/ClinicoLogo";
 import { cn } from "@/lib/utils";
 
 export interface DesktopFrameProps {
@@ -44,7 +45,6 @@ export interface DesktopHeaderProps {
 }
 
 export function DesktopHeader({
-  brand = "AVELIOS",
   subtitle = "Clinical Simulation",
   backLabel = "Back",
   backHref,
@@ -84,10 +84,7 @@ export function DesktopHeader({
           ) : null}
 
           <Link href="/" className="flex shrink-0 items-center gap-2.5">
-            <span className="h-[5px] w-[5px] rounded-full bg-[#C2F038]" />
-            <span className="text-[13px] font-semibold uppercase tracking-[0.16em] text-[#F3F5F7]">
-              {brand}
-            </span>
+            <ClinicoLogo variant="full" className="h-6 w-auto" />
             {subtitle && (
               <span className="hidden text-[13px] text-[#646D78] xl:inline">
                 / {subtitle}

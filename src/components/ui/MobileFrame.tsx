@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, User } from "lucide-react";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { ClinicoLogo } from "@/components/ui/ClinicoLogo";
 import { cn } from "@/lib/utils";
 
 export interface MobileFrameProps {
@@ -45,7 +46,6 @@ export interface MobileFrameHeaderProps {
 }
 
 export function MobileFrameHeader({
-  brand = "AVELIOS",
   backLabel = "Back",
   backHref,
   onBack,
@@ -81,11 +81,8 @@ export function MobileFrameHeader({
             {backLabel}
           </button>
         ) : (
-          <Link href="/" className="flex items-center gap-2">
-            <span className="h-[5px] w-[5px] rounded-full bg-[#C2F038]" />
-            <span className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#F3F5F7]">
-              {brand}
-            </span>
+          <Link href="/" className="flex items-center">
+            <ClinicoLogo variant="full" className="h-5 w-auto" />
           </Link>
         )}
       </div>
