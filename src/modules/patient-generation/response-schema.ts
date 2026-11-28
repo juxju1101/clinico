@@ -62,6 +62,12 @@ export function patientCaseResponseSchema(): Record<string, unknown> {
       assessment.required = (assessment.required as string[]).filter((k) => k !== "reviewStatus");
     }
 
+    // Require structured priorHistory in studentBrief for newly generated cases.
+    const studentBrief = copy.$defs?.studentBrief;
+    if (studentBrief?.properties) {
+      studentBrief.required = ["setting", "referralReason", "priorHistory"];
+    }
+
     // With 1 personality, per-personality disclosureOverrides are redundant with fact.disclosure.
     const personality = copy.$defs?.personality;
     if (personality?.properties) {

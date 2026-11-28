@@ -207,6 +207,12 @@ export function buildLoadedCase(
   const onFilePmh = facts
     .filter((f) => f.onFile && f.category === "pmh")
     .map((f) => f.label);
+  const briefPriorHistory = Array.isArray(doc.studentBrief.priorHistory)
+    ? doc.studentBrief.priorHistory
+        .map((entry) => entry.trim())
+        .filter((entry) => entry.length > 0 && !/^(?:no|none)\b/i.test(entry))
+    : [];
+  const priorHistory = Array.from(new Set([...briefPriorHistory, ...onFilePmh]));
   const onFileMeds = facts
     .filter((f) => f.onFile && f.category === "medications")
     .map((f) => f.label);
@@ -239,7 +245,7 @@ export function buildLoadedCase(
     },
     allergies:
       onFileAllergies.length > 0 ? onFileAllergies.join(", ") : "",
-    priorHistory: onFilePmh,
+    priorHistory,
     medicationsOnFile: onFileMeds,
     triageNote: intervieweeNote ? intervieweeNote.trim() : "",
   };

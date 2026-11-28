@@ -191,6 +191,7 @@ export interface PatientProfile {
 export interface StudentBrief {
   setting: string;
   referralReason: string;
+  priorHistory?: string[];
   vitals?: {
     bp?: string;
     hr?: number;

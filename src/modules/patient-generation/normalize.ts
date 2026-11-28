@@ -111,6 +111,7 @@ export function repairModelOutput(input: unknown): RepairResult {
 
   dedupeStringArray(doc.medical?.clinicalAssessment, "essentialFactIds", "/medical/clinicalAssessment/essentialFactIds", repairs);
   dedupeStringArray(doc.medical?.clinicalAssessment, "differentialDiagnoses", "/medical/clinicalAssessment/differentialDiagnoses", repairs);
+  normalizePriorHistory(doc, repairs);
 
   return { value: doc, repairs };
 }
@@ -173,6 +174,62 @@ function dedupeStringArray(container: unknown, key: string, path: string, repair
   if (deduped.length !== list.length) {
     repairs.push({ path, action: "removed duplicate items", from: list.length, to: deduped.length });
     container[key] = deduped;
+  }
+}
+
+const NON_DIAGNOSIS_PRIOR_HISTORY = /^(?:no|none|denies|negative)\b/i;
+
+function normalizePriorHistory(doc: Record<string, any>, repairs: Repair[]): void {
+  const brief = doc.studentBrief;
+  if (!isObject(brief)) return;
+
+  if (Array.isArray(brief.priorHistory)) {
+    const cleaned = [
+      ...new Set(
+        brief.priorHistory
+          .filter((entry): entry is string => typeof entry === "string")
+          .map((entry) => entry.trim())
+          .filter((entry) => entry.length > 0 && !NON_DIAGNOSIS_PRIOR_HISTORY.test(entry))
+      ),
+    ];
+    const changed =
+      cleaned.length !== brief.priorHistory.length ||
+      cleaned.some((entry, i) => entry !== brief.priorHistory[i]);
+    if (changed) {
+      repairs.push({
+        path: "/studentBrief/priorHistory",
+        action: "normalized priorHistory entries",
+        from: brief.priorHistory,
+        to: cleaned,
+      });
+      brief.priorHistory = cleaned;
+    }
+  }
+
+  if (!Array.isArray(brief.priorHistory) || brief.priorHistory.length === 0) {
+    const facts = doc.medical?.facts;
+    if (!Array.isArray(facts)) return;
+    const derived = [
+      ...new Set(
+        facts
+          .filter(
+            (fact): fact is Record<string, any> =>
+              isObject(fact) &&
+              fact.category === "past_medical_history" &&
+              fact.groundTruth?.finding !== "absent" &&
+              fact.status !== "absent"
+          )
+          .map((fact) =>
+            typeof fact.groundTruth?.description === "string"
+              ? fact.groundTruth.description.trim()
+              : ""
+          )
+          .filter((text) => text.length > 0 && !NON_DIAGNOSIS_PRIOR_HISTORY.test(text))
+      ),
+    ];
+    if (derived.length > 0) {
+      brief.priorHistory = derived;
+    }
   }
 }
 

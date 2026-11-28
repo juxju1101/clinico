@@ -191,6 +191,36 @@ describe("resolveIcd10Diagnosis", () => {
         "E66.3",
         "https://en.wikipedia.org/wiki/Overweight",
       ],
+      [
+        "Polycystic ovary syndrome",
+        "E28.2",
+        "https://en.wikipedia.org/wiki/Polycystic_ovary_syndrome",
+      ],
+      [
+        "Endometriosis",
+        "N80.9",
+        "https://en.wikipedia.org/wiki/Endometriosis",
+      ],
+      [
+        "Iron deficiency anemia",
+        "D50.9",
+        "https://en.wikipedia.org/wiki/Iron-deficiency_anemia",
+      ],
+      [
+        "Irritable bowel syndrome",
+        "K58.9",
+        "https://en.wikipedia.org/wiki/Irritable_bowel_syndrome",
+      ],
+      [
+        "Generalized anxiety disorder",
+        "F41.1",
+        "https://en.wikipedia.org/wiki/Generalized_anxiety_disorder",
+      ],
+      [
+        "Hashimoto's thyroiditis",
+        "E06.3",
+        "https://en.wikipedia.org/wiki/Hashimoto's_thyroiditis",
+      ],
     ];
 
     for (const [entry, expectedCode, expectedUrl] of cases) {
