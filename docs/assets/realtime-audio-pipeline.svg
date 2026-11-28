@@ -1,0 +1,176 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="pipe-title pipe-desc">
+  <title id="pipe-title">Real-Time Audio, Barge-In and 60fps Lip-Sync Pipeline</title>
+  <desc id="pipe-desc">Six-stage real-time audio signal pipeline from 16kHz mic capture and adaptive VAD through live model inference, gapless 24kHz playback, 3-band spectral smoothing, and 60fps multi-viseme and gesture arbitration.</desc>
+  <defs>
+    <linearGradient id="bg-p" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#03152E" />
+      <stop offset="100%" stop-color="#062044" />
+    </linearGradient>
+    <linearGradient id="mint-p" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#00D69F" />
+      <stop offset="100%" stop-color="#0B66FF" />
+    </linearGradient>
+    <filter id="shadow-p" x="-5%" y="-5%" width="110%" height="110%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000918" flood-opacity="0.45" />
+    </filter>
+    <marker id="arr-m" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#00D69F" />
+    </marker>
+    <marker id="arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#4C9AFF" />
+    </marker>
+    <marker id="arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#FFB020" />
+    </marker>
+  </defs>
+
+  <rect width="1600" height="900" fill="url(#bg-p)" />
+  <g stroke="#0D2A52" stroke-width="1" opacity="0.45">
+    <line x1="0" y1="120" x2="1600" y2="120" />
+    <line x1="0" y1="775" x2="1600" y2="775" />
+  </g>
+
+  <!-- Header -->
+  <rect x="48" y="34" width="6" height="58" rx="3" fill="url(#mint-p)" />
+  <text x="72" y="62" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="28" font-weight="700" letter-spacing="-0.4">Real-Time Audio, Barge-In &amp; 60fps Lip-Sync Pipeline</text>
+  <text x="72" y="90" fill="#94B3D8" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="16">16 kHz PCM Capture -&gt; Adaptive VAD -&gt; Live Model + Async Tooling -&gt; 24 kHz Gapless Queue -&gt; 3-Band Viseme Smoother</text>
+
+  <rect x="1310" y="42" width="242" height="38" rx="19" fill="#08244B" stroke="#4C9AFF" stroke-width="1.5" />
+  <circle cx="1334" cy="61" r="5" fill="#4C9AFF" />
+  <text x="1350" y="66" fill="#7AB8FF" font-family="'JetBrains Mono', monospace" font-size="13" font-weight="600">SIGNAL &amp; LATENCY FLOW</text>
+
+  <!-- ==================== TOP ROW: UPLINK & INFERENCE ==================== -->
+  <!-- Stage 1 -->
+  <g filter="url(#shadow-p)">
+    <rect x="48" y="148" width="465" height="270" rx="16" fill="#071E3E" stroke="#1E4B85" stroke-width="1.5" />
+  </g>
+  <rect x="48" y="148" width="465" height="42" rx="16" fill="#0B2952" />
+  <rect x="48" y="174" width="465" height="16" fill="#0B2952" />
+  <text x="70" y="174" fill="#00D69F" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="700">STAGE 1 · MIC PCM &amp; ECHO GUARD</text>
+  <text x="70" y="218" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="18" font-weight="700">Browser Capture &amp; A2DP Protection</text>
+  <text x="70" y="246" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• Non-Bluetooth mic priority keeps A2DP stereo clean</text>
+  <text x="70" y="270" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• Hardware AEC, Noise Suppression &amp; Auto Gain Control</text>
+  <text x="70" y="294" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• AudioWorklet (1024 samples) -&gt; 16 kHz Int16 PCM</text>
+  <text x="70" y="318" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• Spacebar Push-to-Talk gate for noisy clinical halls</text>
+  <rect x="70" y="344" width="420" height="54" rx="10" fill="#051730" stroke="#163B6B" stroke-width="1" />
+  <text x="86" y="367" fill="#00D69F" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="600">FORMAT: 16,000 Hz Mono Int16 Base64 / WebRTC Track</text>
+  <text x="86" y="387" fill="#94B3D8" font-family="'JetBrains Mono', monospace" font-size="11.5">Capture + Resample Overhead: ~15–25 ms</text>
+
+  <!-- Stage 2 -->
+  <g filter="url(#shadow-p)">
+    <rect x="568" y="148" width="465" height="270" rx="16" fill="#071E3E" stroke="#1E4B85" stroke-width="1.5" />
+  </g>
+  <rect x="568" y="148" width="465" height="42" rx="16" fill="#0B2952" />
+  <rect x="568" y="174" width="465" height="16" fill="#0B2952" />
+  <text x="590" y="174" fill="#4C9AFF" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="700">STAGE 2 · ADAPTIVE VAD &amp; BARGE-IN</text>
+  <text x="590" y="218" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="18" font-weight="700">Noisy-Room Turn Detection</text>
+  <text x="590" y="246" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• Gemini Live: START_SENSITIVITY_LOW / END_LOW</text>
+  <text x="590" y="270" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• Gemini Silence Window: 950 ms (NOISY_HALL_SILENCE_MS)</text>
+  <text x="590" y="294" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• OpenAI Realtime: server_vad threshold 0.75, 1000 ms</text>
+  <text x="590" y="318" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• Mid-sentence interruption triggers serverContent.interrupted</text>
+  <rect x="590" y="344" width="420" height="54" rx="10" fill="#051730" stroke="#0B66FF" stroke-width="1" />
+  <text x="606" y="367" fill="#7AB8FF" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="600">BARGE-IN: Immediate audioPlayer.interrupt() + Buffer Clear</text>
+  <text x="606" y="387" fill="#94B3D8" font-family="'JetBrains Mono', monospace" font-size="11.5">Prevents background chatter false triggers</text>
+
+  <!-- Stage 3 -->
+  <g filter="url(#shadow-p)">
+    <rect x="1088" y="148" width="464" height="270" rx="16" fill="#071E3E" stroke="#00D69F" stroke-width="1.5" />
+  </g>
+  <rect x="1088" y="148" width="464" height="42" rx="16" fill="#0B2952" />
+  <rect x="1088" y="174" width="464" height="16" fill="#0B2952" />
+  <text x="1110" y="174" fill="#00D69F" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="700">STAGE 3 · LIVE MODEL + ASYNC TOOL</text>
+  <text x="1110" y="218" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="18" font-weight="700">Speech-to-Speech + set_emotion</text>
+  <text x="1110" y="246" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• Native audio-in / audio-out (no intermediate TTS)</text>
+  <text x="1110" y="270" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• Dual-stream input &amp; output transcription deltas</text>
+  <text x="1110" y="294" fill="#FFB020" font-family="Inter, sans-serif" font-size="13.5">• set_emotion: Behavior.NON_BLOCKING + SILENT response</text>
+  <text x="1110" y="318" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• Per-turn deduplication prevents duplicate mood shifts</text>
+  <rect x="1110" y="344" width="420" height="54" rx="10" fill="#051730" stroke="#FFB020" stroke-width="1" />
+  <text x="1126" y="367" fill="#FFB020" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="600">EMOTION LATENCY: 0 ms speech stall (async sideband)</text>
+  <text x="1126" y="387" fill="#94B3D8" font-family="'JetBrains Mono', monospace" font-size="11.5">Emits EMOTION_CHANGE -&gt; VipEventBus</text>
+
+  <!-- ==================== BOTTOM ROW: DOWNLINK & RENDERING ==================== -->
+  <!-- Stage 4 -->
+  <g filter="url(#shadow-p)">
+    <rect x="48" y="468" width="465" height="276" rx="16" fill="#071E3E" stroke="#1E4B85" stroke-width="1.5" />
+  </g>
+  <rect x="48" y="468" width="465" height="42" rx="16" fill="#0B2952" />
+  <rect x="48" y="494" width="465" height="16" fill="#0B2952" />
+  <text x="70" y="494" fill="#4C9AFF" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="700">STAGE 4 · GAPLESS AUDIO PLAYBACK</text>
+  <text x="70" y="538" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="18" font-weight="700">24 kHz Queue &amp; Analyser Tap</text>
+  <text x="70" y="566" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• PcmAudioPlayer schedules 24 kHz PCM16 buffers</text>
+  <text x="70" y="590" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• 20 ms initial lead + 5 ms gapless lookahead</text>
+  <text x="70" y="614" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• OpenAI: &lt;audio&gt; plays WebRTC; Analyser taps stream</text>
+  <text x="70" y="638" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• interrupt() stops all active AudioBufferSourceNodes</text>
+  <rect x="70" y="666" width="420" height="54" rx="10" fill="#051730" stroke="#4C9AFF" stroke-width="1" />
+  <text x="86" y="689" fill="#7AB8FF" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="600">ANALYSER: fftSize=1024 · smoothingTimeConstant=0.35</text>
+  <text x="86" y="709" fill="#94B3D8" font-family="'JetBrains Mono', monospace" font-size="11.5">Barge-in audio stop: &lt; 20 ms local halt</text>
+
+  <!-- Stage 5 -->
+  <g filter="url(#shadow-p)">
+    <rect x="568" y="468" width="465" height="276" rx="16" fill="#071E3E" stroke="#1E4B85" stroke-width="1.5" />
+  </g>
+  <rect x="568" y="468" width="465" height="42" rx="16" fill="#0B2952" />
+  <rect x="568" y="494" width="465" height="16" fill="#0B2952" />
+  <text x="590" y="494" fill="#00D69F" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="700">STAGE 5 · 3-BAND SPECTRAL SMOOTHER</text>
+  <text x="590" y="538" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="18" font-weight="700">Formant Separation &amp; Deadzone</text>
+  <text x="590" y="566" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• Low (100–600 Hz): Vowel openness &amp; lip rounding</text>
+  <text x="590" y="590" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• Mid (600–2500 Hz): Formant spread (E / I)</text>
+  <text x="590" y="614" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• High (3000–8000 Hz): Sibilants &amp; fricatives (SS / FF)</text>
+  <text x="590" y="638" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• Noise gate (0.04) eliminates micro-noise jaw hover</text>
+  <rect x="590" y="666" width="420" height="54" rx="10" fill="#051730" stroke="#00D69F" stroke-width="1" />
+  <text x="606" y="689" fill="#00D69F" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="600">ENVELOPE: Attack 0.52 (fast) · Release 0.36–0.38</text>
+  <text x="606" y="709" fill="#94B3D8" font-family="'JetBrains Mono', monospace" font-size="11.5">Ref-driven 60fps delivery (audioBandsRef)</text>
+
+  <!-- Stage 6 -->
+  <g filter="url(#shadow-p)">
+    <rect x="1088" y="468" width="464" height="276" rx="16" fill="#071E3E" stroke="#00D69F" stroke-width="1.5" />
+  </g>
+  <rect x="1088" y="468" width="464" height="42" rx="16" fill="#0B2952" />
+  <rect x="1088" y="494" width="464" height="16" fill="#0B2952" />
+  <text x="1110" y="494" fill="#00D69F" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="700">STAGE 6 · 60FPS VISEME &amp; GESTURE ARBITRATOR</text>
+  <text x="1110" y="538" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="18" font-weight="700">Co-Articulation &amp; Speech-Safe Face</text>
+  <text x="1110" y="566" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• 9 ARKit/Oculus visemes + 320 ms phoneme cue bias</text>
+  <text x="1110" y="590" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• Jaw-sum normalizer (&lt;= 0.95) prevents over-opening</text>
+  <text x="1110" y="614" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• Mouth-blocking gestures (grimace/wince/cough/sigh)</text>
+  <text x="1110" y="638" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">  queue during speech; 100 ms fade if interrupted</text>
+  <rect x="1110" y="666" width="420" height="54" rx="10" fill="#051730" stroke="#00D69F" stroke-width="1" />
+  <text x="1126" y="689" fill="#00D69F" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="600">RENDER: &lt; 16.7 ms frame budget (60fps rAF loop)</text>
+  <text x="1126" y="709" fill="#94B3D8" font-family="'JetBrains Mono', monospace" font-size="11.5">Head/brow prosody micro-motion synced to mid-band</text>
+
+  <!-- ==================== FLOW ARROWS ==================== -->
+  <line x1="513" y1="283" x2="562" y2="283" stroke="#00D69F" stroke-width="2.5" marker-end="url(#arr-m)" />
+  <line x1="1033" y1="283" x2="1082" y2="283" stroke="#4C9AFF" stroke-width="2.5" marker-end="url(#arr-b)" />
+
+  <!-- Stage 3 -> Stage 4 return path -->
+  <path d="M 1320 418 L 1320 443 L 280 443 L 280 462" fill="none" stroke="#4C9AFF" stroke-width="2.4" marker-end="url(#arr-b)" />
+  <rect x="680" y="431" width="240" height="22" rx="11" fill="#03152E" stroke="#4C9AFF" stroke-width="1" />
+  <text x="702" y="446" fill="#7AB8FF" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="600">24 kHz PCM16 / WebRTC Audio</text>
+
+  <!-- Stage 4 -> Stage 5 -> Stage 6 -->
+  <line x1="513" y1="606" x2="562" y2="606" stroke="#00D69F" stroke-width="2.5" marker-end="url(#arr-m)" />
+  <line x1="1033" y1="606" x2="1082" y2="606" stroke="#00D69F" stroke-width="2.5" marker-end="url(#arr-m)" />
+
+  <!-- Async emotion arrow from Stage 3 -> Stage 6 -->
+  <line x1="1420" y1="418" x2="1420" y2="462" stroke="#FFB020" stroke-width="2.2" stroke-dasharray="5 4" marker-end="url(#arr-a)" />
+
+  <!-- ==================== BOTTOM LATENCY BUDGET BAR ==================== -->
+  <rect x="48" y="796" width="1504" height="68" rx="12" fill="#071E3E" stroke="#163B6B" stroke-width="1.5" />
+  <text x="72" y="823" fill="#FFFFFF" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="700">END-TO-END LATENCY BUDGET</text>
+  <text x="72" y="846" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">Measured client-side from speech_stopped / audioStreamEnd -&gt; first output chunk (onLatency)</text>
+
+  <rect x="660" y="810" width="205" height="40" rx="8" fill="#0A254B" stroke="#1E4B85" stroke-width="1" />
+  <text x="676" y="827" fill="#00D69F" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="700">CAPTURE + RESAMPLE</text>
+  <text x="676" y="843" fill="#FFFFFF" font-family="'JetBrains Mono', monospace" font-size="12">~15–25 ms</text>
+
+  <rect x="880" y="810" width="230" height="40" rx="8" fill="#0A254B" stroke="#1E4B85" stroke-width="1" />
+  <text x="896" y="827" fill="#7AB8FF" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="700">NETWORK + MODEL TTFB</text>
+  <text x="896" y="843" fill="#FFFFFF" font-family="'JetBrains Mono', monospace" font-size="12">~300–600 ms (Live)</text>
+
+  <rect x="1125" y="810" width="195" height="40" rx="8" fill="#0A254B" stroke="#1E4B85" stroke-width="1" />
+  <text x="1141" y="827" fill="#00D69F" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="700">AUDIO QUEUE LEAD</text>
+  <text x="1141" y="843" fill="#FFFFFF" font-family="'JetBrains Mono', monospace" font-size="12">20 ms (5 ms step)</text>
+
+  <rect x="1335" y="810" width="197" height="40" rx="8" fill="#0A254B" stroke="#00D69F" stroke-width="1" />
+  <text x="1351" y="827" fill="#00D69F" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="700">FFT + VISEME RENDER</text>
+  <text x="1351" y="843" fill="#FFFFFF" font-family="'JetBrains Mono', monospace" font-size="12">&lt; 16.7 ms (60fps)</text>
+</svg>
