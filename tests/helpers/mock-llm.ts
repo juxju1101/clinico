@@ -33,11 +33,37 @@ export function mockLlm(script: Scripted[], model = "mock-model"): MockLlm {
   };
 }
 
-/** A complete valid case as a JSON string, after applying `edit`. */
+/** A complete valid case as a JSON string, with every history area covered, after applying `edit`. */
 export function caseJson(edit: (doc: any) => void = () => {}): string {
   const doc: any = baseCase();
+  withCompleteHistory(doc);
   edit(doc);
   return JSON.stringify(doc);
+}
+
+/**
+ * Adds synthetic facts so every history area is covered (the base case has
+ * chief complaint, an associated negative and past history). Appended at the
+ * end, so the base facts keep their indices.
+ */
+export function withCompleteHistory(doc: any): void {
+  const fact = (id: string, category: string, finding: "present" | "absent", topic: string) => ({
+    id,
+    category,
+    topics: [topic],
+    groundTruth: { finding, description: `Synthetic ${category} fact.` },
+    awareness: "knows",
+    layPhrasing: { answer: `Synthetic ${category} answer.` },
+    disclosure: { strategy: "volunteer" },
+    reviewStatus: "illustrative",
+  });
+  doc.medical.facts.push(
+    fact("fact-onset", "onset", "present", "onset_topic"),
+    fact("fact-meds", "medication", "absent", "medication_topic"),
+    fact("fact-allergy", "allergy", "absent", "allergy_topic"),
+    fact("fact-family", "family_history", "present", "family_topic"),
+    fact("fact-social", "social_history", "present", "social_topic")
+  );
 }
 
 /** Adds a non-patient interviewee and marks every fact as reportable by them. */

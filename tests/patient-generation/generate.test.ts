@@ -88,7 +88,8 @@ describe("happy path", () => {
   });
 
   test("a caregiver interview generates for an infant", async () => {
-    const infantRequest = { mode: "teacher", department: "GP", difficulty: 3, ageGroup: "infant", intervieweeRelationship: "parent" };
+    // Difficulty 4: a full history answered by a caregiver scores about 5 on the (unchanged) structural measure.
+    const infantRequest = { mode: "teacher", department: "GP", difficulty: 4, ageGroup: "infant", intervieweeRelationship: "parent" };
     const { opts } = options([
       caseJson((d) => {
         d.profile.age = 1;

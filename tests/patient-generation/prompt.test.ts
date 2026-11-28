@@ -69,7 +69,7 @@ describe("prompt construction", () => {
     assert.ok(system.includes("ground truth"));
     assert.ok(system.includes("layPhrasing is how the speaker says it"));
     assert.ok(system.includes("never the facts"), "personality never changes facts");
-    assert.ok(system.includes("Caregivers report what they observed"));
+    assert.ok(system.includes("caregivers report what they observed"));
     assert.ok(system.includes("Do not infer communication ability from age alone"));
   });
 
@@ -94,6 +94,37 @@ describe("caching-friendly prompt structure", () => {
     const p = buildGenerationPrompt({ mode: "teacher", department: "specialist", difficulty: 7, condition: "uniquecondition123" });
     assert.ok(!p.system.includes("uniquecondition123"));
     assert.ok(p.user.includes("uniquecondition123"));
+  });
+});
+
+describe("medical history instructions", () => {
+  const system = buildGenerationPrompt(student).system;
+
+  test("the history is built around the diagnosis, difficulty and learning objectives", () => {
+    assert.ok(system.includes("Build the history around the intended diagnosis, difficulty and learning objectives"));
+  });
+
+  test("every fact has a clinical purpose, not every fact points to the diagnosis, and there is no filler", () => {
+    assert.ok(system.includes("Each fact has a clinical purpose: diagnostic clue, risk factor, differential, relevant negative"));
+    assert.ok(system.includes("Not every fact points to the diagnosis; no filler."));
+  });
+
+  test("clue clarity follows difficulty without making the history less complete", () => {
+    assert.ok(system.includes("Easier: clear clues. Harder: subtle, ambiguous ones."));
+    assert.ok(system.includes("not how complete it is"));
+  });
+
+  test("teacher-provided history is binding and passed through verbatim", () => {
+    assert.ok(system.includes("Requested values, including given history, are mandatory."));
+    const p = buildGenerationPrompt({ mode: "teacher", department: "GP", difficulty: 2, history: ["type 2 diabetes for 10 years"], symptoms: ["night sweats"] });
+    assert.ok(p.user.includes('Medical history that must be present (required): "type 2 diabetes for 10 years".'));
+    assert.ok(p.user.includes('Symptoms that must be present (required): "night sweats".'));
+  });
+
+  test("the prompt carries no medical content of its own", () => {
+    for (const word of ["diabetes", "asthma", "angina", "pneumonia", "migraine"]) {
+      assert.ok(!system.toLowerCase().includes(word), `system prompt mentions ${word}`);
+    }
   });
 });
 

@@ -1,4 +1,5 @@
 import type { PatientCaseV1 } from "../patient-case/types";
+import { historyCoverage } from "./completeness";
 import { measureDifficulty } from "./difficulty";
 import type { Attempt } from "./generate";
 
@@ -74,6 +75,14 @@ export function formatCaseReport(doc: PatientCaseV1, info: ReportInfo = {}): str
     ].filter(Boolean);
     line(`    discloses: ${d.strategy}${extras.length ? ` ${extras.join("; ")}` : ""}`);
   }
+
+  h("History coverage");
+  for (const c of historyCoverage(doc)) {
+    line(`${c.factIds.length ? "covered" : "MISSING"}  ${c.area}${c.factIds.length ? `: ${c.factIds.join(", ")}` : ""}`);
+  }
+  const negatives = doc.medical.facts.filter((f) => f.groundTruth.finding === "absent").map((f) => f.id);
+  const unknowns = doc.medical.facts.filter((f) => f.awareness === "unknown_to_patient").map((f) => f.id);
+  line(`explicit negatives: ${negatives.join(", ") || "none"} | unknown to patient: ${unknowns.join(", ") || "none"}`);
 
   h("Clinical assessment (hidden)");
   const a = doc.medical.clinicalAssessment;

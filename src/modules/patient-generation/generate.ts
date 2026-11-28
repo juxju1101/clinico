@@ -6,6 +6,7 @@ import { completeWithRetry, LlmError, type LlmClient, type LlmResponse, type Llm
 import { repairModelOutput, type Repair } from "./normalize";
 import { patientCaseResponseSchema } from "./response-schema";
 import type { RetryContext } from "./feedback";
+import { checkHistoryCompleteness } from "./completeness";
 import { checkPreferences } from "./preferences";
 import { stampProvenance } from "./provenance";
 import { toStudentView, type StudentView } from "./projection";
@@ -27,6 +28,7 @@ export type AttemptOutcome =
   | "invalid_case"
   | "preference_mismatch"
   | "difficulty_mismatch"
+  | "incomplete_history"
   | "truncated";
 
 export interface Attempt {
@@ -192,6 +194,14 @@ export async function generatePatientCase(
       lastIssues = loaded.issues;
       record("invalid_case", { ...responseMeta(response), rawResponse: response.content, issues: lastIssues, repairs });
       retry = { kind: "validation", issues: lastIssues, previousJson: response.content, previousDoc: parsed };
+      continue;
+    }
+
+    const historyIssues = checkHistoryCompleteness(stamped.doc);
+    if (historyIssues.length > 0) {
+      lastIssues = historyIssues;
+      record("incomplete_history", { ...responseMeta(response), rawResponse: response.content, issues: lastIssues, repairs });
+      retry = { kind: "completeness", issues: lastIssues, previousJson: response.content, previousDoc: parsed };
       continue;
     }
 

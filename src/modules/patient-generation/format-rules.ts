@@ -42,13 +42,13 @@ export const FORMAT_RULES: FormatRule[] = [
   {
     name: "ids",
     patterns: [pattern.id],
-    text: 'ids: lowercase letters, digits, "-" or "_" (e.g. "fact-pain-onset"); references must use existing ids.',
+    text: 'ids: lowercase, digits, "-", "_"; references use existing ids.',
     validExamples: [{ pattern: pattern.id, values: ["fact-pain-onset", "objective-1"] }],
   },
   {
     name: "tags",
     patterns: [pattern.topicTag, pattern.freeTag],
-    text: 'topics, skills, personality types and reaction triggers: lowercase snake_case (e.g. "chest_pain", "poor_historian").',
+    text: 'topics, skills, personality types, triggers: lowercase snake_case (e.g. "chest_pain").',
     validExamples: [
       { pattern: pattern.topicTag, values: ["chest_pain"] },
       { pattern: pattern.freeTag, values: ["poor_historian"] },
@@ -78,26 +78,26 @@ export const FORMAT_RULES: FormatRule[] = [
   {
     name: "lay-phrasing",
     keywords: ["allOf", "if", "then"],
-    text: 'awareness "knows" needs layPhrasing.answer; "unknown_to_patient" needs layPhrasing.unknownAnswer.',
+    text: 'awareness "knows" needs layPhrasing.answer; "unknown_to_patient" needs unknownAnswer.',
   },
   {
     name: "interviewee",
-    text: "an interviewee who is not the patient needs intervieweeKnowledge on every fact (unknown needs unknownAnswer); a patient under 2 needs one; a parent is 15+ years older.",
+    text: "non-self interviewee: intervieweeKnowledge on every fact (unknown needs unknownAnswer); under-2s need one; parents 15+ years older.",
   },
   {
     name: "required-content",
     keywords: ["contains", "minContains", "if", "then"],
-    text: "at least one chief_complaint fact; department specialist needs metadata.specialty.",
+    text: "a chief_complaint fact; specialist needs metadata.specialty.",
   },
   {
     name: "structure",
     keywords: ["uniqueItems", "additionalProperties"],
-    text: "afterFactIds must not form loops; no duplicate list entries; no extra fields.",
+    text: "no afterFactIds loops, duplicate list entries or extra fields.",
   },
 ];
 
 /** Renders the short rules section. Rules handled by code are not sent. */
 export function patientCaseFormatRules(): string {
   const lines = FORMAT_RULES.filter((r) => r.handledBy !== "code").map((r, i) => `${i + 1}. ${r.text}`);
-  return ["Rules the validator enforces (anything else is rejected):", ...lines].join("\n");
+  return ["Rules the validator enforces:", ...lines].join("\n");
 }

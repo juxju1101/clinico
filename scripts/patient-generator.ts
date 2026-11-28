@@ -17,6 +17,7 @@ import { convertWithReport, createGeminiClient, describeGeminiConfig, LlmConfigE
 import {
   buildGenerationPrompt,
   checkDifficulty,
+  checkHistoryCompleteness,
   checkPreferences,
   formatCaseReport,
   generatePatientCase,
@@ -301,6 +302,9 @@ function checkOffline(raw: unknown) {
     return;
   }
   say(`VALID. Medical digest: ${loaded.medicalDigest}`);
+  const historyIssues = checkHistoryCompleteness(raw as PatientCaseV1);
+  if (historyIssues.length === 0) say("History completeness: every area covered.");
+  else for (const issue of historyIssues) say(`  history: ${issue.message}`);
   const requested = (raw as { metadata: { generation?: { requested?: Record<string, unknown> } } }).metadata.generation?.requested;
   if (!requested) {
     say("No generation provenance: hand-written case, so no preferences to check.");

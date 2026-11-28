@@ -296,3 +296,27 @@ No explicit cache was created.
 **Reporting.** The client returns `cachedTokens` from `cachedContentTokenCount`. The CLI prints `cached N (hit)` or `cached 0` for each attempt, and a cached total at the end.
 
 **When to revisit.** If a later B task sends a large, identical prefix of more than 4,096 tokens on many requests (for example a long transcript or a guideline document), measure again with this probe pattern before considering explicit caching.
+
+---
+
+## 15. Medical history completeness (Fix 3)
+
+Every generated case must address each history area with at least one fact in `medical.facts`:
+
+| Area | Fact categories that cover it |
+| --- | --- |
+| Chief complaint | `chief_complaint` |
+| Symptom history | `onset`, `timing`, `severity`, `aggravating_factor`, `relieving_factor` |
+| Associated symptoms or relevant negatives | `associated_symptom`, `symptom`, `review_of_systems` |
+| Past medical or surgical history | `past_medical_history`, `surgical_history` |
+| Current medication | `medication` |
+| Allergies | `allergy` |
+| Family history | `family_history` |
+| Social history or lifestyle | `social_history`, `lifestyle` |
+
+There must also be at least one relevant negative (`finding: "absent"`).
+
+- **Explicit negative or unknown.** An area with nothing relevant is still covered: by an explicit negative ("no regular medication", `finding: "absent"`), or by `awareness: "unknown_to_patient"` when the speaker genuinely cannot know (for example an adopted patient's family history). The two are not interchangeable.
+- **Facts, not background.** The prompt says medical details belong in facts, not in `personalBackground`, and that essential facts, red flags and learning objectives rest on the facts.
+- **How it is enforced.** `completeness.ts` is a deterministic check on fact categories. There is no extra LLM call, no fixed number of facts, and no medical content in the code. A gap is reported as outcome `incomplete_history` and sent back with the missing areas named, as part of the normal bounded retry. The retry asks the model to add the missing facts and keep every existing fact, id and value. The B1 validator, the repair step, the difficulty changes and the retry limit are unchanged.
+- **Inspecting it.** The report has a "History coverage" section that lists the facts covering each area, the explicit negatives and the unknowns. The CLI's offline check (`2` for saved cases then `c`, or `3` for any file) runs the completeness check on any case.

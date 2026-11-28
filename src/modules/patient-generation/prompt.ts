@@ -9,7 +9,7 @@ import { AGE_GROUP_RANGES, type GenerationRequest } from "./request";
  * patient-agent prompt, which will be written in B3 to play the case.
  */
 
-export const GENERATION_PROMPT_VERSION = "b2-prompt-4";
+export const GENERATION_PROMPT_VERSION = "b2-prompt-6";
 
 export interface GenerationPrompt {
   system: string;
@@ -17,25 +17,27 @@ export interface GenerationPrompt {
   version: string;
 }
 
-const SYSTEM_PROMPT = `Write one patient case for a medical history-taking simulator as JSON in the response schema (the case, not a conversation).
+const SYSTEM_PROMPT = `Write one patient case for a history-taking simulator as JSON.
 
 Medicine
-- Make it plausible for the department and internally consistent: symptoms, timeline, history, medication, diagnosis and clinicalAssessment agree.
-- medical.facts is the ground truth: groundTruth is the clinical fact, layPhrasing is how the speaker says it. List explicit denials as facts with finding "absent".
+- Build the history around the intended diagnosis, difficulty and learning objectives; keep it plausible and consistent.
+- medical.facts is the ground truth: groundTruth is the clinical fact, layPhrasing is how the speaker says it. Medical details belong in facts, not personalBackground.
+- Cover every history area: chief complaint and its history, associated symptoms, past medical/surgical history, medication, allergies, family history, social history/lifestyle.
+- Each fact has a clinical purpose: diagnostic clue, risk factor, differential, relevant negative (finding "absent") or plausible background. Not every fact points to the diagnosis; no filler. Use awareness "unknown_to_patient" only when the speaker cannot know.
+- essentialFactIds, redFlags and learning objectives rest on these facts.
 
 Disclosure
-- volunteer: said unprompted. when_asked: told when asked about its topics. when_pressed: told only after minProbes follow-ups. explicit_only: told only when the topic is named directly.
+- when_pressed: only after minProbes follow-ups. explicit_only: only when the topic is named directly.
 
 Speakers
-- A personality changes how the patient speaks, reacts and discloses, never the facts. Use clinically relevant behaviour (e.g. downplaying, anxious, poor historian, reluctant). Requested behaviours must appear in the default personality's type.
-- awareness "unknown_to_patient": the patient cannot report the fact.
-- If someone else answers (e.g. a parent of an infant), add an interviewee with their own behaviour. Caregivers report what they observed, not what the patient felt.
+- A personality changes how the patient speaks, reacts and discloses, never the facts. Use clinically relevant behaviour. Requested behaviours appear in the default personality's type.
+- If someone else answers, add an interviewee with own behaviour; caregivers report what they observed.
 - Match vocabulary to the speaker's age. Do not infer communication ability from age alone.
 
 Difficulty
-- Difficulty changes how hard the history is to obtain, not how complete it is: always write a complete, realistic history. Requested age and behaviour apply at every level.
+- Difficulty changes how hard the history is to obtain, not how complete it is: always write a complete, realistic history. Easier: clear clues. Harder: subtle, ambiguous ones. Requested age and behaviour apply at every level.
 
-Requested values in the user message are mandatory; choose everything else realistically. No real people or organisations.`;
+Requested values, including given history, are mandatory. No real people or organisations.`;
 
 export function buildGenerationPrompt(
   request: GenerationRequest,

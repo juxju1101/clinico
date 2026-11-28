@@ -7,7 +7,7 @@ import type { ValidationIssue } from "../patient-case/validate";
  * one field does not break fields that were already valid.
  */
 
-export type RetryKind = "json" | "validation" | "preference" | "difficulty" | "truncated";
+export type RetryKind = "json" | "validation" | "preference" | "difficulty" | "truncated" | "completeness";
 
 export interface RetryContext {
   kind: RetryKind;
@@ -65,7 +65,11 @@ export function formatRetryFeedback(ctx: RetryContext): string {
     lines.push(`- ${issue.path}: ${issue.message}.${current}`);
   }
 
-  if (ctx.kind === "difficulty") {
+  if (ctx.kind === "completeness") {
+    lines.push(
+      "Add the missing facts listed above, consistent with the rest of the case. Keep every existing fact, id and value exactly as it was. Return the complete JSON object."
+    );
+  } else if (ctx.kind === "difficulty") {
     lines.push(
       "Change only the medical facts, disclosure rules, personalities or interviewee needed to meet the requested difficulty. Keep the department and age, keep every id that already exists, and keep other valid fields unchanged where possible. Return the complete corrected JSON object."
     );
