@@ -387,3 +387,96 @@ export function upsertChatSession(session: StoredChatSession): void {
       : [cloned, ...current];
   writeToStorage(next);
 }
+
+export function deleteChatSession(id: string): void {
+  const current = readFromStorage();
+  const next = current.filter((s) => s.id !== id);
+  writeToStorage(next);
+}
+
+const VALID_EMOTION_STATES = new Set<EmotionState>([
+  "neutral",
+  "anxious",
+  "in_pain",
+  "defensive",
+  "cooperative",
+  "confused",
+  "relieved",
+  "distressed",
+]);
+
+function resolveBaselineEmotion(session: StoredChatSession): EmotionState {
+  const avatarMood = session.patientCase?.presentation?.emotion?.avatarMood;
+  if (avatarMood && VALID_EMOTION_STATES.has(avatarMood as EmotionState)) {
+    return avatarMood as EmotionState;
+  }
+  const rawBaseline =
+    session.patientCase?.payload?.speakerMeta?.baselineEmotion ??
+    session.patientCase?.payload?.patientMeta?.baselineEmotion;
+  switch (rawBaseline) {
+    case "anxious":
+      return "anxious";
+    case "in_pain":
+      return "in_pain";
+    case "defensive":
+      return "defensive";
+    case "relieved":
+      return "relieved";
+    case "calm":
+    default:
+      return "neutral";
+  }
+}
+
+export function resetChatSession(id: string): StoredChatSession | undefined {
+  const current = readFromStorage();
+  const existing = current.find((s) => s.id === id);
+  if (!existing) return undefined;
+
+  const openingLine = existing.patientCase?.openingLine;
+  const firstPatientMsg = existing.messages.find(
+    (m) => m.speaker === "patient"
+  );
+  const resetMessages: ChatBubbleItem[] = openingLine
+    ? [{ id: "opening-line", speaker: "patient", text: openingLine }]
+    : firstPatientMsg
+      ? [{ ...firstPatientMsg }]
+      : [];
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const reset: StoredChatSession = cloneSession({
+    id: existing.id,
+    sessionId: existing.sessionId ?? existing.id,
+    roleId: existing.roleId,
+    roleName: existing.roleName,
+    patientName: existing.patientName,
+    patientMeta: existing.patientMeta,
+    difficulty: existing.difficulty,
+    status: "in_progress",
+    elapsedSeconds: 0,
+    updatedAt: "Just now",
+    startedAt: todayIso,
+    completedAt: undefined,
+    emotion: resolveBaselineEmotion(existing),
+    messages: resetMessages,
+    metrics: undefined,
+    caseKey: existing.caseKey,
+    caseId: existing.caseId,
+    personalityId: existing.personalityId,
+    patientCase: existing.patientCase,
+    revealedFactIds: [],
+    factsTotalCount: existing.factsTotalCount,
+    criticalFactsTotalCount: existing.criticalFactsTotalCount,
+    revealedCriticalFactsCount:
+      typeof existing.criticalFactsTotalCount === "number" ? 0 : undefined,
+    avgLatencyMs: undefined,
+    evaluationSummary: undefined,
+    strengths: undefined,
+    improvements: undefined,
+    missedCriticalFacts: undefined,
+  });
+
+  const next = [reset, ...current.filter((s) => s.id !== id)];
+  writeToStorage(next);
+  return cloneSession(reset);
+}

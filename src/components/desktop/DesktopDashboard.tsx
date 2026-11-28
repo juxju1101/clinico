@@ -9,11 +9,20 @@ import {
 } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, ChevronDown, ChevronRight } from "lucide-react";
 import {
+  ArrowRight,
+  ChevronDown,
+  ChevronRight,
+  RotateCcw,
+  Trash2,
+  X,
+} from "lucide-react";
+import {
+  deleteChatSession,
   getChatSessionsServerSnapshot,
   getChatSessionsSnapshot,
   isUnfinishedSessionStatus,
+  resetChatSession,
   subscribeChatSessions,
 } from "@/lib/chat-sessions";
 import { PRACTITIONER_ROLES } from "@/lib/clinical-presets";
@@ -53,6 +62,7 @@ export function DesktopDashboard() {
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(
     null
   );
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [isLaunching, setIsLaunching] = useState(false);
   const [generationProgress, setGenerationProgress] =
     useState<GenerationStreamProgress | null>(null);
@@ -343,14 +353,67 @@ export function DesktopDashboard() {
                           <td className="py-3.5 pr-3 font-mono text-xs tabular-nums text-[var(--text-muted)]">
                             {session.messages.length}
                           </td>
-                          <td className="py-3.5 text-right">
-                            <Link
-                              href={`/patient?sessionId=${encodeURIComponent(session.id)}`}
-                              onClick={(e) => e.stopPropagation()}
-                              className="inline-flex items-center rounded-full border border-[var(--border-input)] px-3 py-1 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
-                            >
-                              Resume
-                            </Link>
+                          <td
+                            className="py-3.5 text-right"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              <Link
+                                href={`/patient?sessionId=${encodeURIComponent(session.id)}`}
+                                className="inline-flex items-center rounded-full border border-[var(--border-input)] px-3 py-1 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+                              >
+                                Resume
+                              </Link>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  resetChatSession(session.id);
+                                  router.push(
+                                    `/patient?sessionId=${encodeURIComponent(session.id)}`
+                                  );
+                                }}
+                                title="Restart with same patient"
+                                aria-label={`Restart ${session.patientName}`}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-input)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+                              >
+                                <RotateCcw className="h-3 w-3" />
+                              </button>
+                              {confirmDeleteId === session.id ? (
+                                <div className="inline-flex h-7 items-center gap-1 rounded-full border border-rose-500/60 bg-[var(--bg-surface-elevated)] px-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      deleteChatSession(session.id);
+                                      setConfirmDeleteId(null);
+                                      if (expandedSessionId === session.id) {
+                                        setExpandedSessionId(null);
+                                      }
+                                    }}
+                                    className="font-mono text-[11px] font-medium text-rose-400 hover:text-rose-300"
+                                  >
+                                    Delete?
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteId(null)}
+                                    aria-label="Cancel delete"
+                                    className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                                  >
+                                    <X className="h-3 w-3" />
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(session.id)}
+                                  title="Delete session"
+                                  aria-label={`Delete ${session.patientName}`}
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-input)] text-[var(--text-secondary)] transition-colors hover:border-rose-500/60 hover:text-rose-400"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
 

@@ -1,7 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, FileText, Lightbulb, X } from "lucide-react";
+import {
+  CheckCircle2,
+  FileText,
+  Lightbulb,
+  RotateCcw,
+  Trash2,
+  X,
+} from "lucide-react";
 import { usePatientConsultation } from "@/hooks/usePatientConsultation";
 import { AvatarViewport } from "@/modules/avatar";
 import { VoiceDevInspector } from "@/components/patient/VoiceDevInspector";
@@ -47,6 +54,7 @@ export function PatientSessionView() {
     voiceError,
     elapsedSeconds,
     isCompleting,
+    isResetting,
     recoveryNotice,
     dismissRecoveryNotice,
     sendMessage,
@@ -54,9 +62,14 @@ export function PatientSessionView() {
     handleModeChange,
     handleToggleAudio,
     handleCompleteSession,
+    handleResetSession,
+    handleDeleteSession,
   } = usePatientConsultation();
 
   const [chartSessionId, setChartSessionId] = useState<string | null>(null);
+  const [confirmAction, setConfirmAction] = useState<
+    "restart" | "delete" | null
+  >(null);
   const isChartOpen = chartSessionId === sessionId;
   const isHintOpen = Boolean(coachHint.hint || coachHint.error);
 
@@ -106,6 +119,74 @@ export function PatientSessionView() {
         right={
           <div className="flex items-center gap-1.5">
             <TimerBadge seconds={elapsedSeconds} showLiveDot />
+            {confirmAction === "restart" ? (
+              <div className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--accent-primary)]/60 bg-[var(--bg-surface-elevated)] px-2">
+                <button
+                  type="button"
+                  disabled={isResetting || isCompleting}
+                  onClick={() => {
+                    setConfirmAction(null);
+                    void handleResetSession();
+                  }}
+                  className="font-mono text-[11px] font-medium text-[var(--accent-primary)]"
+                >
+                  Restart?
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmAction(null)}
+                  aria-label="Cancel restart"
+                  className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            ) : confirmAction === "delete" ? (
+              <div className="inline-flex h-7 items-center gap-1 rounded-full border border-rose-500/60 bg-[var(--bg-surface-elevated)] px-2">
+                <button
+                  type="button"
+                  disabled={isCompleting}
+                  onClick={() => {
+                    setConfirmAction(null);
+                    handleDeleteSession();
+                  }}
+                  className="font-mono text-[11px] font-medium text-rose-400"
+                >
+                  Delete?
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmAction(null)}
+                  aria-label="Cancel delete"
+                  className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={isResetting || isCompleting}
+                  onClick={() => setConfirmAction("restart")}
+                  title="Restart consultation"
+                  aria-label="Restart consultation"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-input)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] disabled:opacity-45"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  disabled={isCompleting}
+                  onClick={() => setConfirmAction("delete")}
+                  title="Delete consultation"
+                  aria-label="Delete consultation"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-input)] text-[var(--text-secondary)] transition-colors hover:border-rose-500/60 hover:text-rose-400 disabled:opacity-45"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </>
+            )}
             <Button
               variant="primary"
               size="sm"
