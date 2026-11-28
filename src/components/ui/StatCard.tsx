@@ -11,6 +11,8 @@ export interface StatCardProps {
   icon?: ReactNode;
   onAction?: () => void;
   actionLabel?: string;
+  expanded?: boolean;
+  children?: ReactNode;
   className?: string;
 }
 
@@ -21,6 +23,8 @@ export function StatCard({
   icon,
   onAction,
   actionLabel = "Open details",
+  expanded,
+  children,
   className,
 }: StatCardProps) {
   return (
@@ -43,14 +47,28 @@ export function StatCard({
             type="button"
             onClick={onAction}
             aria-label={actionLabel}
+            aria-expanded={expanded}
             title={actionLabel}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border bg-surface-muted/60 text-muted transition-colors hover:border-primary hover:bg-primary/10 hover:text-primary"
+            className={cn(
+              "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors",
+              expanded
+                ? "border-primary bg-primary/15 text-primary"
+                : "border-border bg-surface-muted/60 text-muted hover:border-primary hover:bg-primary/10 hover:text-primary"
+            )}
           >
-            <ArrowDownRight className="h-4 w-4" />
+            <ArrowDownRight
+              className={cn(
+                "h-4 w-4 transition-transform duration-200",
+                expanded && "rotate-180"
+              )}
+            />
           </button>
         )}
       </div>
       {hint && <p className="text-xs text-muted">{hint}</p>}
+      {children && (
+        <div className="mt-2 border-t border-border pt-3.5">{children}</div>
+      )}
     </div>
   );
 }

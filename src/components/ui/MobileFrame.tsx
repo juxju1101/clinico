@@ -2,7 +2,8 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft, User } from "lucide-react";
+import { ArrowLeft, Flame, User } from "lucide-react";
+import { useProfileStats } from "@/hooks/useProfileStats";
 import { useUserProfile } from "@/hooks/useUserProfile";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
@@ -58,6 +59,7 @@ export function MobileFrameHeader({
   className,
 }: MobileFrameHeaderProps) {
   const { profile } = useUserProfile();
+  const { currentStreakDays } = useProfileStats();
 
   return (
     <header
@@ -99,37 +101,50 @@ export function MobileFrameHeader({
       <div className="flex items-center gap-1.5">
         {right}
         {showProfileButton && (
-          <Link
-            href="/profile"
-            aria-label={
-              profile
-                ? `Open profile for ${profile.name} (Semester ${profile.semester})`
-                : "Create your profile"
-            }
-            title={
-              profile
-                ? `${profile.name} · Semester ${profile.semester}`
-                : "Create Profile"
-            }
-            className="relative inline-flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface text-foreground transition-colors hover:border-primary hover:text-primary"
-          >
-            {profile ? (
-              <ProfileAvatar
-                avatarDataUrl={profile.avatarDataUrl}
-                name={profile.name}
-                size="sm"
-                className="h-full w-full border-0"
-              />
-            ) : (
-              <>
-                <User className="h-3.5 w-3.5 text-primary" />
-                <span
-                  aria-hidden="true"
-                  className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-primary"
-                />
-              </>
+          <>
+            {!center && (
+              <Link
+                href="/profile"
+                title={`${currentStreakDays}-day learning streak`}
+                aria-label={`${currentStreakDays} day learning streak`}
+                className="inline-flex h-7 items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2 font-mono text-[11px] font-medium text-foreground dark:text-primary"
+              >
+                <Flame className="h-3 w-3 text-primary" />
+                <span>{currentStreakDays}d</span>
+              </Link>
             )}
-          </Link>
+            <Link
+              href="/profile"
+              aria-label={
+                profile
+                  ? `Open profile for ${profile.name} (Semester ${profile.semester})`
+                  : "Create your profile"
+              }
+              title={
+                profile
+                  ? `${profile.name} · Semester ${profile.semester}`
+                  : "Create Profile"
+              }
+              className="relative inline-flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface text-foreground transition-colors hover:border-primary hover:text-primary"
+            >
+              {profile ? (
+                <ProfileAvatar
+                  avatarDataUrl={profile.avatarDataUrl}
+                  name={profile.name}
+                  size="sm"
+                  className="h-full w-full border-0"
+                />
+              ) : (
+                <>
+                  <User className="h-3.5 w-3.5 text-primary" />
+                  <span
+                    aria-hidden="true"
+                    className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-primary"
+                  />
+                </>
+              )}
+            </Link>
+          </>
         )}
         {showThemeToggle && <ThemeToggle />}
       </div>

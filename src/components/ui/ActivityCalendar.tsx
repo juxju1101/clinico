@@ -115,9 +115,6 @@ export function ActivityCalendar({
             >
               Learning Calendar
             </h2>
-            <p className="text-[11px] text-muted">
-              Started &amp; completed consultations by date
-            </p>
           </div>
         </div>
 
@@ -211,13 +208,14 @@ export function ActivityCalendar({
 
       {/* Selected Day Log */}
       <div className="space-y-2 border-t border-border pt-3">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <span className="font-mono text-[11px] font-medium text-foreground">
             {activeIsoDate}
           </span>
           <span className="font-mono text-[10px] text-muted">
             {selectedEvents.length} activity{" "}
             {selectedEvents.length === 1 ? "entry" : "entries"}
+            {selectedEvents.length > 5 ? " · Scroll" : ""}
           </span>
         </div>
 
@@ -226,7 +224,10 @@ export function ActivityCalendar({
             No consultations started or completed on this day.
           </p>
         ) : (
-          <ul className="space-y-1.5">
+          <ul
+            aria-label={`Activity entries for ${activeIsoDate}`}
+            className="max-h-[206px] space-y-1.5 overflow-y-auto pr-1"
+          >
             {selectedEvents.map((evt, idx) => {
               const metrics =
                 evt.kind === "completed"
@@ -237,7 +238,7 @@ export function ActivityCalendar({
                   key={`${evt.session.id}-${evt.kind}-${idx}`}
                   className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface-muted/40 px-3 py-2 text-xs"
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 truncate">
                     <span className="font-medium text-foreground">
                       {evt.session.patientName}
                     </span>

@@ -196,11 +196,6 @@ export function ProfileCard({ compact = false, className }: ProfileCardProps) {
               >
                 {hasProfile ? "Edit Profile" : "Create Your Profile"}
               </h2>
-              <p className="text-xs text-muted">
-                {hasProfile
-                  ? "Update your name, profile photo, or current semester."
-                  : "Set up your name, profile photo, and current semester."}
-              </p>
             </div>
           </div>
 

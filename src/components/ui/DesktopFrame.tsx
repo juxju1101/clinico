@@ -2,7 +2,8 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft, User } from "lucide-react";
+import { ArrowLeft, Flame, User } from "lucide-react";
+import { useProfileStats } from "@/hooks/useProfileStats";
 import { useUserProfile } from "@/hooks/useUserProfile";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
@@ -58,6 +59,7 @@ export function DesktopHeader({
   className,
 }: DesktopHeaderProps) {
   const { profile } = useUserProfile();
+  const { currentStreakDays } = useProfileStats();
 
   return (
     <header
@@ -105,40 +107,52 @@ export function DesktopHeader({
         <div className="flex items-center gap-2.5">
           {right}
           {showProfileButton && (
-            <Link
-              href="/profile"
-              aria-label={
-                profile
-                  ? `Open profile for ${profile.name} (Semester ${profile.semester})`
-                  : "Create your profile"
-              }
-              title={
-                profile
-                  ? `${profile.name} · Semester ${profile.semester}`
-                  : "Create your profile"
-              }
-              className="inline-flex h-8 items-center gap-2 rounded-full border border-border bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
-            >
-              {profile ? (
-                <>
-                  <ProfileAvatar
-                    avatarDataUrl={profile.avatarDataUrl}
-                    name={profile.name}
-                    size="xs"
-                    className="border-primary/50"
-                  />
-                  <span className="max-w-[140px] truncate">{profile.name}</span>
-                  <span className="hidden font-mono text-[10px] text-secondary md:inline">
-                    Sem. {profile.semester}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <User className="h-3.5 w-3.5 text-primary" />
-                  <span>Create Profile</span>
-                </>
-              )}
-            </Link>
+            <>
+              <Link
+                href="/profile"
+                aria-label={
+                  profile
+                    ? `Open profile for ${profile.name} (Semester ${profile.semester})`
+                    : "Create your profile"
+                }
+                title={
+                  profile
+                    ? `${profile.name} · Semester ${profile.semester}`
+                    : "Create your profile"
+                }
+                className="inline-flex h-8 items-center gap-2 rounded-full border border-border bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+              >
+                {profile ? (
+                  <>
+                    <ProfileAvatar
+                      avatarDataUrl={profile.avatarDataUrl}
+                      name={profile.name}
+                      size="xs"
+                      className="border-primary/50"
+                    />
+                    <span className="max-w-[140px] truncate">{profile.name}</span>
+                    <span className="hidden font-mono text-[10px] text-secondary md:inline">
+                      Sem. {profile.semester}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <User className="h-3.5 w-3.5 text-primary" />
+                    <span>Create Profile</span>
+                  </>
+                )}
+              </Link>
+
+              <Link
+                href="/profile"
+                title={`${currentStreakDays}-day learning streak`}
+                aria-label={`${currentStreakDays} day learning streak`}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-2.5 font-mono text-xs font-medium text-foreground transition-colors hover:border-primary dark:text-primary"
+              >
+                <Flame className="h-3.5 w-3.5 text-primary" />
+                <span>{currentStreakDays}d</span>
+              </Link>
+            </>
           )}
           {showThemeToggle && <ThemeToggle />}
         </div>
