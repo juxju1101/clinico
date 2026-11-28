@@ -8,6 +8,7 @@ export interface DepartmentCardProps {
   description?: string;
   caseCount?: number;
   icon?: ReactNode;
+  trailing?: ReactNode;
   selected?: boolean;
   onSelect?: () => void;
   className?: string;
@@ -18,6 +19,7 @@ export function DepartmentCard({
   description,
   caseCount,
   icon,
+  trailing,
   selected = false,
   onSelect,
   className,
@@ -27,27 +29,42 @@ export function DepartmentCard({
       type="button"
       onClick={onSelect}
       className={cn(
-        "flex w-full flex-col items-start gap-2 rounded-xl border p-4 text-left transition-colors",
+        "group flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3.5 text-left shadow-subtle transition-colors",
         selected
-          ? "border-sky-500 bg-sky-950/30 text-slate-100"
-          : "border-slate-800 bg-slate-900/60 text-slate-300 hover:border-slate-700 hover:bg-slate-900",
+          ? "border-primary bg-surface-elevated text-foreground"
+          : "border-border bg-surface text-foreground hover:border-primary hover:bg-surface-elevated",
         className
       )}
     >
-      <div className="flex w-full items-center justify-between">
-        <div className="flex items-center gap-2 font-semibold text-slate-100">
-          {icon}
-          <span>{name}</span>
+      <div className="flex min-w-0 items-center gap-3.5">
+        {icon && (
+          <div
+            className={cn(
+              "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition-colors",
+              selected
+                ? "border-primary bg-primary/15 text-primary"
+                : "border-primary/35 bg-primary/10 text-primary group-hover:border-primary dark:border-border dark:bg-background/70"
+            )}
+          >
+            {icon}
+          </div>
+        )}
+        <div className="min-w-0">
+          <div className="text-sm font-medium text-foreground">{name}</div>
+          {description && (
+            <p className="truncate text-xs text-muted">{description}</p>
+          )}
         </div>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-2">
         {typeof caseCount === "number" && (
-          <span className="rounded-full bg-slate-800 px-2.5 py-0.5 text-xs text-slate-300">
+          <span className="rounded-full border border-border bg-surface-muted px-2.5 py-0.5 font-mono text-[11px] text-muted">
             {caseCount} {caseCount === 1 ? "case" : "cases"}
           </span>
         )}
+        {trailing}
       </div>
-      {description && (
-        <p className="text-xs leading-relaxed text-slate-400">{description}</p>
-      )}
     </button>
   );
 }

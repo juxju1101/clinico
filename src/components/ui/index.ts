@@ -1,8 +1,53 @@
+export {
+  ActivityCalendar,
+  type ActivityCalendarProps,
+} from "./ActivityCalendar";
+export {
+  Button,
+  buttonVariants,
+  type ButtonProps,
+  type ButtonSize,
+  type ButtonVariant,
+} from "./Button";
+export {
+  ChatSessionCard,
+  type ChatSessionCardProps,
+} from "./ChatSessionCard";
+export {
+  ChatTranscript,
+  type ChatBubbleItem,
+  type ChatTranscriptProps,
+} from "./ChatTranscript";
 export { DepartmentCard, type DepartmentCardProps } from "./DepartmentCard";
+export {
+  DesktopFrame,
+  DesktopHeader,
+  type DesktopFrameProps,
+  type DesktopHeaderProps,
+} from "./DesktopFrame";
 export {
   DifficultySlider,
   type DifficultySliderProps,
 } from "./DifficultySlider";
 export { FactSheetPanel, type FactSheetPanelProps } from "./FactSheetPanel";
+export {
+  InteractionDock,
+  type InteractionDockProps,
+  type InteractionMode,
+} from "./InteractionDock";
+export {
+  MobileFrame,
+  MobileFrameFooter,
+  MobileFrameHeader,
+  type MobileFrameFooterProps,
+  type MobileFrameHeaderProps,
+  type MobileFrameProps,
+} from "./MobileFrame";
+export { Panel, type PanelProps } from "./Panel";
+export {
+  PatientChartModal,
+  type PatientChartModalProps,
+} from "./PatientChartModal";
+export { ProgressBar, type ProgressBarProps } from "./ProgressBar";
 export { StatCard, type StatCardProps } from "./StatCard";
 export { TimerBadge, type TimerBadgeProps } from "./TimerBadge";

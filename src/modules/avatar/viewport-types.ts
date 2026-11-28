@@ -1,4 +1,11 @@
+import type { ReactNode, RefObject } from "react";
 import type { EmotionState } from "@/types/patient";
+import type {
+  AvatarCameraView,
+  AvatarController,
+  LipSyncBands,
+  PersonaPresentation,
+} from "./types";
 
 export type AvatarRendererKind = "2d" | "3d";
 
@@ -10,8 +17,26 @@ export interface LipSyncFrame {
 export interface AvatarViewportProps {
   emotion: EmotionState;
   isSpeaking?: boolean;
+  isListening?: boolean;
+  isThinking?: boolean;
   lipSync?: LipSyncFrame;
   renderer?: AvatarRendererKind;
   preset?: string;
+  patientName?: string;
+  patientMeta?: string;
+  audioEnabled?: boolean;
+  onToggleAudio?: () => void;
+  topActions?: ReactNode;
+  size?: "md" | "lg";
   className?: string;
+  /** Optional live clinical session passthrough props for ClinicalAvatarStage */
+  audioBandsRef?: RefObject<LipSyncBands>;
+  latestPatientText?: string;
+  difficultyLevel?: number;
+  difficultyIntensity?: number;
+  personaPresentation?: PersonaPresentation;
+  avatarUrl?: string;
+  avatarMode?: "avatar" | "audio_only";
+  cameraView?: AvatarCameraView;
+  onControllerReady?: (controller: AvatarController) => void;
 }
