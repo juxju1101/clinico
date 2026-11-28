@@ -76,6 +76,7 @@ export interface SessionPayloadResult {
 
 export interface SessionPayloadOptions {
   personalityId?: string;
+  lukasAvailable?: boolean;
 }
 
 export function toSessionPayload(doc: Case, options: SessionPayloadOptions = {}): SessionPayloadResult {
@@ -141,7 +142,7 @@ export function toSessionPayload(doc: Case, options: SessionPayloadOptions = {})
 
   // Voice and avatar are both resolved from the same speaker, never from the patient in a caregiver interview.
   const voice = selectVoice(speaker);
-  const avatar = selectAvatar(speaker);
+  const avatar = selectAvatar(speaker, options.lukasAvailable);
 
   // useClinicalSession reads voice, avatar, body, age and starting emotion from speakerMeta.
   const speakerMeta: PatientSpeakerMeta = {

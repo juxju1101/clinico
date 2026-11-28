@@ -1,3 +1,4 @@
+import { LUKAS_AVATAR_URL } from "../avatar/lukas";
 import type { DeepReadonly, Sex, VoiceProfile } from "../patient-case/types";
 import {
   DEFAULT_AVATAR_URL,
@@ -101,11 +102,14 @@ export type AvatarSelection =
   | { supported: true; avatarUrl: string; body: "F" | "M"; description: string }
   | { supported: false; reason: string };
 
-export function selectAvatar(speaker: Pick<SpeakerAttributes, "age" | "sex">): AvatarSelection {
-  const asset = AVATAR_ASSETS.find((a) => a.sex === speaker.sex && speaker.age >= a.ages[0] && speaker.age <= a.ages[1]);
+const LUKAS_ASSET = { url: LUKAS_AVATAR_URL, body: "M", sex: "male", ages: [18, 64], description: "Lukas, adult man" } as const;
+
+export function selectAvatar(speaker: Pick<SpeakerAttributes, "age" | "sex">, lukasAvailable = false): AvatarSelection {
+  const assets = lukasAvailable ? [...AVATAR_ASSETS, LUKAS_ASSET] : AVATAR_ASSETS;
+  const asset = assets.find((a) => a.sex === speaker.sex && speaker.age >= a.ages[0] && speaker.age <= a.ages[1]);
   if (asset) return { supported: true, avatarUrl: asset.url, body: asset.body, description: asset.description };
 
-  const available = AVATAR_ASSETS.map((a) => `${a.sex} ${a.ages[0]}-${a.ages[1]}`).join(", ");
+  const available = assets.map((a) => `${a.sex} ${a.ages[0]}-${a.ages[1]}`).join(", ");
   const who = speaker.sex === "female" || speaker.sex === "male" ? `${speaker.sex}, age ${speaker.age}` : `sex "${speaker.sex}", age ${speaker.age}`;
   return {
     supported: false,

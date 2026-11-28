@@ -1,4 +1,5 @@
 import { TalkingHead } from '@met4citizen/talkinghead';
+import { LUKAS_AVATAR_URL, styleLukas } from './lukas';
 import {
   normalizeDifficultyIntensity,
   type AvatarConfig,
@@ -97,6 +98,7 @@ export class TalkingHeadAvatar implements AvatarController {
   private idleHeadOwned = false;
   private breathOwned = false;
   private gazeOwned = false;
+  private isLukas = false;
   private gazeTargetX = 0;
   private gazeTargetY = 0;
   private gazeCurrentX = 0;
@@ -148,6 +150,23 @@ export class TalkingHeadAvatar implements AvatarController {
       registerCustomExpressions(this.head);
     }
 
+    const isLukas = config.url === LUKAS_AVATAR_URL;
+    this.head.setLighting(isLukas ? {
+      lightAmbientColor: 0xe9efff,
+      lightAmbientIntensity: 0.85,
+      lightDirectColor: 0xffeee2,
+      lightDirectIntensity: 7,
+      lightDirectPhi: 0.75,
+      lightDirectTheta: -0.55,
+    } : {
+      lightAmbientColor: 0xffffff,
+      lightAmbientIntensity: 2,
+      lightDirectColor: 0x8899cc,
+      lightDirectIntensity: 30,
+      lightDirectPhi: 1,
+      lightDirectTheta: 2,
+    });
+
     this.registeredMoods.clear();
     await this.head.showAvatar(
       {
@@ -155,15 +174,18 @@ export class TalkingHeadAvatar implements AvatarController {
         body: config.body,
         avatarMood: 'neutral',
         lipsyncLang: 'en',
+        ...(isLukas ? { baseline: { headRotateX: -0.15 } } : {}),
       },
       (ev: ProgressEvent) => {
         if (!this.disposed && ev.lengthComputable && onProgress) {
           onProgress(Math.round((ev.loaded / ev.total) * 100));
         }
       },
+      isLukas ? ({ scene }) => styleLukas(scene) : undefined,
     );
 
     if (this.disposed) return;
+    this.isLukas = isLukas;
     // Re-apply camera framing after showAvatar() so avatarHeight is computed for the loaded rig.
     if (config.cameraView) {
       this.head.setView(config.cameraView);
@@ -532,6 +554,19 @@ export class TalkingHeadAvatar implements AvatarController {
     // Smooth exponential interpolation for zero-snap gaze shifts
     this.gazeCurrentX += (this.gazeTargetX - this.gazeCurrentX) * 0.09;
     this.gazeCurrentY += (this.gazeTargetY - this.gazeCurrentY) * 0.09;
+
+    if (this.isLukas) {
+      const pitch = clamp((baseline.eyesLookDown ?? 0) + this.gazeCurrentX - 0.06, -0.4, 0.4);
+      const yaw = clamp((baseline.eyesRotateY ?? 0) + this.gazeCurrentY, -0.5, 0.5);
+      setRealtimeTarget(mt.eyesLookDown, Math.max(0, pitch));
+      setRealtimeTarget(mt.eyesLookUp, Math.max(0, -pitch));
+      setRealtimeTarget(mt.eyeLookOutLeft, Math.max(0, yaw));
+      setRealtimeTarget(mt.eyeLookInRight, Math.max(0, yaw));
+      setRealtimeTarget(mt.eyeLookOutRight, Math.max(0, -yaw));
+      setRealtimeTarget(mt.eyeLookInLeft, Math.max(0, -yaw));
+      this.gazeOwned = true;
+      return;
+    }
 
     setRealtimeTarget(
       mt.eyesRotateX,
@@ -951,6 +986,12 @@ export class TalkingHeadAvatar implements AvatarController {
 
   private releaseGaze(): void {
     if (!this.head) return;
+    if (this.isLukas) {
+      const mt = this.head.mtAvatar;
+      for (const name of ['eyesLookDown', 'eyesLookUp', 'eyeLookOutLeft', 'eyeLookInRight', 'eyeLookOutRight', 'eyeLookInLeft']) {
+        releaseRealtimeTarget(mt[name]);
+      }
+    }
     releaseRealtimeTarget(this.head.mtAvatar.eyesRotateX);
     releaseRealtimeTarget(this.head.mtAvatar.eyesRotateY);
     this.gazeOwned = false;

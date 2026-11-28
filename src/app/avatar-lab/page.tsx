@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { notFound } from 'next/navigation';
+import { LUKAS_AVATAR_URL } from '@/modules/avatar/lukas';
 import type {
   AvatarConfig,
   AvatarController,
@@ -29,6 +30,7 @@ export default function AvatarLab() {
 }
 
 function AvatarLabControls() {
+  const [isLukas, setIsLukas] = useState(false);
   const [view, setView] = useState<(typeof VIEWS)[number]>('upper');
   const [mood, setMood] = useState<AvatarMood>('neutral');
   const [intensity, setIntensity] = useState(1);
@@ -69,7 +71,12 @@ function AvatarLabControls() {
     return () => cancelAnimationFrame(raf);
   }, []);
 
-  const config: AvatarConfig = { url: '/avatars/brunette.glb', body: 'F', cameraView: view, mood };
+  const config: AvatarConfig = {
+    url: isLukas ? LUKAS_AVATAR_URL : '/avatars/brunette.glb',
+    body: isLukas ? 'M' : 'F',
+    cameraView: view,
+    mood,
+  };
 
   function applyMood(m: AvatarMood, i = intensity) {
     setMood(m);
@@ -152,7 +159,7 @@ function AvatarLabControls() {
                 avatar.current = a;
                 if (micStream.current) a.attachAudioStream(micStream.current);
                 a.setMood(mood, intensity);
-                say('Loaded Brunette');
+                say(isLukas ? 'Loaded Lukas' : 'Loaded Brunette');
               }}
             />
             <div className="pointer-events-none absolute inset-x-5 bottom-4 flex items-center gap-3">
@@ -169,6 +176,11 @@ function AvatarLabControls() {
 
           <aside className="flex flex-col gap-3 lg:max-h-[calc(100dvh-140px)] lg:overflow-y-auto lg:pr-1">
             <div className="flex flex-col gap-2.5 rounded-none border border-vip-border bg-vip-surface p-4">
+              <div className="text-xs tracking-wide text-vip-muted">Patient model</div>
+              <div role="group" aria-label="Patient model" className="flex flex-wrap gap-1.5">
+                <button className={BUTTON} aria-pressed={!isLukas} onClick={() => setIsLukas(false)}>Brunette</button>
+                <button className={BUTTON} aria-pressed={isLukas} onClick={() => setIsLukas(true)}>Lukas</button>
+              </div>
               <div className="text-xs tracking-wide text-vip-muted">Camera view</div>
               <div className="flex flex-wrap gap-1.5">
                 {VIEWS.map((v) => (

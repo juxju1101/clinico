@@ -112,6 +112,17 @@ describe("avatar selection", () => {
     }
   });
 
+  test("adult male speakers use Lukas when the model is available", () => {
+    const result = selectAvatar({ age: 23, sex: "male" }, true);
+    assert.deepEqual(result, {
+      supported: true,
+      avatarUrl: "/avatars/avatarsdk.glb",
+      body: "M",
+      description: "Lukas, adult man",
+    });
+    assert.equal(selectAvatar({ age: 12, sex: "male" }, true).supported, false);
+  });
+
   test("men, children, older adults and intersex speakers are unsupported, with the reason", () => {
     for (const [age, sex] of [[40, "male"], [9, "female"], [70, "female"], [40, "intersex"]] as const) {
       const a = selectAvatar({ age, sex });

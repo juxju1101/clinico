@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { LUKAS_AVATAR_URL } from "@/modules/avatar/lukas";
 import { loadPatientCase } from "@/modules/patient-case/load";
 import type { DeepReadonly, FactCategory, PatientCaseV1 } from "@/modules/patient-case/types";
 import { caseDirectories, generateSessionCase } from "@/modules/patient-agent/case-library";
@@ -151,7 +152,10 @@ export function buildLoadedCase(
   const personality =
     doc.personalities.find((p) => p.id === resolvedPersonalityId) ?? doc.personalities[0];
 
-  const sessionResult = toSessionPayload(doc, { personalityId: resolvedPersonalityId });
+  const sessionResult = toSessionPayload(doc, {
+    personalityId: resolvedPersonalityId,
+    lukasAvailable: existsSync(join(process.cwd(), "public", LUKAS_AVATAR_URL)),
+  });
 
   const essentialSet = new Set(doc.medical.clinicalAssessment.essentialFactIds);
   const redFlagSet = new Set(
