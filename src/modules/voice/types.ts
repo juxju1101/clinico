@@ -1,5 +1,9 @@
 import type { EmotionState } from "@/types/patient";
 import type { AudioVisemeBands } from "./audioIO";
+import type {
+  AcousticEchoGuard,
+  NoiseCalibrationProfile,
+} from "./noiseCalibration";
 import type { VoiceTelemetryEvent } from "./telemetry";
 
 export type VoiceProvider = "gemini" | "openai";
@@ -39,6 +43,14 @@ export interface VoiceConnectConfig {
   initialMuted?: boolean;
   /** Prior conversation turns to preserve context across reconnects or provider failovers */
   historyTurns?: VoiceHistoryTurn[];
+  /** Optional calibrated room noise profile for adaptive VAD and echo gating */
+  noiseProfile?: NoiseCalibrationProfile;
+  /** Optional AcousticEchoGuard instance for speaker-bleed suppression during playback */
+  echoGuard?: AcousticEchoGuard;
+  /** When true, drop mic frames rejected by echoGuard while patient audio is playing */
+  gateBleedDuringPlayback?: boolean;
+  /** Live predicate reporting whether patient audio is currently playing */
+  isPatientSpeaking?: () => boolean;
 }
 
 export interface VoiceTranscriptEvent {
@@ -161,7 +173,7 @@ export function enrichSystemPromptWithHistory(
   return `${systemPrompt}\n\n[Resumed consultation context — continue naturally without repeating yourself]\n${recap}`;
 }
 
-const GEMINI_VOICE_NAMES = [
+export const GEMINI_VOICE_NAMES = [
   "Kore",
   "Fenrir",
   "Orus",
@@ -172,7 +184,7 @@ const GEMINI_VOICE_NAMES = [
   "Puck",
 ] as const;
 
-const OPENAI_VOICE_NAMES = [
+export const OPENAI_VOICE_NAMES = [
   "alloy",
   "ash",
   "ballad",
@@ -194,7 +206,7 @@ const OPENAI_TO_GEMINI_VOICE: Record<string, string> = {
   verse: "Puck",
 };
 
-const GEMINI_TO_OPENAI_VOICE: Record<string, string> = {
+export const GEMINI_TO_OPENAI_VOICE: Record<string, string> = {
   kore: "alloy",
   fenrir: "ash",
   orus: "ballad",

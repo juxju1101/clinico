@@ -22,6 +22,10 @@ export interface UseAvatarControllerOptions extends AvatarInputState {
   avatarUrl?: string;
   /** Camera framing preset (defaults to `'upper'`). */
   cameraView?: AvatarCameraView;
+  /** Zero-rerender 60fps ref-driven audio bands (preferred for live voice sessions). */
+  audioBandsRef?: React.RefObject<LipSyncBands>;
+  /** Optional RMS multiplier applied when pumping `audioBandsRef` (defaults to `1`). */
+  rmsGain?: number;
   /** Optional remote MediaStream for direct WebRTC audio lip-sync. */
   remoteStream?: MediaStream | null;
   /** Called once the avatar rig finishes loading. */
@@ -66,6 +70,8 @@ export function useAvatarController(
     difficultyIntensity,
     personaPresentation,
     audioBands,
+    audioBandsRef,
+    rmsGain = 1,
     isSpeaking = false,
     cueText,
     remoteStream,
@@ -77,6 +83,16 @@ export function useAvatarController(
   const avatarRef = useRef<TalkingHeadAvatar | null>(null);
   const pendingLoadRef = useRef(Promise.resolve());
   const mountedRef = useRef(false);
+  const cueTextRef = useRef<string | undefined>(cueText);
+  const isSpeakingRef = useRef<boolean>(isSpeaking);
+
+  useEffect(() => {
+    cueTextRef.current = cueText;
+  }, [cueText]);
+
+  useEffect(() => {
+    isSpeakingRef.current = isSpeaking;
+  }, [isSpeaking]);
 
   const [controller, setController] = useState<AvatarController | null>(null);
   const [loadState, setLoadState] = useState<AvatarLoadState>('idle');
@@ -179,9 +195,43 @@ export function useAvatarController(
     });
   }, [loadState, difficultyIntensity, personaPresentation?.age]);
 
-  // 6. Reactive audioBands / isSpeaking sync (when driven declaratively).
+  // 6a. High-frequency 60fps ref-driven audioBandsRef pump (zero React re-renders).
   useEffect(() => {
-    if (loadState !== 'ready') return;
+    if (loadState !== 'ready' || !audioBandsRef) return;
+    const avatar = avatarRef.current;
+    if (!avatar) return;
+    let rafId = 0;
+    const tick = () => {
+      const bands = audioBandsRef.current ?? ZERO_LIP_SYNC_BANDS;
+      if (isSpeakingRef.current || bands.rms > 0.005) {
+        avatar.setAudioBands(
+          {
+            rms: Math.min(1, bands.rms * rmsGain),
+            low: bands.low,
+            mid: bands.mid,
+            high: bands.high,
+          },
+          cueTextRef.current,
+        );
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(rafId);
+      avatar.setMouthLevel(0);
+    };
+  }, [loadState, audioBandsRef, rmsGain]);
+
+  // 6b. Settle mouth cleanly when speaking stops in ref-driven mode.
+  useEffect(() => {
+    if (loadState !== 'ready' || !audioBandsRef || isSpeaking) return;
+    avatarRef.current?.setMouthLevel(0);
+  }, [loadState, audioBandsRef, isSpeaking]);
+
+  // 6c. Reactive audioBands / isSpeaking sync (when driven declaratively).
+  useEffect(() => {
+    if (loadState !== 'ready' || audioBandsRef) return;
     const avatar = avatarRef.current;
     if (!avatar) return;
     if (audioBands !== undefined) {
@@ -191,7 +241,7 @@ export function useAvatarController(
         avatar.setAudioBands(audioBands, cueText);
       }
     }
-  }, [loadState, audioBands, isSpeaking, cueText]);
+  }, [loadState, audioBandsRef, audioBands, isSpeaking, cueText]);
 
   // 7. Optional remote MediaStream attachment.
   useEffect(() => {

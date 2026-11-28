@@ -936,6 +936,11 @@ export function useVoiceSession(
           {
             ...config,
             initialMuted: effectiveMuted,
+            noiseProfile: config.noiseProfile ?? effectiveCalibrationProfile,
+            echoGuard: config.echoGuard ?? echoGuardRef.current,
+            gateBleedDuringPlayback: config.gateBleedDuringPlayback ?? true,
+            isPatientSpeaking:
+              config.isPatientSpeaking ?? (() => isSpeakingRef.current),
           },
           {
             preference,
@@ -955,6 +960,7 @@ export function useVoiceSession(
       }
     },
     [
+      effectiveCalibrationProfile,
       fetchVoiceConfig,
       getOrCreateController,
       isExplicitProvider,

@@ -21,7 +21,7 @@ import {
   type ClinicalBadgeTone,
 } from "@/components/avelios/AveliosPrimitives";
 import {
-  AvatarStage,
+  ClinicalAvatarStage,
   ClinicalSessionShell,
   useClinicalSession,
   useCoachHint,
@@ -560,7 +560,7 @@ export default function SessionHarnessPage() {
             )}
 
             <div className="relative flex-1">
-              <AvatarStage {...s.avatarStageProps}>
+              <ClinicalAvatarStage {...s.avatarStageProps}>
                 {/* Top-left emotion & speaking telemetry */}
                 <div className="pointer-events-none absolute top-3 left-3 flex items-center gap-2">
                   <ClinicalBadge tone={s.isSpeaking ? "mint" : "neutral"}>
@@ -608,7 +608,7 @@ export default function SessionHarnessPage() {
                     </button>
                   ))}
                 </div>
-              </AvatarStage>
+              </ClinicalAvatarStage>
             </div>
 
             {/* Bottom stage control bar */}

@@ -627,6 +627,12 @@ export class GeminiLiveAdapter implements VoiceAdapter {
 
     const mic = new MicrophoneCapture({
       initialMuted: this._isMuted,
+      noiseProfile: this.lastConfig?.noiseProfile,
+      echoGuard: this.lastConfig?.echoGuard,
+      gateBleedDuringPlayback:
+        this.lastConfig?.gateBleedDuringPlayback ??
+        Boolean(this.lastConfig?.echoGuard),
+      isPatientSpeaking: this.lastConfig?.isPatientSpeaking,
       onChunk: (_pcm16, base64) => {
         if (seq !== this.connectSeq || !this.session || this._isMuted) {
           return;

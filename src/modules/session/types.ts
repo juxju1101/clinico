@@ -34,6 +34,22 @@ export interface ClinicalPatientMeta {
 }
 
 /**
+ * Optional speaker metadata when the person heard/seen in the consultation differs
+ * from the patient in `patientMeta` (e.g., caregiver / parent interviews).
+ */
+export interface ClinicalSpeakerMeta {
+  id?: string;
+  name?: string;
+  age?: number;
+  sex?: "M" | "F" | "non-binary" | "male" | "female";
+  relationship?: string;
+  voiceName?: string;
+  avatarUrl?: string;
+  baselineEmotion?: VoiceEmotion;
+  emotionalBaseline?: string;
+}
+
+/**
  * Clean contract passed from the Patient Engine (or a mock harness) into `useClinicalSession`.
  */
 export interface ClinicalPatientPayload {
@@ -43,6 +59,8 @@ export interface ClinicalPatientPayload {
   difficultyLevel?: number;
   /** Display & presentation metadata for header, sidebar, and avatar rig. */
   patientMeta?: ClinicalPatientMeta;
+  /** Optional speaker override for caregiver interviews (falls back to `patientMeta`). */
+  speakerMeta?: ClinicalSpeakerMeta;
   /** Optional list of uncovered clinical history topics for coaching hints. */
   openTopics?: string[];
   /** Optional opaque case identifier for voice session correlation. */
@@ -60,12 +78,14 @@ export type ClinicalSessionPhase =
 
 export type AvatarCameraView = NonNullable<AvatarConfig["cameraView"]>;
 
-export interface AvatarStageProps {
+export interface ClinicalAvatarStageProps {
   audioBandsRef?: React.RefObject<AudioVisemeBands>;
   latestPatientText?: string;
   isSpeaking?: boolean;
   emotion?: VoiceEmotion;
-  /** Normalized 0..1 intensity derived from difficulty or emotional state. */
+  /** Optional 1..10 difficulty level (preferred over inverting `difficultyIntensity`). */
+  difficultyLevel?: number;
+  /** Normalized 0.35..1.0 intensity derived from difficulty or emotional state. */
   difficultyIntensity?: number;
   personaPresentation?: {
     sex?: "M" | "F";
@@ -124,7 +144,7 @@ export interface UseClinicalSessionReturn {
   audioAmplitude: number;
   audioBandsRef: React.RefObject<AudioVisemeBands>;
   latestPatientTextRef: React.RefObject<string>;
-  avatarStageProps: AvatarStageProps;
+  avatarStageProps: ClinicalAvatarStageProps;
   startSession: (payload: ClinicalPatientPayload) => Promise<void>;
   endSession: () => Promise<void>;
   resetSession: () => Promise<void>;

@@ -1,4 +1,4 @@
-export { AvatarStage } from "./AvatarStage";
+export { ClinicalAvatarStage } from "./ClinicalAvatarStage";
 export {
   ClinicalSessionShell,
   type ClinicalSessionShellProps,
@@ -16,9 +16,10 @@ export {
 } from "./adapters";
 export type {
   AvatarCameraView,
-  AvatarStageProps,
+  ClinicalAvatarStageProps,
   ClinicalPatientMeta,
   ClinicalPatientPayload,
+  ClinicalSpeakerMeta,
   ClinicalSessionPhase,
   ClinicalSessionSlots,
   CoachHintEntry,

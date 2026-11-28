@@ -49,6 +49,9 @@ export { createVoiceAdapter } from "./factory";
 export { GeminiLiveAdapter } from "./geminiAdapter";
 export { OpenAIRealtimeAdapter } from "./openaiAdapter";
 export {
+  GEMINI_TO_OPENAI_VOICE,
+  GEMINI_VOICE_NAMES,
+  OPENAI_VOICE_NAMES,
   SET_EMOTION_TOOL_DESCRIPTION,
   SET_EMOTION_TOOL_NAME,
   VOICE_EMOTIONS,

@@ -18,7 +18,7 @@ import {
 } from "./adapters";
 import type {
   AvatarCameraView,
-  AvatarStageProps,
+  ClinicalAvatarStageProps,
   ClinicalPatientPayload,
   ClinicalSessionPhase,
   SwapPatientOptions,
@@ -85,7 +85,10 @@ export function useClinicalSession(
   const voice = useVoiceSession({
     providerOverride,
     initialMuted,
-    initialEmotion: activePayload?.patientMeta?.baselineEmotion ?? "calm",
+    initialEmotion:
+      activePayload?.speakerMeta?.baselineEmotion ??
+      activePayload?.patientMeta?.baselineEmotion ??
+      "calm",
     enableSpacebarPtt,
     silenceNudgeMs,
     eventBus,
@@ -94,6 +97,16 @@ export function useClinicalSession(
     onEmotion: handleVoiceEmotion,
     onError: handleVoiceError,
   });
+
+  const {
+    connect: voiceConnect,
+    disconnect: voiceDisconnect,
+    clearTranscript: voiceClearTranscript,
+    sendText: voiceSendText,
+    setMuted: voiceSetMuted,
+    toggleMuted: voiceToggleMuted,
+    audioBandsRef: voiceAudioBandsRef,
+  } = voice;
 
   const phase: ClinicalSessionPhase = useMemo(() => {
     if (isSwapping) return "swapping";
@@ -183,19 +196,22 @@ export function useClinicalSession(
       setElapsedSeconds(0);
       setEmotionHistory([]);
       latestPatientTextRef.current = "";
-      voice.clearTranscript();
+      voiceClearTranscript();
       setActivePayload(payload);
 
       const baseline: VoiceEmotion =
-        payload.patientMeta?.baselineEmotion ?? "calm";
+        payload.speakerMeta?.baselineEmotion ??
+        payload.patientMeta?.baselineEmotion ??
+        "calm";
       const mapped = mapVoiceEmotionToAvatar(baseline, payload.difficultyLevel);
       avatarControllerRef.current?.setMouthLevel(0);
       avatarControllerRef.current?.setMood(mapped.mood, mapped.intensity);
 
       try {
-        await voice.connect({
+        await voiceConnect({
           systemPrompt: payload.systemPrompt,
-          voiceName: payload.patientMeta?.voiceName,
+          voiceName:
+            payload.speakerMeta?.voiceName ?? payload.patientMeta?.voiceName,
           caseId: payload.caseId,
           initialMuted,
         });
@@ -206,7 +222,7 @@ export function useClinicalSession(
         setLocalError(message);
       }
     },
-    [initialMuted, voice]
+    [initialMuted, voiceClearTranscript, voiceConnect]
   );
 
   const endSession = useCallback(async (): Promise<void> => {
@@ -214,8 +230,8 @@ export function useClinicalSession(
     setSessionGeneration(sessionGenRef.current);
     setIsEnded(true);
     avatarControllerRef.current?.setMouthLevel(0);
-    await voice.disconnect().catch(() => {});
-  }, [voice]);
+    await voiceDisconnect().catch(() => {});
+  }, [voiceDisconnect]);
 
   const resetSession = useCallback(async (): Promise<void> => {
     const nextGen = sessionGenRef.current + 1;
@@ -223,10 +239,10 @@ export function useClinicalSession(
     setSessionGeneration(nextGen);
 
     setIsSwapping(true);
-    await voice.disconnect().catch(() => {});
+    await voiceDisconnect().catch(() => {});
     if (sessionGenRef.current !== nextGen) return;
 
-    voice.clearTranscript();
+    voiceClearTranscript();
     latestPatientTextRef.current = "";
     setEmotionHistory([]);
     setElapsedSeconds(0);
@@ -243,7 +259,7 @@ export function useClinicalSession(
     );
 
     setIsSwapping(false);
-  }, [voice]);
+  }, [voiceClearTranscript, voiceDisconnect]);
 
   const swapPatient = useCallback(
     async (
@@ -260,17 +276,19 @@ export function useClinicalSession(
       setIsEnded(false);
       setLocalError(null);
 
-      await voice.disconnect().catch(() => {});
+      await voiceDisconnect().catch(() => {});
       if (sessionGenRef.current !== nextGen) return;
 
-      voice.clearTranscript();
+      voiceClearTranscript();
       latestPatientTextRef.current = "";
       setEmotionHistory([]);
       setElapsedSeconds(0);
       setActivePayload(nextPayload);
 
       const baseline: VoiceEmotion =
-        nextPayload.patientMeta?.baselineEmotion ?? "calm";
+        nextPayload.speakerMeta?.baselineEmotion ??
+        nextPayload.patientMeta?.baselineEmotion ??
+        "calm";
       const mapped = mapVoiceEmotionToAvatar(
         baseline,
         nextPayload.difficultyLevel
@@ -284,32 +302,57 @@ export function useClinicalSession(
         await startSession(nextPayload);
       }
     },
-    [startSession, voice]
+    [startSession, voiceClearTranscript, voiceDisconnect]
   );
 
   const sendMessage = useCallback(
     async (text: string): Promise<void> => {
       const trimmed = text.trim();
       if (!trimmed) return;
-      await voice.sendText(trimmed);
+      await voiceSendText(trimmed);
     },
-    [voice]
+    [voiceSendText]
   );
 
-  const avatarStageProps: AvatarStageProps = {
-    audioBandsRef: voice.audioBandsRef,
-    latestPatientText,
-    isSpeaking: voice.isSpeaking,
-    emotion: voice.emotion,
-    difficultyIntensity,
-    personaPresentation: {
-      sex: resolveAvatarBody(activePayload?.patientMeta?.sex),
-      age: activePayload?.patientMeta?.age,
-    },
-    avatarUrl: activePayload?.patientMeta?.avatarUrl ?? DEFAULT_AVATAR_URL,
-    cameraView,
-    onControllerReady: bindAvatarController,
-  };
+  const speakerSex =
+    activePayload?.speakerMeta?.sex ?? activePayload?.patientMeta?.sex;
+  const speakerAge =
+    activePayload?.speakerMeta?.age ?? activePayload?.patientMeta?.age;
+  const speakerAvatarUrl =
+    activePayload?.speakerMeta?.avatarUrl ??
+    activePayload?.patientMeta?.avatarUrl ??
+    DEFAULT_AVATAR_URL;
+
+  const avatarStageProps: ClinicalAvatarStageProps = useMemo(
+    () => ({
+      audioBandsRef: voiceAudioBandsRef,
+      latestPatientText,
+      isSpeaking: voice.isSpeaking,
+      emotion: voice.emotion,
+      difficultyLevel,
+      difficultyIntensity,
+      personaPresentation: {
+        sex: resolveAvatarBody(speakerSex),
+        age: speakerAge,
+      },
+      avatarUrl: speakerAvatarUrl,
+      cameraView,
+      onControllerReady: bindAvatarController,
+    }),
+    [
+      voiceAudioBandsRef,
+      latestPatientText,
+      voice.isSpeaking,
+      voice.emotion,
+      difficultyLevel,
+      difficultyIntensity,
+      speakerSex,
+      speakerAge,
+      speakerAvatarUrl,
+      cameraView,
+      bindAvatarController,
+    ]
+  );
 
   return {
     phase,
@@ -346,8 +389,8 @@ export function useClinicalSession(
     resetSession,
     swapPatient,
     sendMessage,
-    setMuted: voice.setMuted,
-    toggleMuted: voice.toggleMuted,
+    setMuted: voiceSetMuted,
+    toggleMuted: voiceToggleMuted,
     setCameraView,
     triggerGesture,
     bindAvatarController,

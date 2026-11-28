@@ -10,11 +10,12 @@ const CoachHintRequestSchema = z.object({
     .array(
       z.object({
         speaker: z.enum(["student", "patient"]),
-        text: z.string(),
+        text: z.string().max(2000),
       })
     )
+    .max(80)
     .default([]),
-  openTopics: z.array(z.string().trim().min(1)).optional(),
+  openTopics: z.array(z.string().trim().min(1).max(120)).max(24).optional(),
   difficultyLevel: z.number().min(1).max(10).optional(),
 });
 
@@ -173,12 +174,7 @@ export async function POST(request: Request) {
   } catch (err) {
     console.error("[/api/voice/coach-hint] generation failed:", err);
     return NextResponse.json(
-      {
-        error:
-          err instanceof Error
-            ? err.message
-            : "Failed to generate Socratic coaching hint.",
-      },
+      { error: "Failed to generate Socratic coaching hint." },
       { status: 502 }
     );
   }
