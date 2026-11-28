@@ -1,6 +1,11 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useState,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { AlertTriangle, Eye, EyeOff, Lock, UserCheck, UserPlus, X } from "lucide-react";
 import { useAuth, type AuthModalMode } from "@/components/auth/AuthProvider";
 import {
@@ -55,8 +60,8 @@ export function AuthModal({
 
   if (!open) return null;
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function submitForm() {
+    if (isSubmitting) return;
     setError(null);
 
     if (mode === "signup") {
@@ -111,6 +116,30 @@ export function AuthModal({
     } finally {
       setIsSubmitting(false);
     }
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void submitForm();
+  }
+
+  function handleFormKeyDown(event: ReactKeyboardEvent<HTMLFormElement>) {
+    if (
+      event.key !== "Enter" ||
+      event.shiftKey ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.nativeEvent.isComposing
+    ) {
+      return;
+    }
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("button")) {
+      return;
+    }
+    event.preventDefault();
+    void submitForm();
   }
 
   return (
@@ -197,7 +226,12 @@ export function AuthModal({
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
+          <form
+            onSubmit={handleSubmit}
+            onKeyDown={handleFormKeyDown}
+            noValidate
+            className="mt-4 space-y-3.5"
+          >
             {mode === "signup" && (
               <div className="flex items-start gap-2.5 rounded-[2px] border border-amber-500/35 bg-amber-500/10 px-3 py-2.5 text-xs leading-relaxed text-[var(--text-secondary)]">
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
@@ -219,6 +253,7 @@ export function AuthModal({
                 id="auth-username"
                 type="text"
                 autoComplete="username"
+                autoFocus
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 minLength={mode === "signup" ? MIN_USERNAME_LENGTH : 1}
