@@ -94,15 +94,36 @@ export async function POST(request: Request) {
   const startMs = Date.now();
   try {
     const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({
-      model: AUTOPILOT_MODEL,
-      contents: prompt,
-      config: {
-        systemInstruction: DOCTOR_SYSTEM_INSTRUCTION,
-        temperature: 0.6,
-        maxOutputTokens: 160,
-      },
-    });
+    let response;
+    try {
+      response = await ai.models.generateContent({
+        model: AUTOPILOT_MODEL,
+        contents: prompt,
+        config: {
+          systemInstruction: DOCTOR_SYSTEM_INSTRUCTION,
+          temperature: 0.6,
+          maxOutputTokens: 160,
+        },
+      });
+    } catch (firstErr) {
+      const msg = firstErr instanceof Error ? firstErr.message : "";
+      const isTransient =
+        msg.includes("ENETUNREACH") ||
+        msg.includes("fetch failed") ||
+        msg.includes("ECONNRESET") ||
+        msg.includes("ETIMEDOUT");
+      if (!isTransient) throw firstErr;
+      await new Promise((r) => setTimeout(r, 350));
+      response = await ai.models.generateContent({
+        model: AUTOPILOT_MODEL,
+        contents: prompt,
+        config: {
+          systemInstruction: DOCTOR_SYSTEM_INSTRUCTION,
+          temperature: 0.6,
+          maxOutputTokens: 160,
+        },
+      });
+    }
 
     const rawText = response.text?.trim() ?? "";
     const question = rawText
