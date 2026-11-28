@@ -123,6 +123,14 @@ export class TalkingHeadAvatar implements AvatarController {
   async load(config: AvatarConfig, onProgress?: (pct: number) => void): Promise<void> {
     if (this.disposed) return;
 
+    this.clearActiveFacialGestureTimer();
+    this.activeFacialGesture = null;
+    this.pendingFacialGesture = null;
+    this.clearGestureFadeOut(false);
+    this.activeHeadGestureUntilMs = 0;
+    this.activeGazeGestureUntilMs = 0;
+    this.resetLipSyncState();
+
     if (!this.head) {
       this.head = new TalkingHead(this.container, {
         ttsEndpoint: null, // we never use TalkingHead's own TTS
@@ -167,7 +175,7 @@ export class TalkingHeadAvatar implements AvatarController {
 
   setMood(mood: AvatarMood, intensity = 1): void {
     const head = this.head;
-    if (!head || this.disposed) return;
+    if (!head || this.disposed || !head.animMoods[mood]) return;
     const safeIntensity = clamp(Number.isFinite(intensity) ? intensity : 1, 0, 1);
     const bucket = Math.max(1, Math.min(4, Math.round(safeIntensity * 4))); // 1..4
     // Weaker versions of a mood: same animations, facial baseline scaled down.
@@ -947,6 +955,9 @@ export class TalkingHeadAvatar implements AvatarController {
   }
 
   private releaseSpeechMotion(): void {
+    this.smoothBrowLift = 0;
+    this.smoothHeadPitch = 0;
+    this.smoothHeadYaw = 0;
     if (!this.speechMotionActive || !this.head) return;
     for (const name of SPEECH_MOTION_TARGETS) {
       releaseRealtimeTarget(this.head.mtAvatar[name]);
