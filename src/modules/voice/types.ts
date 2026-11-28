@@ -2,6 +2,7 @@ import type { EmotionState } from "@/types/patient";
 import type { AudioVisemeBands } from "./audioIO";
 
 export type VoiceProvider = "gemini" | "openai";
+export type VoiceProviderPreference = VoiceProvider | "auto";
 
 export const DEFAULT_GEMINI_LIVE_MODEL = "gemini-3.8-live";
 export const DEFAULT_OPENAI_REALTIME_MODEL =
@@ -25,11 +26,18 @@ export const VOICE_EMOTIONS = [
 
 export type VoiceEmotion = (typeof VOICE_EMOTIONS)[number];
 
+export interface VoiceHistoryTurn {
+  speaker: "student" | "patient";
+  text: string;
+}
+
 export interface VoiceConnectConfig {
   systemPrompt: string;
   voiceName?: string;
   caseId?: string;
   initialMuted?: boolean;
+  /** Prior conversation turns to preserve context across reconnects or provider failovers */
+  historyTurns?: VoiceHistoryTurn[];
 }
 
 export interface VoiceTranscriptEvent {
@@ -64,6 +72,7 @@ export interface VoiceAdapter extends VoiceAdapterCallbacks {
   readonly provider: VoiceProvider;
   readonly status: VoiceStatus;
   readonly isMuted: boolean;
+  readonly lastTurnLatencyMs: number | null;
   connect(config: VoiceConnectConfig): Promise<void>;
   disconnect(): Promise<void>;
   /** Chat fallback inside the active voice session */
@@ -115,6 +124,33 @@ export function enrichSystemPromptWithEmotionTool(systemPrompt: string): string 
     "",
     `Emotional expression tool: whenever your emotional state shifts during the conversation, call the \`${SET_EMOTION_TOOL_NAME}\` function at most once per turn with one of (${VOICE_EMOTIONS.join(", ")}) and a brief reason, then continue speaking in character naturally.`,
   ].join("\n");
+}
+
+export function enrichSystemPromptWithHistory(
+  systemPrompt: string,
+  historyTurns?: readonly VoiceHistoryTurn[]
+): string {
+  if (!historyTurns || historyTurns.length === 0) {
+    return systemPrompt;
+  }
+
+  const recap = historyTurns
+    .map((t) => ({
+      speaker: t.speaker,
+      text: t.text.trim(),
+    }))
+    .filter((t) => t.text.length > 0)
+    .map(
+      (t) =>
+        `${t.speaker === "student" ? "Clinician" : "Patient"}: ${t.text}`
+    )
+    .join("\n");
+
+  if (!recap) {
+    return systemPrompt;
+  }
+
+  return `${systemPrompt}\n\n[Resumed consultation context — continue naturally without repeating yourself]\n${recap}`;
 }
 
 const GEMINI_VOICE_NAMES = [

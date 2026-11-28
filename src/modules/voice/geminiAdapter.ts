@@ -22,22 +22,19 @@ import {
   SET_EMOTION_TOOL_NAME,
   VOICE_EMOTIONS,
   enrichSystemPromptWithEmotionTool,
+  enrichSystemPromptWithHistory,
   isVoiceEmotion,
   resolveGeminiVoiceName,
   type VoiceAdapter,
   type VoiceAdapterCallbacks,
   type VoiceConnectConfig,
+  type VoiceHistoryTurn,
   type VoiceStatus,
 } from "./types";
 
 interface GeminiTokenResponse {
   token: string;
   model?: string;
-}
-
-interface HistoryTurn {
-  speaker: "student" | "patient";
-  text: string;
 }
 
 const MAX_HISTORY_TURNS = 20;
@@ -57,6 +54,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
 
   private _status: VoiceStatus = "idle";
   private _isMuted = false;
+  private _lastTurnLatencyMs: number | null = null;
 
   private session: Session | null = null;
   private micCapture: MicrophoneCapture | null = null;
@@ -70,7 +68,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
   private resumptionHandle: string | null = null;
   private reconnectAttempts = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-  private historyTurns: HistoryTurn[] = [];
+  private historyTurns: VoiceHistoryTurn[] = [];
   private emotionEmittedThisTurn: string | null = null;
 
   private pendingUserTranscriptId: string | null = null;
@@ -98,6 +96,10 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     return this._isMuted;
   }
 
+  get lastTurnLatencyMs(): number | null {
+    return this._lastTurnLatencyMs;
+  }
+
   private setStatus(status: VoiceStatus): void {
     if (this._status === status) return;
     this._status = status;
@@ -115,9 +117,12 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     this.lastConfig = config;
     this.resumptionHandle = null;
     this.reconnectAttempts = 0;
-    this.historyTurns = [];
+    this.historyTurns = config.historyTurns
+      ? config.historyTurns.slice(-MAX_HISTORY_TURNS)
+      : [];
     this.emotionEmittedThisTurn = null;
     this.pendingLatencyStartMs = null;
+    this._lastTurnLatencyMs = null;
     if (typeof config.initialMuted === "boolean") {
       this._isMuted = config.initialMuted;
     }
@@ -184,11 +189,14 @@ export class GeminiLiveAdapter implements VoiceAdapter {
 
       const voiceName = resolveGeminiVoiceName(config.voiceName);
       let systemPrompt = enrichSystemPromptWithEmotionTool(config.systemPrompt);
-      if (options.includeHistoryFallback && this.historyTurns.length > 0) {
-        const recap = this.historyTurns
-          .map((t) => `${t.speaker === "student" ? "Clinician" : "Patient"}: ${t.text}`)
-          .join("\n");
-        systemPrompt = `${systemPrompt}\n\n[Resumed consultation context — continue naturally without repeating yourself]\n${recap}`;
+      if (
+        (options.includeHistoryFallback || !options.isReconnect) &&
+        this.historyTurns.length > 0
+      ) {
+        systemPrompt = enrichSystemPromptWithHistory(
+          systemPrompt,
+          this.historyTurns
+        );
       }
 
       const session = await ai.live.connect({
@@ -708,6 +716,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       Math.round(performance.now() - this.pendingLatencyStartMs)
     );
     this.pendingLatencyStartMs = null;
+    this._lastTurnLatencyMs = latency;
     this.onLatency?.(latency);
   }
 

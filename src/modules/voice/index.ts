@@ -26,6 +26,7 @@ export {
   SET_EMOTION_TOOL_NAME,
   VOICE_EMOTIONS,
   enrichSystemPromptWithEmotionTool,
+  enrichSystemPromptWithHistory,
   isVoiceEmotion,
   resolveGeminiVoiceName,
   resolveOpenAIVoiceName,
@@ -36,7 +37,9 @@ export {
   type VoiceConnectConfig,
   type VoiceEmotion,
   type VoiceEmotionEvent,
+  type VoiceHistoryTurn,
   type VoiceProvider,
+  type VoiceProviderPreference,
   type VoiceStatus,
   type VoiceTranscriptEvent,
 } from "./types";
