@@ -28,7 +28,9 @@ const COACH_SYSTEM_INSTRUCTION = [
   "- Output strictly valid JSON with keys: {\"hint\": string, \"targetTopic\": string}.",
 ].join("\n");
 
-function extractJsonObject(raw: string): { hint?: string; targetTopic?: string } | null {
+function extractJsonObject(
+  raw: string
+): { hint?: string; targetTopic?: string } | null {
   const cleaned = raw
     .trim()
     .replace(/^```json\s*/i, "")
@@ -48,15 +50,16 @@ function extractJsonObject(raw: string): { hint?: string; targetTopic?: string }
   }
 }
 
-export async function POST(request: Request) {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) {
-    return NextResponse.json(
-      { error: "GEMINI_API_KEY is not configured on the server." },
-      { status: 503 }
-    );
-  }
+/**
+ * Ensures the returned coaching hint is a single clean sentence without surrounding quotes.
+ */
+function normalizeSingleSentenceHint(rawHint: string): string {
+  const stripped = rawHint.replace(/^["']|["']$/g, "").replace(/\s+/g, " ").trim();
+  const firstSentenceMatch = stripped.match(/^.+?[.!?](?=\s|$)/);
+  return firstSentenceMatch ? firstSentenceMatch[0].trim() : stripped;
+}
 
+export async function POST(request: Request) {
   let parsedBody: z.infer<typeof CoachHintRequestSchema>;
   try {
     const raw = await request.json();
@@ -75,6 +78,14 @@ export async function POST(request: Request) {
     );
   }
 
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    return NextResponse.json(
+      { error: "GEMINI_API_KEY is not configured on the server." },
+      { status: 503 }
+    );
+  }
+
   const topics =
     parsedBody.openTopics && parsedBody.openTopics.length > 0
       ? parsedBody.openTopics
@@ -84,7 +95,10 @@ export async function POST(request: Request) {
   const formattedTranscript =
     recentTurns.length > 0
       ? recentTurns
-          .map((t) => `${t.speaker === "student" ? "Student" : "Patient"}: ${t.text.trim()}`)
+          .map(
+            (t) =>
+              `${t.speaker === "student" ? "Student" : "Patient"}: ${t.text.trim()}`
+          )
           .join("\n")
       : "(Interview has just started; no turns recorded yet.)";
 
@@ -97,7 +111,7 @@ export async function POST(request: Request) {
     "Recent transcript:",
     formattedTranscript,
     "",
-    "Return JSON {\"hint\": \"<1 Socratic sentence>\", \"targetTopic\": \"<one category from the list>\"}.",
+    'Return JSON {"hint": "<1 Socratic sentence>", "targetTopic": "<one category from the list>"}.',
   ]
     .filter(Boolean)
     .join("\n");
@@ -139,11 +153,12 @@ export async function POST(request: Request) {
     const rawText = response.text?.trim() ?? "";
     const parsed = extractJsonObject(rawText);
     const fallbackTopic = topics[0] ?? "Clinical History";
-    const hint =
+    const candidateHint =
       parsed?.hint?.trim() ||
       (rawText.length > 0 && !rawText.startsWith("{")
         ? rawText
         : `What haven't you asked yet about the patient's ${fallbackTopic.toLowerCase()}?`);
+    const hint = normalizeSingleSentenceHint(candidateHint);
     const targetTopic = parsed?.targetTopic?.trim() || fallbackTopic;
 
     return NextResponse.json(

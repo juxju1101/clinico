@@ -92,6 +92,7 @@ export function useCoachHint(options: UseCoachHintOptions): UseCoachHintReturn {
         }
 
         const ts = Date.now();
+        lastRequestMsRef.current = ts;
         setHint(data.hint);
         setTargetTopic(data.targetTopic);
         setLastUpdatedAt(ts);
@@ -110,6 +111,7 @@ export function useCoachHint(options: UseCoachHintOptions): UseCoachHintReturn {
         if (controller.signal.aborted || reqGeneration !== generationRef.current) {
           return null;
         }
+        lastRequestMsRef.current = 0;
         const message =
           err instanceof Error ? err.message : "Failed to fetch coaching hint.";
         setError(message);
