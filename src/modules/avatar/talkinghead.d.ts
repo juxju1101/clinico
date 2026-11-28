@@ -25,6 +25,11 @@ declare module '@met4citizen/talkinghead' {
         map: unknown;
         color: { setHex(color: number): void };
         roughness: number;
+        roughnessMap: unknown;
+        metalness: number;
+        metalnessMap: unknown;
+        normalMap: unknown;
+        customProgramCacheKey(): string;
         onBeforeCompile(shader: { vertexShader: string; fragmentShader: string }): void;
       };
       geometry?: {
@@ -33,6 +38,7 @@ declare module '@met4citizen/talkinghead' {
           getX(index: number): number;
           getY(index: number): number;
           getZ(index: number): number;
+          setX(index: number, value: number): void;
           setY(index: number, value: number): void;
           setZ(index: number, value: number): void;
           needsUpdate: boolean;
