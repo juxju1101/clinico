@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { VipEventBus } from "@/types/events";
 import type { EmotionState } from "@/types/patient";
 import { createVoiceAdapter } from "./factory";
@@ -95,22 +95,27 @@ export function useVoiceSession(
     onError,
   } = options;
 
-  const ownedTelemetryRef = useRef<VoiceTelemetryCollector | null>(null);
-  if (!externalTelemetry && !ownedTelemetryRef.current) {
-    ownedTelemetryRef.current = new VoiceTelemetryCollector({ sessionId });
-  }
-  const telemetryCollector = externalTelemetry ?? ownedTelemetryRef.current!;
+  const [ownedTelemetry] = useState<VoiceTelemetryCollector | null>(() =>
+    externalTelemetry ? null : new VoiceTelemetryCollector({ sessionId })
+  );
+  const telemetryCollector = externalTelemetry ?? ownedTelemetry!;
 
-  const [telemetry, setTelemetry] = useState<VoiceTelemetrySnapshot>(() =>
-    telemetryCollector.getSnapshot()
+  const subscribeTelemetry = useCallback(
+    (listener: () => void) => telemetryCollector.subscribe(listener),
+    [telemetryCollector]
+  );
+  const getTelemetrySnapshot = useCallback(
+    () => telemetryCollector.getSnapshot(),
+    [telemetryCollector]
+  );
+  const telemetry = useSyncExternalStore(
+    subscribeTelemetry,
+    getTelemetrySnapshot,
+    getTelemetrySnapshot
   );
 
   useEffect(() => {
     telemetryCollector.setSessionId(sessionId);
-    setTelemetry(telemetryCollector.getSnapshot());
-    return telemetryCollector.subscribe((snap) => {
-      setTelemetry(snap);
-    });
   }, [telemetryCollector, sessionId]);
 
   const [provider, setProvider] = useState<VoiceProvider>(

@@ -1,3 +1,4 @@
+import type { LiveServerMessage } from "@google/genai";
 import { performance } from "node:perf_hooks";
 import {
   AudioBandSmoother,
@@ -295,12 +296,15 @@ async function runAdapterPipelineStress(
 
   // Track active mock session callbacks so the stress harness can drive server events
   interface MockCallbacks {
-    onmessage?: (msg: unknown) => void;
+    onmessage?: (msg: LiveServerMessage) => void;
     onerror?: (err: { message?: string }) => void;
     onclose?: (evt: { code?: number; reason?: string }) => void;
   }
 
-  let latestCallbacks: MockCallbacks | null = null;
+  let latestCallbacks = null as MockCallbacks | null;
+  const emitServer = (msg: Partial<LiveServerMessage>) => {
+    latestCallbacks?.onmessage?.(msg as LiveServerMessage);
+  };
   let mockConnectAttempts = 0;
   let failNextConnect = false;
   let sentClientContents = 0;
@@ -363,7 +367,7 @@ async function runAdapterPipelineStress(
       await adapter.sendText(`Clinical question turn ${t + 1}`);
       await sleep(18 + (t % 3) * 12);
 
-      latestCallbacks?.onmessage?.({
+      emitServer({
         serverContent: {
           outputTranscription: { text: "Ich habe ", finished: false },
           modelTurn: {
@@ -380,7 +384,7 @@ async function runAdapterPipelineStress(
       });
 
       if (t % 2 === 0) {
-        latestCallbacks?.onmessage?.({
+        emitServer({
           toolCall: {
             functionCalls: [
               {
@@ -397,7 +401,7 @@ async function runAdapterPipelineStress(
       }
 
       await sleep(15);
-      latestCallbacks?.onmessage?.({
+      emitServer({
         serverContent: {
           outputTranscription: { text: "Schmerzen in der Brust.", finished: true },
           turnComplete: true,
@@ -420,7 +424,7 @@ async function runAdapterPipelineStress(
     // Scenario 2: Rapid Barge-In Interruptions
     const s2Start = performance.now();
     for (let i = 0; i < options.bargeIns; i++) {
-      latestCallbacks?.onmessage?.({
+      emitServer({
         serverContent: {
           modelTurn: {
             parts: [
@@ -434,7 +438,7 @@ async function runAdapterPipelineStress(
           },
         },
       });
-      latestCallbacks?.onmessage?.({
+      emitServer({
         serverContent: { interrupted: true },
       });
     }
@@ -454,7 +458,7 @@ async function runAdapterPipelineStress(
     const s3Start = performance.now();
     const falseInputs = ["", "   ", "...", "?", "!"];
     for (const noise of falseInputs) {
-      latestCallbacks?.onmessage?.({
+      emitServer({
         serverContent: {
           inputTranscription: { text: noise, finished: true },
         },
@@ -477,13 +481,13 @@ async function runAdapterPipelineStress(
 
     // Scenario 4: Simulated Disconnect & Reconnect Recovery (GoAway + Close 1006)
     const s4Start = performance.now();
-    latestCallbacks?.onmessage?.({
+    emitServer({
       sessionResumptionUpdate: {
         resumable: true,
         newHandle: "resume-handle-abc123",
       },
     });
-    latestCallbacks?.onmessage?.({ goAway: { timeLeft: "1s" } });
+    emitServer({ goAway: { timeLeft: "1s" } });
     // Wait for RECONNECT_DELAYS_MS[0] (500ms) + connect
     await sleep(650);
     const recoveredFirst = adapter.status === "connected";
@@ -524,7 +528,8 @@ async function runAdapterPipelineStress(
     });
     await adapter.disconnect();
     await raceConnectPromise.catch(() => {});
-    const raceClean = overlapSurvived && adapter.status === "disconnected";
+    const raceClean =
+      overlapSurvived && (adapter.status as string) === "disconnected";
     scenarios.push({
       name: "Rapid connect/disconnect race guard",
       passed: raceClean,
