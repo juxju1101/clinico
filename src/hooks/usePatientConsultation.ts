@@ -828,34 +828,66 @@ export function usePatientConsultation() {
     return () => clearInterval(id);
   }, [isAuthLoading, isCompleting, isHydrated, sessionId, status]);
 
+  const activeTurnPatientMsgIdRef = useRef<string | null>(null);
+
   // Merge seed/opening messages + finalized live transcript + text fallback messages
   const messages = useMemo<ChatBubbleItem[]>(() => {
     if (isSwitchingRoute) {
       return seedMessages;
     }
-    const liveFinalized: ChatBubbleItem[] = clinicalSession.transcript
-      .filter((t) => t.isFinal || t.speaker === "patient")
-      .map((t) => {
-        if (t.speaker === "student") {
-          const filtered = filterUserTranscript(t.text);
-          return filtered.accepted
-            ? {
-                id: t.id,
-                speaker: "doctor" as const,
-                text: filtered.text,
-              }
-            : null;
+    const liveFinalized: ChatBubbleItem[] = [];
+    let activeTurnPatientMsgId: string | null = null;
+    let hasUnpairedStudentFinal = false;
+
+    for (const t of clinicalSession.transcript) {
+      if (!t.isFinal && t.speaker !== "patient") {
+        continue;
+      }
+      if (t.speaker === "student") {
+        const filtered = filterUserTranscript(t.text);
+        if (!filtered.accepted) {
+          continue;
         }
+        const item: ChatBubbleItem = {
+          id: t.id,
+          speaker: "doctor",
+          text: filtered.text,
+        };
+        if (activeTurnPatientMsgId !== null) {
+          const patientIdx = liveFinalized.findIndex(
+            (m) => m.id === activeTurnPatientMsgId
+          );
+          if (patientIdx !== -1) {
+            liveFinalized.splice(patientIdx, 0, item);
+          } else {
+            liveFinalized.push(item);
+          }
+          activeTurnPatientMsgId = null;
+          hasUnpairedStudentFinal = false;
+        } else {
+          liveFinalized.push(item);
+          hasUnpairedStudentFinal = true;
+        }
+      } else {
         const sanitized = sanitizePatientOutput(t.text);
-        return sanitized
-          ? {
-              id: t.id,
-              speaker: "patient" as const,
-              text: sanitized,
-            }
-          : null;
-      })
-      .filter((item): item is ChatBubbleItem => item !== null);
+        if (!sanitized) {
+          continue;
+        }
+        const item: ChatBubbleItem = {
+          id: t.id,
+          speaker: "patient",
+          text: sanitized,
+        };
+        liveFinalized.push(item);
+        if (hasUnpairedStudentFinal) {
+          activeTurnPatientMsgId = null;
+          hasUnpairedStudentFinal = false;
+        } else if (activeTurnPatientMsgId === null) {
+          activeTurnPatientMsgId = t.id;
+        }
+      }
+    }
+    activeTurnPatientMsgIdRef.current = activeTurnPatientMsgId;
 
     const combined = [...seedMessages, ...liveFinalized, ...fallbackMessages];
     const byId = new Map<string, ChatBubbleItem>();
