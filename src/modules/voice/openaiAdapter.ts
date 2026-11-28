@@ -17,15 +17,19 @@ import {
   SET_EMOTION_TOOL_NAME,
   VOICE_EMOTIONS,
   enrichSystemPromptWithEmotionTool,
+  enrichSystemPromptWithHistory,
   isVoiceEmotion,
   resolveOpenAIVoiceName,
   type VoiceAdapter,
   type VoiceAdapterCallbacks,
   type VoiceConnectConfig,
+  type VoiceHistoryTurn,
   type VoiceStatus,
 } from "./types";
 
 const OPENAI_GA_REALTIME_MODEL = "gpt-realtime-2.1";
+const MAX_HISTORY_TURNS = 20;
+const RECONNECT_DELAYS_MS = [500, 1500, 3000] as const;
 
 interface OpenAITokenResponse {
   clientSecret: string;
@@ -96,6 +100,7 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
 
   private _status: VoiceStatus = "idle";
   private _isMuted = false;
+  private _lastTurnLatencyMs: number | null = null;
 
   private session: RealtimeSession | null = null;
   private transport: OpenAIRealtimeWebRTC | null = null;
@@ -108,8 +113,15 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
   private pendingLatencyStartMs: number | null = null;
   private isResponseActive = false;
 
+  private lastConfig: VoiceConnectConfig | null = null;
+  private reconnectAttempts = 0;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private historyTurns: VoiceHistoryTurn[] = [];
+  private emotionEmittedThisTurn: string | null = null;
+
   private emittedTranscripts = new Map<string, EmittedTranscriptState>();
   private pendingTextMessages: PendingTextMessage[] = [];
+  private pendingSystemNudges: string[] = [];
 
   constructor(callbacks?: VoiceAdapterCallbacks) {
     if (callbacks) {
@@ -131,6 +143,10 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
     return this._isMuted;
   }
 
+  get lastTurnLatencyMs(): number | null {
+    return this._lastTurnLatencyMs;
+  }
+
   private setStatus(status: VoiceStatus): void {
     if (this._status === status) return;
     this._status = status;
@@ -139,12 +155,20 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
 
   async connect(config: VoiceConnectConfig): Promise<void> {
     const seq = ++this.connectSeq;
+    this.clearReconnectTimer();
     await this.cleanupResources();
 
     if (seq !== this.connectSeq) return;
 
     this.manualDisconnect = false;
+    this.lastConfig = config;
+    this.reconnectAttempts = 0;
+    this.historyTurns = config.historyTurns
+      ? config.historyTurns.slice(-MAX_HISTORY_TURNS)
+      : [];
+    this.emotionEmittedThisTurn = null;
     this.pendingLatencyStartMs = null;
+    this._lastTurnLatencyMs = null;
     this.isResponseActive = false;
 
     if (typeof config.initialMuted === "boolean") {
@@ -152,7 +176,14 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
     }
 
     this.setStatus("connecting");
+    await this.establishSession(seq, config, { isReconnect: false });
+  }
 
+  private async establishSession(
+    seq: number,
+    config: VoiceConnectConfig,
+    options: { isReconnect: boolean }
+  ): Promise<void> {
     try {
       if (
         typeof navigator === "undefined" ||
@@ -164,9 +195,15 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
         );
       }
 
-      const enrichedPrompt = enrichSystemPromptWithEmotionTool(
+      let enrichedPrompt = enrichSystemPromptWithEmotionTool(
         config.systemPrompt
       );
+      if (this.historyTurns.length > 0) {
+        enrichedPrompt = enrichSystemPromptWithHistory(
+          enrichedPrompt,
+          this.historyTurns
+        );
+      }
       const resolvedVoice = resolveOpenAIVoiceName(config.voiceName);
 
       const tokenRes = await fetch("/api/voice/openai-token", {
@@ -229,12 +266,20 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
               : undefined;
 
           if (isVoiceEmotion(emotion)) {
-            this.onEmotion?.({
+            const isDuplicate = this.emotionEmittedThisTurn !== null;
+            if (!isDuplicate) {
+              this.emotionEmittedThisTurn = emotion;
+              this.onEmotion?.({
+                emotion,
+                reason: normalizedReason,
+                timestamp: Date.now(),
+              });
+            }
+            return JSON.stringify({
+              ok: true,
               emotion,
-              reason: normalizedReason,
-              timestamp: Date.now(),
+              deduplicated: isDuplicate,
             });
-            return JSON.stringify({ ok: true, emotion });
           }
 
           return JSON.stringify({
@@ -319,6 +364,7 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
         return;
       }
 
+      this.reconnectAttempts = 0;
       session.mute(this._isMuted);
       this.setStatus("connected");
     } catch (err) {
@@ -326,6 +372,15 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
         err instanceof Error
           ? err
           : new Error("Failed to connect to OpenAI Realtime.");
+      if (
+        options.isReconnect &&
+        seq === this.connectSeq &&
+        !this.manualDisconnect &&
+        this.reconnectAttempts < RECONNECT_DELAYS_MS.length
+      ) {
+        this.scheduleReconnect(seq, error.message);
+        return;
+      }
       await this.cleanupResources();
       if (seq === this.connectSeq) {
         this.setStatus("error");
@@ -333,6 +388,48 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
       }
       throw error;
     }
+  }
+
+  private clearReconnectTimer(): void {
+    if (this.reconnectTimer !== null) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+  }
+
+  private scheduleReconnect(seq: number, reason?: string): void {
+    if (
+      this.reconnectTimer !== null ||
+      seq !== this.connectSeq ||
+      this.manualDisconnect ||
+      !this.lastConfig
+    ) {
+      return;
+    }
+
+    const attempt = this.reconnectAttempts;
+    const delayMs = RECONNECT_DELAYS_MS[attempt] ?? 3000;
+    this.reconnectAttempts = attempt + 1;
+    this.setStatus("reconnecting");
+
+    const config = this.lastConfig;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (seq !== this.connectSeq || this.manualDisconnect) return;
+      void this.cleanupResources()
+        .then(() => {
+          if (seq !== this.connectSeq || this.manualDisconnect) return;
+          return this.establishSession(seq, config, { isReconnect: true });
+        })
+        .catch((err) => {
+          if (seq !== this.connectSeq || this.manualDisconnect) return;
+          const message =
+            err instanceof Error
+              ? err.message
+              : reason || "OpenAI Realtime reconnect failed";
+          this.onError?.(new Error(message));
+        });
+    }, delayMs);
   }
 
   private wireSessionEvents(
@@ -349,6 +446,7 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
     session.on("agent_end", () => {
       if (seq !== this.connectSeq) return;
       this.isResponseActive = false;
+      this.emotionEmittedThisTurn = null;
     });
 
     session.on("audio_start", () => {
@@ -365,6 +463,7 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
       if (seq !== this.connectSeq) return;
       if (event.type === "input_audio_buffer.speech_started") {
         this.pendingLatencyStartMs = null;
+        this.emotionEmittedThisTurn = null;
       } else if (event.type === "input_audio_buffer.speech_stopped") {
         this.pendingLatencyStartMs = performance.now();
       }
@@ -377,6 +476,13 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
 
     transport.on("disconnected", () => {
       if (seq !== this.connectSeq || this.manualDisconnect) return;
+      if (
+        this.lastConfig &&
+        this.reconnectAttempts < RECONNECT_DELAYS_MS.length
+      ) {
+        this.scheduleReconnect(seq, "OpenAI Realtime connection dropped");
+        return;
+      }
       void this.cleanupResources().then(() => {
         if (seq === this.connectSeq) {
           this.setStatus("disconnected");
@@ -413,6 +519,20 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
       let source: "voice" | "text" = previous?.source ?? "voice";
 
       if (!id && speaker === "student" && hasInputText) {
+        const nudgeIdx = this.pendingSystemNudges.findIndex(
+          (nudge) => nudge === text
+        );
+        if (nudgeIdx !== -1) {
+          this.pendingSystemNudges.splice(nudgeIdx, 1);
+          this.emittedTranscripts.set(item.itemId, {
+            id: `nudge-${item.itemId}`,
+            text,
+            isFinal,
+            source: "text",
+          });
+          continue;
+        }
+
         const pendingIdx = this.pendingTextMessages.findIndex(
           (pending) => pending.text === text
         );
@@ -423,6 +543,10 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
         }
       }
 
+      if (previous?.id.startsWith("nudge-")) {
+        continue;
+      }
+
       const resolvedId = id ?? crypto.randomUUID();
       this.emittedTranscripts.set(item.itemId, {
         id: resolvedId,
@@ -430,6 +554,10 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
         isFinal,
         source,
       });
+
+      if (isFinal && !previous?.isFinal && source !== "text") {
+        this.pushHistoryTurn(speaker, text);
+      }
 
       this.onTranscript?.({
         id: resolvedId,
@@ -445,6 +573,7 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
   async disconnect(): Promise<void> {
     this.connectSeq++;
     this.manualDisconnect = true;
+    this.clearReconnectTimer();
     await this.cleanupResources();
     this.setStatus("disconnected");
   }
@@ -460,6 +589,9 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
     if (this.isResponseActive) {
       this.session.interrupt();
     }
+
+    this.emotionEmittedThisTurn = null;
+    this.pushHistoryTurn("student", trimmed);
 
     const id = crypto.randomUUID();
     this.pendingTextMessages.push({ id, text: trimmed });
@@ -477,16 +609,44 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
     this.session.sendMessage(trimmed);
   }
 
+  async sendSystemNudge(prompt: string): Promise<void> {
+    const trimmed = prompt.trim();
+    if (!trimmed || !this.session || this._status !== "connected") {
+      return;
+    }
+
+    this.emotionEmittedThisTurn = null;
+    this.pendingSystemNudges.push(trimmed);
+    this.session.sendMessage(trimmed);
+  }
+
   setMuted(muted: boolean): void {
+    const wasMuted = this._isMuted;
     this._isMuted = muted;
     this.applyTrackMuteState();
     this.session?.mute(muted);
+
+    if (
+      !wasMuted &&
+      muted &&
+      this._status === "connected" &&
+      this.pendingLatencyStartMs === null
+    ) {
+      this.pendingLatencyStartMs = performance.now();
+    }
   }
 
   private applyTrackMuteState(): void {
     if (!this.localStream) return;
     for (const track of this.localStream.getAudioTracks()) {
       track.enabled = !this._isMuted;
+    }
+  }
+
+  private pushHistoryTurn(speaker: "student" | "patient", text: string): void {
+    this.historyTurns.push({ speaker, text });
+    if (this.historyTurns.length > MAX_HISTORY_TURNS) {
+      this.historyTurns.splice(0, this.historyTurns.length - MAX_HISTORY_TURNS);
     }
   }
 
@@ -497,6 +657,7 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
       Math.round(performance.now() - this.pendingLatencyStartMs)
     );
     this.pendingLatencyStartMs = null;
+    this._lastTurnLatencyMs = latency;
     this.onLatency?.(latency);
   }
 
@@ -505,6 +666,7 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
     this.isResponseActive = false;
     this.emittedTranscripts.clear();
     this.pendingTextMessages = [];
+    this.pendingSystemNudges = [];
 
     if (this.amplitudeMonitor) {
       const monitor = this.amplitudeMonitor;
