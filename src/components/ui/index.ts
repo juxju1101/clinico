@@ -1,4 +1,8 @@
 export {
+  ActivityCalendar,
+  type ActivityCalendarProps,
+} from "./ActivityCalendar";
+export {
   Button,
   buttonVariants,
   type ButtonProps,
@@ -15,6 +19,12 @@ export {
   type ChatTranscriptProps,
 } from "./ChatTranscript";
 export { DepartmentCard, type DepartmentCardProps } from "./DepartmentCard";
+export {
+  DesktopFrame,
+  DesktopHeader,
+  type DesktopFrameProps,
+  type DesktopHeaderProps,
+} from "./DesktopFrame";
 export {
   DifficultySlider,
   type DifficultySliderProps,
@@ -34,5 +44,10 @@ export {
   type MobileFrameProps,
 } from "./MobileFrame";
 export { Panel, type PanelProps } from "./Panel";
+export {
+  PatientChartModal,
+  type PatientChartModalProps,
+} from "./PatientChartModal";
+export { ProgressBar, type ProgressBarProps } from "./ProgressBar";
 export { StatCard, type StatCardProps } from "./StatCard";
 export { TimerBadge, type TimerBadgeProps } from "./TimerBadge";

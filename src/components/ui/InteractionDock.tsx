@@ -17,6 +17,7 @@ export interface InteractionDockProps {
   isBusy?: boolean;
   voiceHint?: string | null;
   placeholder?: string;
+  size?: "md" | "lg";
   className?: string;
 }
 
@@ -31,16 +32,22 @@ export function InteractionDock({
   isBusy = false,
   voiceHint,
   placeholder = "Ask the patient a question…",
+  size = "md",
   className,
 }: InteractionDockProps) {
+  const isLg = size === "lg";
+
   return (
     <div className={cn("flex flex-col", className)}>
       {/* Mode Switcher */}
-      <div className="mb-3 flex justify-center">
+      <div className={cn("flex justify-center", isLg ? "mb-4" : "mb-3")}>
         <div
           role="tablist"
           aria-label="Communication mode"
-          className="inline-grid grid-cols-2 rounded-xl border border-border bg-surface-muted p-0.5 text-xs"
+          className={cn(
+            "inline-grid grid-cols-2 border border-border bg-surface-muted",
+            isLg ? "rounded-2xl p-1 text-sm" : "rounded-xl p-0.5 text-xs"
+          )}
         >
           <button
             type="button"
@@ -48,13 +55,14 @@ export function InteractionDock({
             aria-selected={mode === "talk"}
             onClick={() => onModeChange("talk")}
             className={cn(
-              "inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-1.5 font-medium transition-colors",
+              "inline-flex items-center justify-center font-medium transition-colors",
+              isLg ? "gap-2 rounded-xl px-7 py-2" : "gap-1.5 rounded-lg px-4 py-1.5",
               mode === "talk"
                 ? "bg-surface text-foreground shadow-subtle dark:bg-surface-elevated dark:text-primary"
                 : "text-muted hover:text-foreground"
             )}
           >
-            <Mic className="h-3.5 w-3.5 text-primary" />
+            <Mic className={cn("text-primary", isLg ? "h-4 w-4" : "h-3.5 w-3.5")} />
             Talk
           </button>
           <button
@@ -63,13 +71,16 @@ export function InteractionDock({
             aria-selected={mode === "write"}
             onClick={() => onModeChange("write")}
             className={cn(
-              "inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-1.5 font-medium transition-colors",
+              "inline-flex items-center justify-center font-medium transition-colors",
+              isLg ? "gap-2 rounded-xl px-7 py-2" : "gap-1.5 rounded-lg px-4 py-1.5",
               mode === "write"
                 ? "bg-surface text-foreground shadow-subtle dark:bg-surface-elevated dark:text-primary"
                 : "text-muted hover:text-foreground"
             )}
           >
-            <MessageSquare className="h-3.5 w-3.5 text-secondary" />
+            <MessageSquare
+              className={cn("text-secondary", isLg ? "h-4 w-4" : "h-3.5 w-3.5")}
+            />
             Write
           </button>
         </div>
@@ -77,7 +88,7 @@ export function InteractionDock({
 
       {/* Talk Controls */}
       {mode === "talk" && (
-        <div className="flex flex-col items-center gap-2">
+        <div className={cn("flex flex-col items-center", isLg ? "gap-3 py-1" : "gap-2")}>
           <button
             type="button"
             onClick={onToggleListening}
@@ -86,20 +97,21 @@ export function InteractionDock({
               isListening ? "Stop listening and send" : "Start speaking"
             }
             className={cn(
-              "flex h-14 w-14 items-center justify-center rounded-full border transition-all disabled:opacity-50",
+              "flex items-center justify-center rounded-full border transition-all disabled:opacity-50",
+              isLg ? "h-20 w-20" : "h-14 w-14",
               isListening
                 ? "scale-105 border-secondary bg-secondary text-secondary-foreground shadow-[0_0_24px_rgba(77,169,255,0.4)]"
                 : "border-primary/40 bg-primary text-primary-foreground shadow-subtle hover:bg-primary-hover"
             )}
           >
             {isListening ? (
-              <MicOff className="h-5 w-5" />
+              <MicOff className={isLg ? "h-7 w-7" : "h-5 w-5"} />
             ) : (
-              <Mic className="h-5 w-5" />
+              <Mic className={isLg ? "h-7 w-7" : "h-5 w-5"} />
             )}
           </button>
 
-          <p className="text-center text-[11px] text-muted">
+          <p className={cn("text-center text-muted", isLg ? "text-sm" : "text-[11px]")}>
             {voiceHint ? (
               <span className="font-medium text-secondary">{voiceHint}</span>
             ) : isListening ? (
@@ -118,7 +130,7 @@ export function InteractionDock({
             e.preventDefault();
             onSendText();
           }}
-          className="flex items-center gap-2"
+          className={cn("flex items-center", isLg ? "gap-3" : "gap-2")}
         >
           <input
             type="text"
@@ -126,15 +138,22 @@ export function InteractionDock({
             onChange={(e) => onDraftChange(e.target.value)}
             placeholder={placeholder}
             disabled={isBusy}
-            className="flex-1 rounded-xl border border-border bg-surface px-3.5 py-2.5 text-xs text-foreground placeholder:text-muted focus:border-primary focus:outline-none disabled:opacity-60"
+            className={cn(
+              "flex-1 border border-border bg-surface text-foreground placeholder:text-muted focus:border-primary focus:outline-none disabled:opacity-60",
+              isLg
+                ? "rounded-2xl px-4 py-3.5 text-sm"
+                : "rounded-xl px-3.5 py-2.5 text-xs"
+            )}
           />
           <Button
             type="submit"
-            size="icon"
+            size={isLg ? "lg" : "icon"}
             disabled={!draftText.trim() || isBusy}
             aria-label="Send message"
+            className={isLg ? "rounded-2xl px-5" : undefined}
           >
             <Send className="h-4 w-4" />
+            {isLg && <span>Send</span>}
           </Button>
         </form>
       )}

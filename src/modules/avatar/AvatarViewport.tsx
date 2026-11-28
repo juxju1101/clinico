@@ -33,6 +33,8 @@ export function AvatarViewport({
   patientMeta,
   audioEnabled,
   onToggleAudio,
+  topActions,
+  size = "md",
   className,
 }: AvatarViewportProps) {
   const [autoAmplitude, setAutoAmplitude] = useState(0.2);
@@ -95,28 +97,42 @@ export function AvatarViewport({
         }}
       />
 
-      {/* Top Overlay: Emotion Tag & Optional Audio Toggle */}
-      <div className="relative z-10 flex w-full items-center justify-between">
-        <span className="rounded-full border border-secondary/40 bg-secondary/10 px-2.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-foreground dark:text-secondary">
+      {/* Top Overlay: Emotion Tag & Optional Actions / Audio Toggle */}
+      <div className="relative z-10 flex w-full items-center justify-between gap-2">
+        <span
+          className={cn(
+            "rounded-full border border-secondary/40 bg-secondary/10 font-mono font-medium uppercase tracking-wider text-foreground dark:text-secondary",
+            size === "lg" ? "px-3.5 py-1 text-xs" : "px-2.5 py-0.5 text-[10px]"
+          )}
+        >
           {EMOTION_LABELS[emotion]}
         </span>
 
-        {onToggleAudio && (
-          <button
-            type="button"
-            onClick={onToggleAudio}
-            aria-label={
-              audioEnabled ? "Mute patient voice" : "Unmute patient voice"
-            }
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-border bg-background/80 text-muted transition-colors hover:border-primary hover:text-primary"
-          >
-            {audioEnabled ? (
-              <Volume2 className="h-3.5 w-3.5 text-primary" />
-            ) : (
-              <VolumeX className="h-3.5 w-3.5" />
-            )}
-          </button>
-        )}
+        <div className="flex items-center gap-1.5">
+          {topActions}
+
+          {onToggleAudio && (
+            <button
+              type="button"
+              onClick={onToggleAudio}
+              aria-label={
+                audioEnabled ? "Mute patient voice" : "Unmute patient voice"
+              }
+              className={cn(
+                "inline-flex items-center justify-center rounded-full border border-border bg-background/80 text-muted transition-colors hover:border-primary hover:text-primary",
+                size === "lg" ? "h-9 w-9" : "h-7 w-7"
+              )}
+            >
+              {audioEnabled ? (
+                <Volume2
+                  className={cn("text-primary", size === "lg" ? "h-4 w-4" : "h-3.5 w-3.5")}
+                />
+              ) : (
+                <VolumeX className={size === "lg" ? "h-4 w-4" : "h-3.5 w-3.5"} />
+              )}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Hero Avatar Portrait */}
@@ -124,7 +140,8 @@ export function AvatarViewport({
         <div
           aria-hidden="true"
           className={cn(
-            "absolute h-36 w-36 rounded-full border transition-all duration-300",
+            "absolute rounded-full border transition-all duration-300",
+            size === "lg" ? "h-60 w-60 lg:h-72 lg:w-72" : "h-36 w-36",
             isSpeaking
               ? "scale-105 border-primary shadow-[0_0_24px_rgba(0,214,201,0.22)]"
               : isListening
@@ -133,7 +150,12 @@ export function AvatarViewport({
           )}
         />
 
-        <div className="relative flex h-32 w-32 items-center justify-center overflow-hidden rounded-full border border-border-strong bg-surface-muted dark:bg-background">
+        <div
+          className={cn(
+            "relative flex items-center justify-center overflow-hidden rounded-full border border-border-strong bg-surface-muted dark:bg-background",
+            size === "lg" ? "h-52 w-52 lg:h-64 lg:w-64" : "h-32 w-32"
+          )}
+        >
           <svg
             viewBox="0 0 120 120"
             className="h-full w-full"
@@ -231,13 +253,32 @@ export function AvatarViewport({
       {/* Identity & Live Status */}
       <div className="relative z-10 flex w-full flex-col items-center text-center">
         {patientName && (
-          <h1 className="text-base font-semibold tracking-tight text-foreground">
+          <h1
+            className={cn(
+              "font-semibold tracking-tight text-foreground",
+              size === "lg" ? "text-xl lg:text-2xl" : "text-base"
+            )}
+          >
             {patientName}
           </h1>
         )}
-        {patientMeta && <p className="text-xs text-muted">{patientMeta}</p>}
+        {patientMeta && (
+          <p
+            className={cn(
+              "text-muted",
+              size === "lg" ? "mt-0.5 text-sm" : "text-xs"
+            )}
+          >
+            {patientMeta}
+          </p>
+        )}
 
-        <div className="mt-2.5 inline-flex items-center gap-2 rounded-full border border-border bg-background/85 px-3 py-1 text-[11px] text-foreground">
+        <div
+          className={cn(
+            "mt-3 inline-flex items-center gap-2 rounded-full border border-border bg-background/85 text-foreground",
+            size === "lg" ? "px-4 py-1.5 text-xs" : "px-3 py-1 text-[11px]"
+          )}
+        >
           <span
             className={cn(
               "h-1.5 w-1.5 rounded-full",

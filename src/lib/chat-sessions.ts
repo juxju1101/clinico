@@ -3,6 +3,15 @@ import type { EmotionState } from "@/types/patient";
 
 export type ChatSessionStatus = "in_progress" | "completed";
 
+export interface SessionPerformanceMetrics {
+  overallPct: number;
+  historyCompletenessPct: number;
+  rapportEmpathyPct: number;
+  questionStructurePct: number;
+  redFlagRecognitionPct: number;
+  nextStepManagementPct: number;
+}
+
 export interface StoredChatSession {
   id: string;
   roleId: string;
@@ -13,12 +22,20 @@ export interface StoredChatSession {
   status: ChatSessionStatus;
   elapsedSeconds: number;
   updatedAt: string;
+  startedAt?: string; // ISO date YYYY-MM-DD
+  completedAt?: string; // ISO date YYYY-MM-DD
   emotion: EmotionState;
   messages: ChatBubbleItem[];
+  metrics?: SessionPerformanceMetrics;
 }
 
 const STORAGE_KEY = "avelios-chat-sessions-v1";
 const SESSIONS_EVENT = "avelios-chat-sessions-change";
+
+function recentIsoDate(daysAgo: number): string {
+  const date = new Date(Date.now() - daysAgo * 86_400_000);
+  return date.toISOString().slice(0, 10);
+}
 
 export const DEFAULT_CHAT_SESSIONS: StoredChatSession[] = [
   {
@@ -31,6 +48,7 @@ export const DEFAULT_CHAT_SESSIONS: StoredChatSession[] = [
     status: "in_progress",
     elapsedSeconds: 135,
     updatedAt: "12m ago",
+    startedAt: "2026-11-27",
     emotion: "neutral",
     messages: [
       {
@@ -60,6 +78,7 @@ export const DEFAULT_CHAT_SESSIONS: StoredChatSession[] = [
     status: "in_progress",
     elapsedSeconds: 98,
     updatedAt: "1h ago",
+    startedAt: "2026-11-26",
     emotion: "in_pain",
     messages: [
       {
@@ -88,8 +107,18 @@ export const DEFAULT_CHAT_SESSIONS: StoredChatSession[] = [
     difficulty: 7,
     status: "completed",
     elapsedSeconds: 372,
-    updatedAt: "Yesterday",
+    updatedAt: "Today",
+    startedAt: "2026-11-27",
+    completedAt: "2026-11-27",
     emotion: "anxious",
+    metrics: {
+      overallPct: 88,
+      historyCompletenessPct: 86,
+      rapportEmpathyPct: 91,
+      questionStructurePct: 84,
+      redFlagRecognitionPct: 94,
+      nextStepManagementPct: 85,
+    },
     messages: [
       {
         id: "f1",
@@ -122,8 +151,18 @@ export const DEFAULT_CHAT_SESSIONS: StoredChatSession[] = [
     difficulty: 6,
     status: "completed",
     elapsedSeconds: 348,
-    updatedAt: "2d ago",
+    updatedAt: "Yesterday",
+    startedAt: "2026-11-26",
+    completedAt: "2026-11-26",
     emotion: "cooperative",
+    metrics: {
+      overallPct: 82,
+      historyCompletenessPct: 80,
+      rapportEmpathyPct: 87,
+      questionStructurePct: 81,
+      redFlagRecognitionPct: 84,
+      nextStepManagementPct: 78,
+    },
     messages: [
       {
         id: "a1",
@@ -142,9 +181,71 @@ export const DEFAULT_CHAT_SESSIONS: StoredChatSession[] = [
       },
     ],
   },
+  {
+    id: "seed-clara-completed",
+    roleId: "psychiatrist",
+    roleName: "Psychiatrist",
+    patientName: "Clara Hoffmann",
+    patientMeta: "29y · Architect",
+    difficulty: 5,
+    status: "completed",
+    elapsedSeconds: 295,
+    updatedAt: "2d ago",
+    startedAt: "2026-11-24",
+    completedAt: "2026-11-25",
+    emotion: "relieved",
+    metrics: {
+      overallPct: 91,
+      historyCompletenessPct: 89,
+      rapportEmpathyPct: 95,
+      questionStructurePct: 90,
+      redFlagRecognitionPct: 88,
+      nextStepManagementPct: 92,
+    },
+    messages: [
+      {
+        id: "c1",
+        speaker: "patient",
+        text: "Thanks for making time. I haven't slept more than three or four hours a night for months—my head just won't switch off.",
+      },
+      {
+        id: "c2",
+        speaker: "doctor",
+        text: "That sounds exhausting. What tends to go through your mind at night, and how has this affected your energy or mood during the day?",
+      },
+      {
+        id: "c3",
+        speaker: "patient",
+        text: "Mostly deadlines and fear of falling behind. I feel drained all afternoon, though I've still been forcing myself to go to work.",
+      },
+    ],
+  },
 ];
 
 let cachedSessions: StoredChatSession[] | null = null;
+
+function withCurrentStreakSeeds(
+  sessions: StoredChatSession[]
+): StoredChatSession[] {
+  const offsetMap: Record<string, { started: number; completed?: number }> = {
+    "seed-marcus-in-progress": { started: 0 },
+    "seed-lukas-in-progress": { started: 1 },
+    "seed-frank-completed": { started: 0, completed: 0 },
+    "seed-arthur-completed": { started: 1, completed: 1 },
+    "seed-clara-completed": { started: 3, completed: 2 },
+  };
+  return sessions.map((s) => {
+    const entry = offsetMap[s.id];
+    if (!entry) return s;
+    return {
+      ...s,
+      startedAt: recentIsoDate(entry.started),
+      ...(typeof entry.completed === "number"
+        ? { completedAt: recentIsoDate(entry.completed) }
+        : {}),
+    };
+  });
+}
 
 function readFromStorage(): StoredChatSession[] {
   if (typeof window === "undefined") {
@@ -156,10 +257,10 @@ function readFromStorage(): StoredChatSession[] {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      cachedSessions = DEFAULT_CHAT_SESSIONS;
+      cachedSessions = withCurrentStreakSeeds(DEFAULT_CHAT_SESSIONS);
       window.localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify(DEFAULT_CHAT_SESSIONS)
+        JSON.stringify(cachedSessions)
       );
       return cachedSessions;
     }
@@ -171,7 +272,7 @@ function readFromStorage(): StoredChatSession[] {
   } catch {
     // Fall back to default sessions
   }
-  cachedSessions = DEFAULT_CHAT_SESSIONS;
+  cachedSessions = withCurrentStreakSeeds(DEFAULT_CHAT_SESSIONS);
   return cachedSessions;
 }
 

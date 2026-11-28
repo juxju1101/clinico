@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { EmotionState } from "@/types/patient";
 
 export type AvatarRendererKind = "2d" | "3d";
@@ -19,5 +20,7 @@ export interface AvatarViewportProps {
   patientMeta?: string;
   audioEnabled?: boolean;
   onToggleAudio?: () => void;
+  topActions?: ReactNode;
+  size?: "md" | "lg";
   className?: string;
 }

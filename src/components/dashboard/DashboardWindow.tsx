@@ -3,7 +3,6 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { ChevronRight, History } from "lucide-react";
-import { cn } from "@/lib/utils";
 import {
   getChatSessionsServerSnapshot,
   getChatSessionsSnapshot,
@@ -11,7 +10,6 @@ import {
   type StoredChatSession,
 } from "@/lib/chat-sessions";
 import {
-  DIFFICULTY_TIERS,
   PRACTITIONER_ROLES,
   getDifficultySummary,
   type PractitionerRole,
@@ -211,45 +209,11 @@ export function DashboardWindow() {
               </div>
             </Panel>
 
-            <div className="space-y-3">
-              <span className="text-sm font-medium text-foreground">
-                Difficulty Level
-              </span>
-
-              <div className="grid grid-cols-3 gap-2">
-                {DIFFICULTY_TIERS.map((tier) => {
-                  const isActive =
-                    (tier.id === "easy" && difficulty <= 3) ||
-                    (tier.id === "medium" &&
-                      difficulty >= 4 &&
-                      difficulty <= 7) ||
-                    (tier.id === "hard" && difficulty >= 8);
-                  return (
-                    <button
-                      key={tier.id}
-                      type="button"
-                      onClick={() => setDifficulty(tier.level)}
-                      className={cn(
-                        "rounded-xl border px-2.5 py-2.5 text-center transition-colors",
-                        isActive
-                          ? "border-primary bg-surface-elevated text-foreground shadow-subtle"
-                          : "border-border bg-surface text-muted hover:border-border-strong hover:text-foreground"
-                      )}
-                    >
-                      <div className="text-xs font-medium">{tier.label}</div>
-                      <div className="mt-0.5 font-mono text-[11px] text-secondary">
-                        Lv. {tier.level}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
             <DifficultySlider
-              label="Fine-tune intensity"
+              label="Difficulty Level"
               value={difficulty}
               onChange={setDifficulty}
+              showPresets
               helperText={getDifficultySummary(difficulty)}
             />
           </div>

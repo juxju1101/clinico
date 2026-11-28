@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
@@ -39,6 +39,7 @@ export interface MobileFrameHeaderProps {
   onBack?: () => void;
   center?: ReactNode;
   right?: ReactNode;
+  showProfileButton?: boolean;
   showThemeToggle?: boolean;
   className?: string;
 }
@@ -50,6 +51,7 @@ export function MobileFrameHeader({
   onBack,
   center,
   right,
+  showProfileButton = true,
   showThemeToggle = true,
   className,
 }: MobileFrameHeaderProps) {
@@ -90,8 +92,18 @@ export function MobileFrameHeader({
 
       {center && <div className="flex items-center">{center}</div>}
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5">
         {right}
+        {showProfileButton && (
+          <Link
+            href="/profile"
+            aria-label="Open your profile"
+            title="Profile"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface text-foreground transition-colors hover:border-primary hover:text-primary"
+          >
+            <User className="h-3.5 w-3.5 text-primary" />
+          </Link>
+        )}
         {showThemeToggle && <ThemeToggle />}
       </div>
     </header>
