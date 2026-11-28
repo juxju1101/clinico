@@ -47,6 +47,8 @@ export function DesktopPatientSessionView() {
     setDraftText,
     interimVoiceText,
     isListening,
+    isMicMuted,
+    isVoiceConnecting,
     isThinking,
     isSpeaking,
     audioEnabled,
@@ -372,6 +374,10 @@ export function DesktopPatientSessionView() {
               onSendText={() => void sendMessage(draftText, "write")}
               isListening={isListening}
               onToggleListening={toggleVoiceRecording}
+              isMuted={isMicMuted}
+              isConnecting={isVoiceConnecting}
+              audioEnabled={audioEnabled}
+              onToggleAudio={handleToggleAudio}
               isBusy={isThinking}
               voiceHint={voiceError}
               size="lg"

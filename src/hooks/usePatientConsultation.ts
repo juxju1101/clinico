@@ -1381,6 +1381,7 @@ export function usePatientConsultation() {
     setDraftText,
     interimVoiceText,
     isListening,
+    isMicMuted: clinicalSession.isMuted,
     isThinking,
     isSpeaking,
     audioEnabled,
