@@ -130,18 +130,11 @@ export function useCoachHint(options: UseCoachHintOptions): UseCoachHintReturn {
       setError(null);
 
       const latest = latestInputsRef.current;
-      const historyTopics = [...latest.history]
-        .reverse()
-        .map((entry) => entry.targetTopic)
-        .filter((t): t is string => Boolean(t && t.trim()));
-      const combinedShown = Array.from(
-        new Set([...shownTopicsRef.current, ...historyTopics])
-      );
       const mergedPreviousTopics =
         override?.previousHintTopics ??
         (latest.previousHintTopics
-          ? [...latest.previousHintTopics, ...combinedShown]
-          : combinedShown);
+          ? [...latest.previousHintTopics, ...shownTopicsRef.current]
+          : [...shownTopicsRef.current]);
 
       const payload: CoachHintRequest = {
         transcript: override?.transcript ?? latest.transcript,

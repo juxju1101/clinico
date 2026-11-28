@@ -345,6 +345,18 @@ describe("In-session fact discovery tightening", () => {
       isQuoteVerifiedInPostInquiryTurn("my chest feels tight", transcript),
       true
     );
+    // Mid-word substring match -> rejected ("pain" inside "painted")
+    const paintedTranscript = [
+      { speaker: "student", text: "What brings you in today?" },
+      {
+        speaker: "patient",
+        text: "I freshly painted my porch chair yesterday.",
+      },
+    ];
+    assert.equal(
+      isQuoteVerifiedInPostInquiryTurn("pain", paintedTranscript),
+      false
+    );
   });
 
   test("POST /api/engine/extract-facts accepts fallback facts, skips turn-0 greetings, and avoids false positives", async () => {

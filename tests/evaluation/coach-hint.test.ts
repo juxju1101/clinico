@@ -180,6 +180,45 @@ describe("Gender-aware, finding-directed coach hints", () => {
     assert.equal(new Set(seen).size, 3);
   });
 
+  test("selectNextHintTarget cycles cleanly across multiple full rounds ([T1, T2] -> T1 -> T2 -> T1 -> T2)", () => {
+    const twoFindings: CoachHintFact[] = [
+      {
+        id: "f-redflag",
+        category: "red_flag",
+        label: "Pain radiates to jaw",
+        isCritical: true,
+        finding: "present",
+        topics: ["radiation"],
+      },
+      {
+        id: "f-meds",
+        category: "medications",
+        label: "Stopped lisinopril",
+        isCritical: false,
+        finding: "present",
+        topics: ["medications"],
+      },
+    ];
+    const ranked = selectRankedUnrevealedFindings(twoFindings, []);
+    const history: string[] = [];
+    const sequence: string[] = [];
+
+    for (let i = 0; i < 4; i++) {
+      const target = selectNextHintTarget(ranked, history);
+      assert.ok(target);
+      const topic = deriveFactTopicLabel(target);
+      sequence.push(topic);
+      history.push(topic);
+    }
+
+    assert.deepEqual(sequence, [
+      "Radiation & Red-Flag Symptoms",
+      "Medications & Adherence",
+      "Radiation & Red-Flag Symptoms",
+      "Medications & Adherence",
+    ]);
+  });
+
   test("returns all-discovered wrap-up hint when 0 unrevealed findings remain", () => {
     const allIds = CASE_FACTS_NO_FAMILY_HISTORY.map((f) => f.id);
     const ranked = selectRankedUnrevealedFindings(

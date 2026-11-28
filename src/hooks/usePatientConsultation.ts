@@ -1373,6 +1373,9 @@ export function usePatientConsultation() {
       setSessionRevision((r) => r + 1);
 
       const todayIso = new Date().toISOString().slice(0, 10);
+      factExtractSeqRef.current += 1;
+      factExtractAbortRef.current?.abort();
+      factExtractAbortRef.current = null;
       revealedFactIdsRef.current = [];
       elapsedSecondsRef.current = 0;
       statusRef.current = "in_progress";
@@ -1424,6 +1427,9 @@ export function usePatientConsultation() {
 
   const handleDeleteSession = useCallback(() => {
     deletedRef.current = true;
+    factExtractSeqRef.current += 1;
+    factExtractAbortRef.current?.abort();
+    factExtractAbortRef.current = null;
     void endClinicalSession().catch(() => {});
     deleteChatSession(sessionId);
     router.push("/");

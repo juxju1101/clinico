@@ -667,12 +667,6 @@ export function isQuoteVerifiedInPostInquiryTurn(
   quote: string,
   transcript: DiscoveryTranscriptTurn[]
 ): boolean {
-  const rawLower = quote
-    .trim()
-    .replace(/^[“"']+|[”"']+$/g, "")
-    .replace(/[.…]+$/g, "")
-    .trim()
-    .toLowerCase();
   const cleanQuote = normalizeForQuoteMatch(quote);
   if (!cleanQuote) return false;
 
@@ -687,14 +681,10 @@ export function isQuoteVerifiedInPostInquiryTurn(
     }
 
     if (turn.speaker === "patient" && seenInquiry) {
-      const turnLower = turn.text.toLowerCase();
       const cleanTurn = normalizeForQuoteMatch(turn.text);
       if (cleanQuote.length < 3) {
         if (cleanTurn === cleanQuote) return true;
         continue;
-      }
-      if (rawLower.length >= 4 && turnLower.includes(rawLower)) {
-        return true;
       }
       if (hasPhraseAtWordBoundary(cleanTurn, cleanQuote)) {
         return true;
