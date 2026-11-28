@@ -17,12 +17,15 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { deleteChatSession, resetChatSession } from "@/lib/chat-sessions";
-import { getPerformanceTier } from "@/lib/profile-stats";
-import { useProfileStats } from "@/hooks/useProfileStats";
+import { getPerformanceTier, resolveSessionMetrics } from "@/lib/profile-stats";
+import {
+  useProfileStats,
+  type UseProfileStatsResult,
+} from "@/hooks/useProfileStats";
 import { ProfileCard } from "@/components/profile/ProfileCard";
 import {
-  ActivityCalendar,
   Button,
+  CollapsiblePanel,
   DesktopFrame,
   DesktopHeader,
   LidarDotMatrix,
@@ -35,6 +38,19 @@ import {
 
 type ProfileDrawer = "score" | "consultations" | null;
 
+export interface DesktopProfileExpandedSections {
+  strengths?: boolean;
+  focusAreas?: boolean;
+  patientArchive?: boolean;
+}
+
+export interface DesktopProfileContentProps {
+  stats: UseProfileStatsResult;
+  onRestartSession: (sessionId: string) => void;
+  onDeleteSession: (sessionId: string) => void;
+  defaultExpandedSections?: DesktopProfileExpandedSections;
+}
+
 function formatDuration(seconds: number): string {
   const mins = Math.floor(seconds / 60);
   const secs = Math.max(0, Math.floor(seconds % 60));
@@ -44,11 +60,35 @@ function formatDuration(seconds: number): string {
 export function DesktopProfileView() {
   const router = useRouter();
   const stats = useProfileStats();
+
+  return (
+    <DesktopProfileContent
+      stats={stats}
+      onRestartSession={(sessionId) => {
+        resetChatSession(sessionId);
+        router.push(`/patient?sessionId=${encodeURIComponent(sessionId)}`);
+      }}
+      onDeleteSession={(sessionId) => {
+        deleteChatSession(sessionId);
+      }}
+    />
+  );
+}
+
+export function DesktopProfileContent({
+  stats,
+  onRestartSession,
+  onDeleteSession,
+  defaultExpandedSections,
+}: DesktopProfileContentProps) {
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(
     null
   );
   const [activeDrawer, setActiveDrawer] = useState<ProfileDrawer>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [archiveConfirmDeleteId, setArchiveConfirmDeleteId] = useState<
+    string | null
+  >(null);
 
   const activeSession = useMemo(() => {
     if (stats.completedSessions.length === 0) return undefined;
@@ -234,32 +274,33 @@ export function DesktopProfileView() {
           />
         </section>
 
-        {/* Row 2b: Aggregated Strengths (Skills You Have) vs Focus Areas (Skills to Work On) */}
+        {/* Row 2b: Aggregated Strengths vs Focus Areas (Collapsed by Default) */}
         <section
           aria-label="Recurring clinical strengths and focus areas"
-          className="grid grid-cols-1 gap-4 lg:grid-cols-2"
+          className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2"
         >
-          <ViewfinderFrame className="flex flex-col border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
-            <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
-              <div className="flex items-center gap-2.5">
-                <CheckCircle2 className="h-4 w-4 text-[var(--accent-primary)]" />
-                <h2 className="text-base font-semibold tracking-[-0.03em] text-[var(--text-primary)]">
-                  Strengths — Skills You Have
-                </h2>
-              </div>
-              <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-2.5 py-0.5 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+          <CollapsiblePanel
+            defaultOpen={defaultExpandedSections?.strengths ?? false}
+            eyebrow="Skills Telemetry"
+            title="Strengths"
+            badge={
+              <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 py-0.5 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
                 {stats.topStrengths.length} recurring
               </span>
-            </div>
-
-            <div className="flex-1 divide-y divide-[var(--border-hairline)] px-5 py-2">
-              {stats.topStrengths.length === 0 ? (
-                <p className="py-4 text-xs text-[var(--text-muted)]">
-                  Complete consultations to track recurring clinical strengths.
-                </p>
-              ) : (
-                stats.topStrengths.map((item) => (
-                  <div key={item.skill} className="space-y-1 py-3">
+            }
+            className="bg-[var(--bg-canvas)]"
+          >
+            {stats.topStrengths.length === 0 ? (
+              <p className="text-xs text-[var(--text-muted)]">
+                Complete consultations to track recurring clinical strengths.
+              </p>
+            ) : (
+              <div className="divide-y divide-[var(--border-hairline)]">
+                {stats.topStrengths.map((item) => (
+                  <div
+                    key={item.skill}
+                    className="space-y-1 py-3 first:pt-0 last:pb-0"
+                  >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[13px] font-medium text-[var(--text-primary)]">
                         {item.skill}
@@ -274,33 +315,34 @@ export function DesktopProfileView() {
                       </p>
                     )}
                   </div>
-                ))
-              )}
-            </div>
-          </ViewfinderFrame>
-
-          <ViewfinderFrame className="flex flex-col border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
-            <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
-              <div className="flex items-center gap-2.5">
-                <ShieldAlert className="h-4 w-4 text-[var(--accent-secondary)]" />
-                <h2 className="text-base font-semibold tracking-[-0.03em] text-[var(--text-primary)]">
-                  Focus Areas — Skills to Work On
-                </h2>
+                ))}
               </div>
-              <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-2.5 py-0.5 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+            )}
+          </CollapsiblePanel>
+
+          <CollapsiblePanel
+            defaultOpen={defaultExpandedSections?.focusAreas ?? false}
+            eyebrow="Skills Telemetry"
+            title="Focus Areas"
+            badge={
+              <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 py-0.5 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
                 {stats.topFocusAreas.length} active
               </span>
-            </div>
-
-            <div className="flex-1 divide-y divide-[var(--border-hairline)] px-5 py-2">
-              {stats.topFocusAreas.length === 0 ? (
-                <p className="py-4 text-xs text-[var(--text-muted)]">
-                  Complete consultations to surface targeted areas for
-                  improvement.
-                </p>
-              ) : (
-                stats.topFocusAreas.map((item) => (
-                  <div key={item.skill} className="space-y-1 py-3">
+            }
+            className="bg-[var(--bg-canvas)]"
+          >
+            {stats.topFocusAreas.length === 0 ? (
+              <p className="text-xs text-[var(--text-muted)]">
+                Complete consultations to surface targeted areas for
+                improvement.
+              </p>
+            ) : (
+              <div className="divide-y divide-[var(--border-hairline)]">
+                {stats.topFocusAreas.map((item) => (
+                  <div
+                    key={item.skill}
+                    className="space-y-1 py-3 first:pt-0 last:pb-0"
+                  >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[13px] font-medium text-[var(--text-primary)]">
                         {item.skill}
@@ -331,69 +373,171 @@ export function DesktopProfileView() {
                       </p>
                     )}
                   </div>
-                ))
+                ))}
+              </div>
+            )}
+          </CollapsiblePanel>
+        </section>
+
+        {/* Row 3: Specialty Breakdown (Expanded) */}
+        <section aria-label="Specialty breakdown">
+          <ViewfinderFrame className="flex flex-col border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
+              <div className="flex items-center gap-2.5">
+                <TrendingUp className="h-4 w-4 text-[var(--accent-secondary)]" />
+                <h2 className="text-base font-semibold tracking-[-0.03em] text-[var(--text-primary)]">
+                  Specialty Breakdown
+                </h2>
+              </div>
+              <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-2.5 py-0.5 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+                {stats.specialtyStats.length} Departments
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-x-8 gap-y-3.5 px-5 py-4 md:grid-cols-2">
+              {stats.specialtyStats.map(
+                ({ role, completedCount, averagePct }) => {
+                  const Icon = role.icon;
+                  return (
+                    <div key={role.id} className="flex items-center gap-3">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] text-[var(--accent-primary)]">
+                        <Icon className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <ProgressBar
+                          label={role.name}
+                          sublabel={
+                            completedCount > 0
+                              ? `${completedCount} case${completedCount === 1 ? "" : "s"}`
+                              : "Not yet practiced"
+                          }
+                          percentage={averagePct}
+                          tone={completedCount > 0 ? "primary" : "secondary"}
+                          size="sm"
+                        />
+                      </div>
+                    </div>
+                  );
+                }
               )}
             </div>
           </ViewfinderFrame>
         </section>
 
-        {/* Row 3: Specialty Breakdown (Left 5/12) + Activity Calendar (Right 7/12) */}
-        <section
-          aria-label="Specialty breakdown and activity calendar"
-          className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12"
+        {/* Row 4: Patient Archive (All Consultations, Collapsed by Default) */}
+        <CollapsiblePanel
+          defaultOpen={defaultExpandedSections?.patientArchive ?? false}
+          eyebrow="Consultation Records"
+          title="Patient Archive"
+          badge={
+            <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 py-0.5 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+              {stats.sessions.length}
+            </span>
+          }
+          className="bg-[var(--bg-canvas)]"
         >
-          <div className="flex flex-col lg:col-span-5">
-            <ViewfinderFrame className="flex h-full flex-col border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
-              <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
-                <div className="flex items-center gap-2.5">
-                  <TrendingUp className="h-4 w-4 text-[var(--accent-secondary)]" />
-                  <h2 className="text-base font-semibold tracking-[-0.03em] text-[var(--text-primary)]">
-                    Specialty Breakdown
-                  </h2>
-                </div>
-                <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-2.5 py-0.5 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
-                  {stats.specialtyStats.length} Departments
-                </span>
-              </div>
+          {stats.sessions.length === 0 ? (
+            <p className="text-xs text-[var(--text-muted)]">
+              No consultation sessions recorded yet.
+            </p>
+          ) : (
+            <ul className="divide-y divide-[var(--border-hairline)]">
+              {stats.sessions.map((session) => {
+                const isCompleted = session.status === "completed";
+                const scorePct = isCompleted
+                  ? resolveSessionMetrics(session).overallPct
+                  : null;
+                const primaryHref = isCompleted
+                  ? `/results?sessionId=${encodeURIComponent(session.id)}`
+                  : `/patient?sessionId=${encodeURIComponent(session.id)}`;
 
-              <div className="flex flex-1 flex-col justify-between gap-3 px-5 py-4">
-                {stats.specialtyStats.map(
-                  ({ role, completedCount, averagePct }) => {
-                    const Icon = role.icon;
-                    return (
-                      <div key={role.id} className="flex items-center gap-3">
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] text-[var(--accent-primary)]">
-                          <Icon className="h-4 w-4" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <ProgressBar
-                            label={role.name}
-                            sublabel={
-                              completedCount > 0
-                                ? `${completedCount} case${completedCount === 1 ? "" : "s"}`
-                                : "Not yet practiced"
-                            }
-                            percentage={averagePct}
-                            tone={completedCount > 0 ? "primary" : "secondary"}
-                            size="sm"
-                          />
-                        </div>
+                return (
+                  <li
+                    key={session.id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-[13px] font-medium text-[var(--text-primary)]">
+                          {session.patientName}
+                        </span>
+                        <span className="rounded-none border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
+                          {session.roleName} · Lv.{session.difficulty}
+                        </span>
+                        {isCompleted && scorePct !== null ? (
+                          <span className="rounded-full border border-[var(--accent-primary)]/45 bg-[var(--accent-primary-soft)] px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-[var(--accent-primary)]">
+                            Completed · {scorePct}%
+                          </span>
+                        ) : (
+                          <span className="rounded-full border border-[var(--accent-secondary)]/45 bg-[var(--bg-surface-elevated)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--accent-secondary)]">
+                            In Progress
+                          </span>
+                        )}
                       </div>
-                    );
-                  }
-                )}
-              </div>
-            </ViewfinderFrame>
-          </div>
+                      <div className="mt-1 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+                        {session.completedAt ?? session.updatedAt} ·{" "}
+                        {formatDuration(session.elapsedSeconds)}
+                      </div>
+                    </div>
 
-          <div className="flex flex-col lg:col-span-7">
-            <ActivityCalendar
-              sessions={stats.sessions}
-              referenceIsoDate={stats.referenceIsoDate}
-              className="h-full"
-            />
-          </div>
-        </section>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Link
+                        href={primaryHref}
+                        className="inline-flex items-center rounded-full border border-[var(--border-input)] px-3 py-1 font-mono text-[11px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+                      >
+                        {isCompleted ? "View Grading" : "Open"}
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => onRestartSession(session.id)}
+                        title="Restart session"
+                        aria-label={`Restart ${session.patientName}`}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-input)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                      </button>
+                      {archiveConfirmDeleteId === session.id ? (
+                        <div className="inline-flex h-7 items-center gap-1 rounded-full border border-rose-500/60 bg-[var(--bg-surface-elevated)] px-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDeleteSession(session.id);
+                              setArchiveConfirmDeleteId(null);
+                              if (selectedSessionId === session.id) {
+                                setSelectedSessionId(null);
+                              }
+                            }}
+                            className="font-mono text-[10px] font-medium text-rose-400 hover:text-rose-300"
+                          >
+                            Delete?
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setArchiveConfirmDeleteId(null)}
+                            aria-label="Cancel delete"
+                            className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                          >
+                            <X className="h-2.5 w-2.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setArchiveConfirmDeleteId(session.id)}
+                          title="Delete session"
+                          aria-label={`Delete ${session.patientName}`}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-input)] text-[var(--text-secondary)] transition-colors hover:border-rose-500/60 hover:text-rose-400"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </CollapsiblePanel>
       </main>
 
       {/* Slide-Over Drawer: Overall Clinical Score */}
@@ -532,12 +676,7 @@ export function DesktopProfileView() {
                           </span>
                           <button
                             type="button"
-                            onClick={() => {
-                              resetChatSession(session.id);
-                              router.push(
-                                `/patient?sessionId=${encodeURIComponent(session.id)}`
-                              );
-                            }}
+                            onClick={() => onRestartSession(session.id)}
                             title="Restart with same patient"
                             aria-label={`Restart ${session.patientName}`}
                             className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border-input)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
@@ -549,7 +688,7 @@ export function DesktopProfileView() {
                               <button
                                 type="button"
                                 onClick={() => {
-                                  deleteChatSession(session.id);
+                                  onDeleteSession(session.id);
                                   setConfirmDeleteId(null);
                                   if (selectedSessionId === session.id) {
                                     setSelectedSessionId(null);
