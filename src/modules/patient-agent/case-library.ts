@@ -97,7 +97,8 @@ export async function generateSessionCase(
   input: unknown,
   env: Env = process.env
 ): Promise<SessionCase | { error: string; issues?: { path: string; message: string }[] }> {
-  const request = validateGenerationRequest({ ...(input as object), mode: "student" });
+  // Student mode unless "teacher" is asked for; teacher-only fields are rejected in student mode.
+  const request = validateGenerationRequest({ mode: "student", ...(input as object) });
   if (!request.ok) return { error: "invalid preferences", issues: request.issues };
 
   const llm = createLlmFromEnv(env);

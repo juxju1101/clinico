@@ -5,6 +5,14 @@ import { ClinicalBadge, SectionMicroLabel } from "@/components/avelios/AveliosPr
 import type { CaseListEntry, SessionCase } from "@/modules/patient-agent/case-library";
 
 const DEPARTMENTS = ["", "ER", "GP", "specialist"] as const;
+const SEXES = ["", "female", "male", "intersex"] as const;
+const RELATIONSHIPS = ["", "self", "parent", "caregiver", "guardian", "spouse_partner", "sibling", "other"] as const;
+
+/** "a, b ; c" -> ["a", "b", "c"] style lists; empty -> undefined. */
+const list = (text: string, separator: string) => {
+  const items = text.split(separator).map((t) => t.trim()).filter(Boolean);
+  return items.length > 0 ? items : undefined;
+};
 
 /**
  * B4.2 dev control: load a saved patient case or generate a new one, through
@@ -25,6 +33,16 @@ export function PatientEnginePanel({
   const [selectedKey, setSelectedKey] = useState("");
   const [department, setDepartment] = useState<(typeof DEPARTMENTS)[number]>("");
   const [difficulty, setDifficulty] = useState("");
+  const [mode, setMode] = useState<"student" | "teacher">("student");
+  const [age, setAge] = useState("");
+  const [sex, setSex] = useState<(typeof SEXES)[number]>("");
+  const [behaviours, setBehaviours] = useState("");
+  const [condition, setCondition] = useState("");
+  const [symptoms, setSymptoms] = useState("");
+  const [history, setHistory] = useState("");
+  const [objectives, setObjectives] = useState("");
+  const [relationship, setRelationship] = useState<(typeof RELATIONSHIPS)[number]>("");
+  const [instructions, setInstructions] = useState("");
   const [busy, setBusy] = useState<"" | "load" | "generate">("");
   const [error, setError] = useState<string | null>(null);
   // Only the latest request may apply its result (no stale loads after a quicker one).
@@ -61,8 +79,22 @@ export function PatientEnginePanel({
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
+                mode,
                 ...(department ? { department } : {}),
                 ...(difficulty ? { difficulty: Number(difficulty) } : {}),
+                ...(age ? { age: Number(age) } : {}),
+                ...(sex ? { sex } : {}),
+                ...(list(behaviours, ",") ? { behaviours: list(behaviours, ",") } : {}),
+                ...(mode === "teacher"
+                  ? {
+                      ...(condition.trim() ? { condition: condition.trim() } : {}),
+                      ...(list(symptoms, ";") ? { symptoms: list(symptoms, ";") } : {}),
+                      ...(list(history, ";") ? { history: list(history, ";") } : {}),
+                      ...(list(objectives, ";") ? { learningObjectives: list(objectives, ";") } : {}),
+                      ...(relationship ? { intervieweeRelationship: relationship } : {}),
+                      ...(instructions.trim() ? { additionalInstructions: instructions.trim() } : {}),
+                    }
+                  : {}),
               }),
             });
       const data = await res.json();
@@ -120,6 +152,26 @@ export function PatientEnginePanel({
         {busy === "load" ? "Loading..." : "Load case"}
       </button>
 
+      <div className="flex gap-1" role="radiogroup" aria-label="Generation mode">
+        {(["student", "teacher"] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            role="radio"
+            aria-checked={mode === m}
+            onClick={() => setMode(m)}
+            className="flex-1 rounded-md border px-2 py-1 text-xs font-semibold capitalize"
+            style={{
+              backgroundColor: mode === m ? "var(--av-blue)" : "var(--av-surface)",
+              borderColor: mode === m ? "var(--av-blue)" : "var(--av-border)",
+              color: mode === m ? "#FFFFFF" : "var(--av-text-muted)",
+            }}
+          >
+            {m}
+          </button>
+        ))}
+      </div>
+
       <div className="flex gap-1.5">
         <select
           aria-label="Department"
@@ -146,6 +198,100 @@ export function PatientEnginePanel({
           style={fieldStyle}
         />
       </div>
+      <div className="flex gap-1.5">
+        <input
+          aria-label="Patient age"
+          type="number"
+          min={0}
+          max={120}
+          placeholder="Age"
+          value={age}
+          onChange={(e) => setAge(e.target.value)}
+          className="h-8 w-16 rounded-md border px-2 text-xs"
+          style={fieldStyle}
+        />
+        <select
+          aria-label="Patient sex"
+          value={sex}
+          onChange={(e) => setSex(e.target.value as (typeof SEXES)[number])}
+          className="h-8 flex-1 rounded-md border px-2 text-xs"
+          style={fieldStyle}
+        >
+          {SEXES.map((x) => (
+            <option key={x} value={x}>
+              {x || "Any sex"}
+            </option>
+          ))}
+        </select>
+      </div>
+      <input
+        aria-label="Behaviours"
+        placeholder="Behaviours, comma-separated (e.g. anxious, talkative)"
+        value={behaviours}
+        onChange={(e) => setBehaviours(e.target.value)}
+        className="h-8 w-full rounded-md border px-2 text-xs"
+        style={fieldStyle}
+      />
+
+      {mode === "teacher" && (
+        <div className="space-y-1.5">
+          <input
+            aria-label="Condition"
+            placeholder="Condition (e.g. community-acquired pneumonia)"
+            value={condition}
+            onChange={(e) => setCondition(e.target.value)}
+            className="h-8 w-full rounded-md border px-2 text-xs"
+            style={fieldStyle}
+          />
+          <input
+            aria-label="Symptoms"
+            placeholder="Symptoms, separated by ;"
+            value={symptoms}
+            onChange={(e) => setSymptoms(e.target.value)}
+            className="h-8 w-full rounded-md border px-2 text-xs"
+            style={fieldStyle}
+          />
+          <input
+            aria-label="History"
+            placeholder="History, separated by ;"
+            value={history}
+            onChange={(e) => setHistory(e.target.value)}
+            className="h-8 w-full rounded-md border px-2 text-xs"
+            style={fieldStyle}
+          />
+          <input
+            aria-label="Learning objectives"
+            placeholder="Learning objectives, separated by ;"
+            value={objectives}
+            onChange={(e) => setObjectives(e.target.value)}
+            className="h-8 w-full rounded-md border px-2 text-xs"
+            style={fieldStyle}
+          />
+          <select
+            aria-label="Who is interviewed"
+            value={relationship}
+            onChange={(e) => setRelationship(e.target.value as (typeof RELATIONSHIPS)[number])}
+            className="h-8 w-full rounded-md border px-2 text-xs"
+            style={fieldStyle}
+          >
+            {RELATIONSHIPS.map((r) => (
+              <option key={r} value={r}>
+                {r ? `Interviewee: ${r.replace("_", "/")}` : "Interviewee: generator decides"}
+              </option>
+            ))}
+          </select>
+          <textarea
+            aria-label="Additional instructions"
+            rows={2}
+            placeholder="Additional instructions (optional)"
+            value={instructions}
+            onChange={(e) => setInstructions(e.target.value)}
+            className="w-full resize-y rounded-md border p-2 text-xs"
+            style={fieldStyle}
+          />
+        </div>
+      )}
+
       <button
         type="button"
         disabled={disabled || busy !== ""}
