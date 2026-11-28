@@ -925,8 +925,8 @@ export function usePatientConsultation() {
       setLocalStatus("in_progress");
       resumeClinicalOutputAudio();
 
-      // Written questions use the HTTP reply stream, independently of the audio session.
-      if (via === "talk" && isLiveSessionActive) {
+      // Route both spoken and written questions through the active live session so the patient speaks their reply.
+      if (isLiveSessionActive) {
         setPendingLiveTurnCount(finalizedPatientTurnCount);
         try {
           await sendClinicalMessage(trimmed);
