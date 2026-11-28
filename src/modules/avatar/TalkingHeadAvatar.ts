@@ -146,8 +146,6 @@ export class TalkingHeadAvatar implements AvatarController {
         lightDirectColor: 0x8899cc,
       });
       registerCustomExpressions(this.head);
-    } else if (config.cameraView) {
-      this.head.setView(config.cameraView);
     }
 
     this.registeredMoods.clear();
@@ -166,6 +164,10 @@ export class TalkingHeadAvatar implements AvatarController {
     );
 
     if (this.disposed) return;
+    // Re-apply camera framing after showAvatar() so avatarHeight is computed for the loaded rig.
+    if (config.cameraView) {
+      this.head.setView(config.cameraView);
+    }
     this.currentMood = null;
     this.setMood(config.mood ?? 'neutral');
     this.scheduleNextBlink(performance.now());

@@ -265,9 +265,10 @@ export function useClinicalSession(
       neutralMapping.mood,
       neutralMapping.intensity
     );
+    avatarControllerRef.current?.setView(cameraView);
 
     setIsSwapping(false);
-  }, [voiceClearTranscript, voiceDisconnect]);
+  }, [cameraView, voiceClearTranscript, voiceDisconnect]);
 
   const swapPatient = useCallback(
     async (
@@ -303,6 +304,7 @@ export function useClinicalSession(
       );
       avatarControllerRef.current?.setMouthLevel(0);
       avatarControllerRef.current?.setMood(mapped.mood, mapped.intensity);
+      avatarControllerRef.current?.setView(cameraView);
 
       setIsSwapping(false);
 
@@ -310,7 +312,7 @@ export function useClinicalSession(
         await startSession(nextPayload);
       }
     },
-    [startSession, voiceClearTranscript, voiceDisconnect]
+    [cameraView, startSession, voiceClearTranscript, voiceDisconnect]
   );
 
   const sendMessage = useCallback(
