@@ -15,7 +15,14 @@ import {
   PcmAudioPlayer,
   TARGET_INPUT_SAMPLE_RATE,
   ZERO_AUDIO_BANDS,
+  parsePcmSampleRate,
 } from "./audioIO";
+import {
+  activatePlayAndRecordAudioSession,
+  activatePlaybackAudioSession,
+  isMobileBrowser,
+  restorePlaybackAudioSession,
+} from "./mobileAudioRouting";
 import { sanitizePatientOutput } from "./outputSanitizer";
 import { filterUserTranscript } from "./transcriptFilter";
 import {
@@ -96,11 +103,27 @@ const ENGLISH_LANGUAGE_CODE = "en-US";
 const SETUP_COMPLETE_TIMEOUT_MS = 3000;
 const SEND_TEXT_READY_TIMEOUT_MS = 8000;
 const TEXT_TURN_MIC_QUIET_MS = 180;
+const GEMINI_LIVE_TEMPERATURE = 0.5;
+
+/**
+ * Computes a deterministic 31-bit positive integer seed from session context
+ * so reconnects within the same consultation retain identical vocal sampling.
+ */
+export function computeSessionSeed(caseId?: string, voiceName?: string): number {
+  const input = `${caseId ?? "default"}:${voiceName ?? "Kore"}`;
+  let hash = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash & 0x7fffffff) || 1;
+}
 
 export class GeminiLiveAdapter implements VoiceAdapter {
   readonly provider = "gemini" as const;
 
   onTranscript?: VoiceAdapterCallbacks["onTranscript"];
+  onTranscriptRetract?: VoiceAdapterCallbacks["onTranscriptRetract"];
   onEmotion?: VoiceAdapterCallbacks["onEmotion"];
   onAudioAmplitude?: VoiceAdapterCallbacks["onAudioAmplitude"];
   onAudioBands?: VoiceAdapterCallbacks["onAudioBands"];
@@ -130,6 +153,8 @@ export class GeminiLiveAdapter implements VoiceAdapter {
   private reconnectStartedAtMs: number | null = null;
 
   private lastConfig: VoiceConnectConfig | null = null;
+  private lockedVoiceName: CuratedGeminiVoiceName | null = null;
+  private sessionSeed: number | null = null;
   private resumptionHandle: string | null = null;
   private reconnectAttempts = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -139,13 +164,16 @@ export class GeminiLiveAdapter implements VoiceAdapter {
   private setupCompleteReceived = false;
   private setupCompletePromise: Promise<void> | null = null;
   private resolveSetupComplete: (() => void) | null = null;
+  private rejectSetupWait: ((err: Error) => void) | null = null;
   private pendingConnectPromise: Promise<void> | null = null;
   private suppressMicUntilMs = 0;
   private serverModelTurnActive = false;
   private suppressInterruptedTurnAudio = false;
+  private suppressRejectedTurnResponse = false;
 
   private pendingUserTranscriptId: string | null = null;
   private pendingUserTranscriptText = "";
+  private pendingUserTranscriptEmitted = false;
   private pendingAssistantTranscriptId: string | null = null;
   private pendingAssistantTranscriptText = "";
   private readonly deps: GeminiLiveAdapterDeps;
@@ -157,6 +185,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     this.deps = deps;
     if (callbacks) {
       this.onTranscript = callbacks.onTranscript;
+      this.onTranscriptRetract = callbacks.onTranscriptRetract;
       this.onEmotion = callbacks.onEmotion;
       this.onAudioAmplitude = callbacks.onAudioAmplitude;
       this.onAudioBands = callbacks.onAudioBands;
@@ -203,6 +232,10 @@ export class GeminiLiveAdapter implements VoiceAdapter {
 
     this.manualDisconnect = false;
     this.lastConfig = config;
+    const lockedVoice = resolveGeminiVoiceForConfig(config);
+    this.lockedVoiceName = lockedVoice;
+    this._activeVoice = lockedVoice;
+    this.sessionSeed = computeSessionSeed(config.caseId, lockedVoice);
     this.resumptionHandle = null;
     this.reconnectAttempts = 0;
     this.historyTurns = config.historyTurns
@@ -215,6 +248,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     this.ttfaRecordedForTurn = false;
     this.connectStartedAtMs = performance.now();
     this.reconnectStartedAtMs = null;
+    this.suppressRejectedTurnResponse = false;
     this.onTelemetryEvent?.({
       type: "session_connect_start",
       provider: this.provider,
@@ -222,6 +256,9 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     });
     if (typeof config.initialMuted === "boolean") {
       this._isMuted = config.initialMuted;
+    }
+    if (isMobileBrowser() && this._isMuted) {
+      activatePlaybackAudioSession();
     }
 
     this.setStatus("connecting");
@@ -242,9 +279,11 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     this.setupCompleteReceived = false;
     const prevResolve = this.resolveSetupComplete;
     this.resolveSetupComplete = null;
+    this.rejectSetupWait = null;
     prevResolve?.();
-    this.setupCompletePromise = new Promise<void>((resolve) => {
+    this.setupCompletePromise = new Promise<void>((resolve, reject) => {
       this.resolveSetupComplete = resolve;
+      this.rejectSetupWait = reject;
     });
   }
 
@@ -253,7 +292,16 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     this.setupCompleteReceived = true;
     const resolve = this.resolveSetupComplete;
     this.resolveSetupComplete = null;
+    this.rejectSetupWait = null;
     resolve?.();
+  }
+
+  private failSetupWait(err: Error): void {
+    if (this.setupCompleteReceived) return;
+    const reject = this.rejectSetupWait;
+    this.resolveSetupComplete = null;
+    this.rejectSetupWait = null;
+    reject?.(err);
   }
 
   private async waitForSetupComplete(timeoutMs: number): Promise<void> {
@@ -282,6 +330,10 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     let errorReportedForSession = false;
 
     try {
+      if (isMobileBrowser() && this._isMuted) {
+        activatePlaybackAudioSession();
+      }
+
       if (!this.audioPlayer) {
         const player = new PcmAudioPlayer(
           (amplitude) => {
@@ -318,6 +370,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
             `Failed to fetch Gemini ephemeral token (HTTP ${tokenRes.status}).`
         );
       }
+      const apiKey = tokenJson.token;
 
       const model = tokenJson.model?.trim() || DEFAULT_GEMINI_LIVE_MODEL;
       this._activeModel = model;
@@ -333,8 +386,15 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         httpOptions: { apiVersion: "v1alpha" },
       });
 
-      const voiceName = resolveGeminiVoiceForConfig(config);
+      // Lock voiceName and seed once per session so reconnects never drift voices
+      const voiceName =
+        this.lockedVoiceName ?? resolveGeminiVoiceForConfig(config);
+      this.lockedVoiceName = voiceName;
       this._activeVoice = voiceName;
+      const sessionSeed =
+        this.sessionSeed ?? computeSessionSeed(config.caseId, voiceName);
+      this.sessionSeed = sessionSeed;
+
       let systemPrompt = enrichSystemPromptWithEmotionTool(config.systemPrompt);
       if (
         (options.includeHistoryFallback || !options.isReconnect) &&
@@ -356,8 +416,21 @@ export class GeminiLiveAdapter implements VoiceAdapter {
           )
         : ANAMNESIS_SILENCE_DURATION_MS;
 
-      const liveConfig = {
+      const buildLiveConfig = (includeExtendedConfig: boolean) => ({
         responseModalities: [Modality.AUDIO],
+        ...(includeExtendedConfig
+          ? {
+              temperature: GEMINI_LIVE_TEMPERATURE,
+              seed: sessionSeed,
+              enableAffectiveDialog: false,
+              proactivity: {
+                proactiveAudio: true,
+              },
+              contextWindowCompression: {
+                slidingWindow: {},
+              },
+            }
+          : {}),
         systemInstruction: {
           parts: [{ text: systemPrompt }],
         },
@@ -412,81 +485,130 @@ export class GeminiLiveAdapter implements VoiceAdapter {
             ],
           },
         ],
-      };
+      });
 
-      const liveCallbacks = {
-        onmessage: (message: LiveServerMessage) => {
-          if (seq !== this.connectSeq) return;
-          this.handleServerMessage(seq, message);
-        },
-        onerror: (event: { message?: string }) => {
-          if (seq !== this.connectSeq || this.manualDisconnect) return;
-          if (!setupCompleted) return;
-          errorReportedForSession = true;
-          const err = new Error(
-            event?.message || "Gemini Live WebSocket error."
-          );
-          this.onError?.(err);
-          this.onTelemetryEvent?.({
-            type: "session_error",
-            provider: this.provider,
-            message: err.message,
-          });
-        },
-        onclose: (event: { code?: number; reason?: string }) => {
-          if (seq !== this.connectSeq || this.manualDisconnect) return;
-          if (!setupCompleted) return;
-          const reason = event?.reason || "Unexpected closure";
-          const code = event?.code;
-          if (
-            this.lastConfig &&
-            this.reconnectAttempts < RECONNECT_DELAYS_MS.length
-          ) {
-            this.scheduleReconnect(seq, code, reason);
-            return;
-          }
-          if (
-            !errorReportedForSession &&
-            code &&
-            code !== 1000 &&
-            code !== 1005
-          ) {
-            errorReportedForSession = true;
-            this.onError?.(
-              new Error(`Gemini Live connection closed (${code}): ${reason}`)
+      const attemptLiveConnect = async (
+        includeExtendedConfig: boolean
+      ): Promise<Session> => {
+        setupCompleted = false;
+        let preSetupError: Error | null = null;
+        const liveConfig = buildLiveConfig(includeExtendedConfig);
+        const liveCallbacks = {
+          onmessage: (message: LiveServerMessage) => {
+            if (seq !== this.connectSeq) return;
+            this.handleServerMessage(seq, message);
+          },
+          onerror: (event: { message?: string }) => {
+            if (seq !== this.connectSeq || this.manualDisconnect) return;
+            const err = new Error(
+              event?.message || "Gemini Live WebSocket error."
             );
-          }
-          void this.cleanupResources().then(() => {
-            if (seq === this.connectSeq) {
-              this.setStatus(
-                errorReportedForSession ? "error" : "disconnected"
+            if (!setupCompleted) {
+              preSetupError = err;
+              this.failSetupWait(err);
+              return;
+            }
+            errorReportedForSession = true;
+            this.onError?.(err);
+            this.onTelemetryEvent?.({
+              type: "session_error",
+              provider: this.provider,
+              message: err.message,
+            });
+          },
+          onclose: (event: { code?: number; reason?: string }) => {
+            if (seq !== this.connectSeq || this.manualDisconnect) return;
+            const reason = event?.reason || "Unexpected closure";
+            const code = event?.code;
+            if (!setupCompleted) {
+              const err =
+                preSetupError ??
+                new Error(
+                  `Gemini Live setup closed (${code ?? "unknown"}): ${reason}`
+                );
+              this.failSetupWait(err);
+              return;
+            }
+            if (
+              this.lastConfig &&
+              this.reconnectAttempts < RECONNECT_DELAYS_MS.length
+            ) {
+              this.scheduleReconnect(seq, code, reason);
+              return;
+            }
+            if (
+              !errorReportedForSession &&
+              code &&
+              code !== 1000 &&
+              code !== 1005
+            ) {
+              errorReportedForSession = true;
+              this.onError?.(
+                new Error(`Gemini Live connection closed (${code}): ${reason}`)
               );
             }
-          });
-        },
+            void this.cleanupResources().then(() => {
+              if (seq === this.connectSeq) {
+                this.setStatus(
+                  errorReportedForSession ? "error" : "disconnected"
+                );
+              }
+            });
+          },
+        };
+
+        this.resetSetupGate();
+
+        const candidateSession = this.deps.connectLive
+          ? await this.deps.connectLive({
+              apiKey,
+              model,
+              config: liveConfig,
+              callbacks: liveCallbacks,
+            })
+          : await ai.live.connect({
+              model,
+              config: liveConfig,
+              callbacks: liveCallbacks,
+            });
+
+        if (this.deps.connectLive) {
+          this.markSetupComplete();
+        } else {
+          try {
+            await this.waitForSetupComplete(SETUP_COMPLETE_TIMEOUT_MS);
+          } catch (setupErr) {
+            try {
+              candidateSession.close();
+            } catch {
+              // Ignore close errors on failed setup
+            }
+            throw setupErr;
+          }
+        }
+
+        setupCompleted = true;
+        return candidateSession;
       };
 
-      this.resetSetupGate();
-
-      const session = this.deps.connectLive
-        ? await this.deps.connectLive({
-            apiKey: tokenJson.token,
-            model,
-            config: liveConfig,
-            callbacks: liveCallbacks,
-          })
-        : await ai.live.connect({
-            model,
-            config: liveConfig,
-            callbacks: liveCallbacks,
-          });
-
-      setupCompleted = true;
-
-      if (this.deps.connectLive) {
-        this.markSetupComplete();
-      } else {
-        await this.waitForSetupComplete(SETUP_COMPLETE_TIMEOUT_MS);
+      let session: Session;
+      try {
+        session = await attemptLiveConnect(true);
+      } catch (extendedErr) {
+        if (seq !== this.connectSeq || this.manualDisconnect) {
+          throw extendedErr;
+        }
+        const message =
+          extendedErr instanceof Error
+            ? extendedErr.message
+            : "Extended Gemini Live config rejected";
+        this.onTelemetryEvent?.({
+          type: "session_error",
+          provider: this.provider,
+          message: `Extended Live config failed (${message}); retrying with compatible Live config`,
+          meta: { nonFatal: true, fallback: "compatible_live_config" },
+        });
+        session = await attemptLiveConnect(false);
       }
 
       if (seq !== this.connectSeq || this.manualDisconnect) {
@@ -725,6 +847,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
 
     this.flushPendingUserTranscript();
     this.flushPendingAssistantTranscript();
+    this.suppressRejectedTurnResponse = false;
     this.emotionEmittedThisTurn = null;
     this.turnInFlight = false;
     this.pushHistoryTurn("student", trimmed);
@@ -755,6 +878,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     if (!trimmed || !this.session || this._status !== "connected") {
       return;
     }
+    this.suppressRejectedTurnResponse = false;
     this.emotionEmittedThisTurn = null;
     const nowMs = performance.now();
     this.pendingLatencyStartMs = nowMs;
@@ -774,29 +898,63 @@ export class GeminiLiveAdapter implements VoiceAdapter {
   setMuted(muted: boolean): void {
     const wasMuted = this._isMuted;
     this._isMuted = muted;
-    this.micCapture?.setMuted(muted);
 
-    if (
-      !muted &&
-      this._status === "connected" &&
-      !this.micCapture
-    ) {
-      const seq = this.connectSeq;
-      void this.ensureMicrophoneStarted(seq).catch((err) => {
-        if (seq !== this.connectSeq) return;
-        this._isMuted = true;
-        this.onMicrophoneStatusChange?.("unavailable");
-        const error =
-          err instanceof Error
-            ? err
-            : new Error("Failed to start microphone capture.");
-        this.onTelemetryEvent?.({
-          type: "session_error",
-          provider: this.provider,
-          message: `Microphone unavailable: ${error.message}`,
-          meta: { nonFatal: true, source: "microphone" },
+    if (isMobileBrowser()) {
+      if (muted) {
+        if (this.micCapture) {
+          const mic = this.micCapture;
+          this.micCapture = null;
+          void mic.stop().catch(() => {});
+        } else {
+          restorePlaybackAudioSession();
+        }
+      } else {
+        activatePlayAndRecordAudioSession();
+        if (this._status === "connected" && !this.micCapture) {
+          const seq = this.connectSeq;
+          void this.ensureMicrophoneStarted(seq).catch((err) => {
+            if (seq !== this.connectSeq) return;
+            this._isMuted = true;
+            restorePlaybackAudioSession();
+            this.onMicrophoneStatusChange?.("unavailable");
+            const error =
+              err instanceof Error
+                ? err
+                : new Error("Failed to start microphone capture.");
+            this.onTelemetryEvent?.({
+              type: "session_error",
+              provider: this.provider,
+              message: `Microphone unavailable: ${error.message}`,
+              meta: { nonFatal: true, source: "microphone" },
+            });
+          });
+        }
+      }
+    } else {
+      this.micCapture?.setMuted(muted);
+
+      if (
+        !muted &&
+        this._status === "connected" &&
+        !this.micCapture
+      ) {
+        const seq = this.connectSeq;
+        void this.ensureMicrophoneStarted(seq).catch((err) => {
+          if (seq !== this.connectSeq) return;
+          this._isMuted = true;
+          this.onMicrophoneStatusChange?.("unavailable");
+          const error =
+            err instanceof Error
+              ? err
+              : new Error("Failed to start microphone capture.");
+          this.onTelemetryEvent?.({
+            type: "session_error",
+            provider: this.provider,
+            message: `Microphone unavailable: ${error.message}`,
+            meta: { nonFatal: true, source: "microphone" },
+          });
         });
-      });
+      }
     }
 
     if (!wasMuted && muted && this._status === "connected" && this.session) {
@@ -978,6 +1136,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         const interruptStartMs = performance.now();
         this.audioPlayer?.interrupt();
         this.suppressInterruptedTurnAudio = false;
+        this.suppressRejectedTurnResponse = false;
         this.serverModelTurnActive = false;
         this.onTelemetryEvent?.({
           type: "barge_in",
@@ -1001,6 +1160,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
           if (!this.pendingUserTranscriptId) {
             this.pendingUserTranscriptId = crypto.randomUUID();
             this.pendingUserTranscriptText = chunk;
+            this.pendingUserTranscriptEmitted = false;
           } else {
             this.pendingUserTranscriptText += chunk;
           }
@@ -1017,9 +1177,11 @@ export class GeminiLiveAdapter implements VoiceAdapter {
           filteredInput.accepted &&
           !isPlaceholderTranscriptText(filteredInput.text)
         ) {
+          this.suppressRejectedTurnResponse = false;
           if (finished) {
             this.pushHistoryTurn("student", filteredInput.text);
           }
+          this.pendingUserTranscriptEmitted = true;
           this.onTranscript?.({
             id: this.pendingUserTranscriptId,
             speaker: "student",
@@ -1028,10 +1190,26 @@ export class GeminiLiveAdapter implements VoiceAdapter {
             timestamp: Date.now(),
             source: "voice",
           });
+        } else if (
+          this.pendingUserTranscriptId &&
+          !filteredInput.accepted &&
+          this.pendingUserTranscriptEmitted
+        ) {
+          this.pendingUserTranscriptEmitted = false;
+          this.onTranscriptRetract?.({
+            id: this.pendingUserTranscriptId,
+            speaker: "student",
+            reason: filteredInput.reason ?? "filtered",
+          });
         }
 
         if (finished) {
           if (!filteredInput.accepted) {
+            if (trimmedInput.length > 0) {
+              this.suppressRejectedTurnResponse = true;
+              this.audioPlayer?.interrupt();
+              this.discardPendingAssistantTurn();
+            }
             this.onTelemetryEvent?.({
               type: "vad_false_trigger",
               provider: this.provider,
@@ -1041,15 +1219,19 @@ export class GeminiLiveAdapter implements VoiceAdapter {
           }
           this.pendingUserTranscriptId = null;
           this.pendingUserTranscriptText = "";
+          this.pendingUserTranscriptEmitted = false;
         }
       }
 
       if (serverContent.outputTranscription) {
+        this.flushPendingUserTranscript();
         const dropStaleOutput =
-          this.suppressInterruptedTurnAudio && !wasInterrupted && !isTurnComplete;
+          (this.suppressInterruptedTurnAudio ||
+            this.suppressRejectedTurnResponse) &&
+          !wasInterrupted &&
+          !isTurnComplete;
 
-        if (!dropStaleOutput) {
-          this.flushPendingUserTranscript();
+        if (!dropStaleOutput && !this.suppressRejectedTurnResponse) {
           this.recordFirstOutputLatency();
           if (!wasInterrupted && !isTurnComplete) {
             this.serverModelTurnActive = true;
@@ -1114,10 +1296,13 @@ export class GeminiLiveAdapter implements VoiceAdapter {
             part.inlineData?.data &&
             part.inlineData.mimeType?.startsWith("audio/")
           ) {
+            this.flushPendingUserTranscript();
+            if (this.suppressRejectedTurnResponse) {
+              continue;
+            }
             if (!isTurnComplete) {
               this.serverModelTurnActive = true;
             }
-            this.flushPendingUserTranscript();
             this.recordFirstOutputLatency();
             if (this.pendingTurnStartMs !== null && !this.ttfaRecordedForTurn) {
               this.ttfaRecordedForTurn = true;
@@ -1131,7 +1316,11 @@ export class GeminiLiveAdapter implements VoiceAdapter {
                 message: "First audio chunk received",
               });
             }
-            this.audioPlayer?.enqueueBase64Pcm16(part.inlineData.data);
+            const chunkSampleRate = parsePcmSampleRate(part.inlineData.mimeType);
+            this.audioPlayer?.enqueueBase64Pcm16(
+              part.inlineData.data,
+              chunkSampleRate
+            );
           }
         }
       }
@@ -1140,7 +1329,12 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         this.suppressInterruptedTurnAudio = false;
         this.serverModelTurnActive = false;
         this.flushPendingUserTranscript();
-        this.flushPendingAssistantTranscript();
+        if (this.suppressRejectedTurnResponse) {
+          this.discardPendingAssistantTurn();
+          this.suppressRejectedTurnResponse = false;
+        } else {
+          this.flushPendingAssistantTranscript();
+        }
         if (this.pendingTurnStartMs !== null) {
           this.onTelemetryEvent?.({
             type: "turn_latency",
@@ -1174,7 +1368,9 @@ export class GeminiLiveAdapter implements VoiceAdapter {
               : undefined;
 
           if (isVoiceEmotion(rawEmotion)) {
-            const isDuplicate = this.emotionEmittedThisTurn !== null;
+            const isDuplicate =
+              this.emotionEmittedThisTurn !== null ||
+              this.suppressRejectedTurnResponse;
             if (!isDuplicate) {
               this.emotionEmittedThisTurn = rawEmotion;
               this.onEmotion?.({
@@ -1255,11 +1451,14 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     if (!this.pendingUserTranscriptId) return;
     const rawText = this.pendingUserTranscriptText.trim();
     const id = this.pendingUserTranscriptId;
+    const wasEmitted = this.pendingUserTranscriptEmitted;
     this.pendingUserTranscriptId = null;
     this.pendingUserTranscriptText = "";
+    this.pendingUserTranscriptEmitted = false;
 
     const filtered = filterUserTranscript(rawText);
     if (filtered.accepted && !isPlaceholderTranscriptText(filtered.text)) {
+      this.suppressRejectedTurnResponse = false;
       this.pushHistoryTurn("student", filtered.text);
       this.onTranscript?.({
         id,
@@ -1268,6 +1467,38 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         isFinal: true,
         timestamp: Date.now(),
         source: "voice",
+      });
+    } else {
+      if (wasEmitted) {
+        this.onTranscriptRetract?.({
+          id,
+          speaker: "student",
+          reason: filtered.reason ?? "filtered",
+        });
+      }
+      if (rawText.length > 0) {
+        this.suppressRejectedTurnResponse = true;
+        this.audioPlayer?.interrupt();
+        this.discardPendingAssistantTurn();
+        this.onTelemetryEvent?.({
+          type: "vad_false_trigger",
+          provider: this.provider,
+          message: rawText,
+          meta: { reason: filtered.reason ?? "filtered" },
+        });
+      }
+    }
+  }
+
+  private discardPendingAssistantTurn(): void {
+    const id = this.pendingAssistantTranscriptId;
+    this.pendingAssistantTranscriptId = null;
+    this.pendingAssistantTranscriptText = "";
+    if (id) {
+      this.onTranscriptRetract?.({
+        id,
+        speaker: "patient",
+        reason: "rejected_user_turn",
       });
     }
   }
@@ -1306,6 +1537,8 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     this.suppressMicUntilMs = 0;
     this.serverModelTurnActive = false;
     this.suppressInterruptedTurnAudio = false;
+    this.suppressRejectedTurnResponse = false;
+    this.pendingUserTranscriptEmitted = false;
 
     if (this.session) {
       const s = this.session;
@@ -1327,6 +1560,10 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       const player = this.audioPlayer;
       this.audioPlayer = null;
       await player.dispose();
+    }
+
+    if (isMobileBrowser()) {
+      restorePlaybackAudioSession();
     }
 
     this.onAudioAmplitude?.(0);

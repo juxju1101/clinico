@@ -94,4 +94,82 @@ describe("transcriptFilter — English-only & noise filtering", () => {
       "How long has the shortness of breath lasted?"
     );
   });
+
+  test("rejects Latin-script non-English languages (German, Spanish, French, Italian, Portuguese, Dutch, Polish, Turkish)", () => {
+    const nonEnglishTurns = [
+      "Hallo, wie geht es Ihnen heute?",
+      "Ich habe starke Brustschmerzen.",
+      "Danke",
+      "Nein",
+      "Hola, ¿cómo estás? Tengo dolor de pecho.",
+      "Gracias",
+      "Bonjour, avez-vous mal à la poitrine?",
+      "Merci beaucoup",
+      "Ciao, come stai? Hai febbre?",
+      "Grazie mille",
+      "Olá, você tem dor no peito?",
+      "Obrigado",
+      "Hallo, hoe gaat het met uw pijn?",
+      "Ik heb hoofdpijn.",
+      "Cześć, jak się masz? Czy boli pana głowa?",
+      "Dziękuję",
+      "Merhaba, nasılsınız? Göğüs ağrınız var mı?",
+      "Teşekkürler",
+    ];
+
+    for (const raw of nonEnglishTurns) {
+      const res = filterUserTranscript(raw);
+      assert.equal(res.accepted, false, `Expected reject for ${raw}`);
+      assert.equal(
+        res.reason,
+        "non_english_language",
+        `Expected non_english_language for ${raw}, got ${res.reason}`
+      );
+    }
+  });
+
+  test("rejects gibberish, keyboard mash, and repeated nonsense syllables", () => {
+    const gibberishInputs = [
+      "asdfghjkl",
+      "qwertyuiop",
+      "zxcvbnm",
+      "blablabla",
+      "kjh dfg zxc",
+      "grrrr",
+      "bcfg hjk lmnpq",
+      "hello asdfghjkl",
+    ];
+
+    for (const raw of gibberishInputs) {
+      const res = filterUserTranscript(raw);
+      assert.equal(res.accepted, false, `Expected reject for ${raw}`);
+      assert.equal(
+        res.reason,
+        "nonsense_gibberish",
+        `Expected nonsense_gibberish for ${raw}, got ${res.reason}`
+      );
+    }
+  });
+
+  test("preserves valid English clinical questions containing European names and medical terms", () => {
+    const validClinicalTurns = [
+      "Hello Mr. Müller, how are you feeling today?",
+      "Hi José, when did your nausea start?",
+      "Does Mrs. Kowalski have angina or dyspnea?",
+      "Hello Mr. Weiß, where does it hurt?",
+      "What is your blood pressure in mmHg?",
+      "Have you had an ECG or CBC recently?",
+      "Where?",
+      "Sure",
+    ];
+
+    for (const raw of validClinicalTurns) {
+      const res = filterUserTranscript(raw);
+      assert.equal(
+        res.accepted,
+        true,
+        `Expected accept for ${raw}, got reason=${res.reason}`
+      );
+    }
+  });
 });
