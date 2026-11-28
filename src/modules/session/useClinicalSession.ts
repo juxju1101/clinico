@@ -160,14 +160,22 @@ export function useClinicalSession(
     return "";
   }, [voice.transcript]);
 
+  const avatarMappingRef = useRef(avatarMapping);
+  useEffect(() => {
+    avatarMappingRef.current = avatarMapping;
+  }, [avatarMapping]);
+
   const bindAvatarController = useCallback(
     (controller: AvatarController | null) => {
       avatarControllerRef.current = controller;
       if (controller) {
-        controller.setMood(avatarMapping.mood, avatarMapping.intensity);
+        controller.setMood(
+          avatarMappingRef.current.mood,
+          avatarMappingRef.current.intensity
+        );
       }
     },
-    [avatarMapping.mood, avatarMapping.intensity]
+    []
   );
 
   const triggerGesture = useCallback((gesture: AvatarGesture) => {

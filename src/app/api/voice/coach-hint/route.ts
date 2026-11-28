@@ -3,7 +3,9 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { DEFAULT_CLINICAL_CATEGORIES } from "@/modules/session/adapters";
 
-const COACH_HINT_MODEL = "gemini-3.8-flash";
+const COACH_HINT_MODEL =
+  process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash";
+const COACH_HINT_TIMEOUT_MS = 8000;
 
 const CoachHintRequestSchema = z.object({
   transcript: z
@@ -121,18 +123,32 @@ export async function POST(request: Request) {
   try {
     const ai = new GoogleGenAI({ apiKey });
     let response;
-    try {
-      response = await ai.models.generateContent({
+    const callModel = () =>
+      ai.models.generateContent({
         model: COACH_HINT_MODEL,
         contents: prompt,
         config: {
           systemInstruction: COACH_SYSTEM_INSTRUCTION,
           temperature: 0.4,
-          maxOutputTokens: 140,
+          maxOutputTokens: 256,
+          responseMimeType: "application/json",
+          thinkingConfig: { thinkingBudget: 0 },
+          abortSignal: AbortSignal.timeout(COACH_HINT_TIMEOUT_MS),
         },
       });
+
+    try {
+      response = await callModel();
     } catch (firstErr) {
+      const errName = firstErr instanceof Error ? firstErr.name : "";
       const msg = firstErr instanceof Error ? firstErr.message : "";
+      const isTimeout =
+        errName === "TimeoutError" ||
+        errName === "AbortError" ||
+        msg.includes("aborted") ||
+        msg.includes("timed out");
+      if (isTimeout) throw firstErr;
+
       const isTransient =
         msg.includes("ENETUNREACH") ||
         msg.includes("fetch failed") ||
@@ -140,24 +156,21 @@ export async function POST(request: Request) {
         msg.includes("ETIMEDOUT");
       if (!isTransient) throw firstErr;
       await new Promise((r) => setTimeout(r, 300));
-      response = await ai.models.generateContent({
-        model: COACH_HINT_MODEL,
-        contents: prompt,
-        config: {
-          systemInstruction: COACH_SYSTEM_INSTRUCTION,
-          temperature: 0.4,
-          maxOutputTokens: 140,
-        },
-      });
+      response = await callModel();
     }
 
     const rawText = response.text?.trim() ?? "";
     const parsed = extractJsonObject(rawText);
     const fallbackTopic = topics[0] ?? "Clinical History";
+    const cleanedPlainText = rawText
+      .replace(/^```json\s*/i, "")
+      .replace(/^```\s*/i, "")
+      .replace(/```$/i, "")
+      .trim();
     const candidateHint =
       parsed?.hint?.trim() ||
-      (rawText.length > 0 && !rawText.startsWith("{")
-        ? rawText
+      (cleanedPlainText.length > 0 && !cleanedPlainText.startsWith("{")
+        ? cleanedPlainText
         : `What haven't you asked yet about the patient's ${fallbackTopic.toLowerCase()}?`);
     const hint = normalizeSingleSentenceHint(candidateHint);
     const targetTopic = parsed?.targetTopic?.trim() || fallbackTopic;
@@ -173,9 +186,20 @@ export async function POST(request: Request) {
     );
   } catch (err) {
     console.error("[/api/voice/coach-hint] generation failed:", err);
+    const errName = err instanceof Error ? err.name : "";
+    const errMsg = err instanceof Error ? err.message : "";
+    const isTimeout =
+      errName === "TimeoutError" ||
+      errName === "AbortError" ||
+      errMsg.includes("aborted") ||
+      errMsg.includes("timed out");
     return NextResponse.json(
-      { error: "Failed to generate Socratic coaching hint." },
-      { status: 502 }
+      {
+        error: isTimeout
+          ? `Coach hint timed out after ${COACH_HINT_TIMEOUT_MS / 1000}s. Please try again.`
+          : "Failed to generate Socratic coaching hint.",
+      },
+      { status: isTimeout ? 504 : 502, headers: { "Cache-Control": "no-store" } }
     );
   }
 }

@@ -52,6 +52,9 @@ export interface GeminiLiveAdapterDeps {
 const MAX_HISTORY_TURNS = 20;
 const RECONNECT_DELAYS_MS = [500, 1500, 3000] as const;
 const NOISY_HALL_SILENCE_MS = 950;
+const SETUP_COMPLETE_TIMEOUT_MS = 3000;
+const SEND_TEXT_READY_TIMEOUT_MS = 8000;
+const TEXT_TURN_MIC_QUIET_MS = 180;
 
 export class GeminiLiveAdapter implements VoiceAdapter {
   readonly provider = "gemini" as const;
@@ -87,6 +90,12 @@ export class GeminiLiveAdapter implements VoiceAdapter {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private historyTurns: VoiceHistoryTurn[] = [];
   private emotionEmittedThisTurn: string | null = null;
+  private turnInFlight = false;
+  private setupCompleteReceived = false;
+  private setupCompletePromise: Promise<void> | null = null;
+  private resolveSetupComplete: (() => void) | null = null;
+  private pendingConnectPromise: Promise<void> | null = null;
+  private suppressMicUntilMs = 0;
 
   private pendingUserTranscriptId: string | null = null;
   private pendingUserTranscriptText = "";
@@ -160,7 +169,52 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     }
 
     this.setStatus("connecting");
-    await this.establishSession(seq, config, { isReconnect: false });
+    const connectPromise = this.establishSession(seq, config, {
+      isReconnect: false,
+    });
+    this.pendingConnectPromise = connectPromise;
+    try {
+      await connectPromise;
+    } finally {
+      if (this.pendingConnectPromise === connectPromise) {
+        this.pendingConnectPromise = null;
+      }
+    }
+  }
+
+  private resetSetupGate(): void {
+    this.setupCompleteReceived = false;
+    const prevResolve = this.resolveSetupComplete;
+    this.resolveSetupComplete = null;
+    prevResolve?.();
+    this.setupCompletePromise = new Promise<void>((resolve) => {
+      this.resolveSetupComplete = resolve;
+    });
+  }
+
+  private markSetupComplete(): void {
+    if (this.setupCompleteReceived) return;
+    this.setupCompleteReceived = true;
+    const resolve = this.resolveSetupComplete;
+    this.resolveSetupComplete = null;
+    resolve?.();
+  }
+
+  private async waitForSetupComplete(timeoutMs: number): Promise<void> {
+    if (this.setupCompleteReceived || !this.setupCompletePromise) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    try {
+      await Promise.race([
+        this.setupCompletePromise,
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, timeoutMs);
+        }),
+      ]);
+    } finally {
+      if (timer !== null) {
+        clearTimeout(timer);
+      }
+    }
   }
 
   private async establishSession(
@@ -247,7 +301,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         },
         realtimeInputConfig: {
           automaticActivityDetection: {
-            startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_LOW,
+            startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_HIGH,
             endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_LOW,
             silenceDurationMs: NOISY_HALL_SILENCE_MS,
           },
@@ -337,6 +391,8 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         },
       };
 
+      this.resetSetupGate();
+
       const session = this.deps.connectLive
         ? await this.deps.connectLive({
             apiKey: tokenJson.token,
@@ -351,6 +407,12 @@ export class GeminiLiveAdapter implements VoiceAdapter {
           });
 
       setupCompleted = true;
+
+      if (this.deps.connectLive) {
+        this.markSetupComplete();
+      } else {
+        await this.waitForSetupComplete(SETUP_COMPLETE_TIMEOUT_MS);
+      }
 
       if (seq !== this.connectSeq || this.manualDisconnect) {
         try {
@@ -526,6 +588,29 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     const trimmed = text.trim();
     if (!trimmed) return;
 
+    if (
+      (this._status === "connecting" || this._status === "reconnecting") &&
+      this.pendingConnectPromise
+    ) {
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      try {
+        await Promise.race([
+          this.pendingConnectPromise.catch(() => {}),
+          new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, SEND_TEXT_READY_TIMEOUT_MS);
+          }),
+        ]);
+      } finally {
+        if (timer !== null) {
+          clearTimeout(timer);
+        }
+      }
+    }
+
+    if (!this.setupCompleteReceived && this.setupCompletePromise) {
+      await this.waitForSetupComplete(SETUP_COMPLETE_TIMEOUT_MS);
+    }
+
     if (!this.session || this._status !== "connected") {
       throw new Error("Gemini Live session is not connected.");
     }
@@ -539,9 +624,22 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       message: "Client text turn interrupted audio playback",
       meta: { source: "client_send_text" },
     });
+
+    // If open mic is actively streaming PCM audio, close the current realtime audio
+    // segment first and briefly quiet ambient frames so VAD doesn't swallow sendClientContent.
+    if (!this._isMuted && this.micCapture) {
+      this.suppressMicUntilMs = performance.now() + TEXT_TURN_MIC_QUIET_MS;
+      try {
+        this.session.sendRealtimeInput({ audioStreamEnd: true });
+      } catch {
+        // Ignore transient send errors while closing
+      }
+    }
+
     this.flushPendingUserTranscript();
     this.flushPendingAssistantTranscript();
     this.emotionEmittedThisTurn = null;
+    this.turnInFlight = false;
     this.pushHistoryTurn("student", trimmed);
 
     this.onTranscript?.({
@@ -557,6 +655,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     this.pendingLatencyStartMs = nowMs;
     this.pendingTurnStartMs = nowMs;
     this.ttfaRecordedForTurn = false;
+    this.turnInFlight = true;
 
     this.session.sendClientContent({
       turns: [{ role: "user", parts: [{ text: trimmed }] }],
@@ -632,9 +731,23 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       gateBleedDuringPlayback:
         this.lastConfig?.gateBleedDuringPlayback ??
         Boolean(this.lastConfig?.echoGuard),
-      isPatientSpeaking: this.lastConfig?.isPatientSpeaking,
+      isPatientSpeaking: () =>
+        (this.lastConfig?.isPatientSpeaking?.() ?? false) ||
+        (this.audioPlayer?.isPlaying ?? false),
+      onBargeIn: () => {
+        if (seq !== this.connectSeq || this._isMuted) return;
+        this.handleLocalBargeIn();
+      },
       onChunk: (_pcm16, base64) => {
-        if (seq !== this.connectSeq || !this.session || this._isMuted) {
+        if (
+          seq !== this.connectSeq ||
+          !this.session ||
+          this._isMuted ||
+          !this.setupCompleteReceived
+        ) {
+          return;
+        }
+        if (performance.now() < this.suppressMicUntilMs) {
           return;
         }
         try {
@@ -675,7 +788,35 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     mic.setMuted(this._isMuted);
   }
 
+  private handleLocalBargeIn(): void {
+    this.suppressMicUntilMs = 0;
+    const interruptStartMs = performance.now();
+    this.audioPlayer?.interrupt();
+    this.onTelemetryEvent?.({
+      type: "barge_in",
+      provider: this.provider,
+      durationMs: Math.max(0, performance.now() - interruptStartMs),
+      message: "Local VAD barge-in halted playback",
+      meta: { source: "local_vad_barge_in" },
+    });
+    this.flushPendingAssistantTranscript();
+    this.emotionEmittedThisTurn = null;
+    this.turnInFlight = false;
+    this.pendingLatencyStartMs = null;
+    this.pendingTurnStartMs = null;
+    this.ttfaRecordedForTurn = false;
+  }
+
   private handleServerMessage(seq: number, message: LiveServerMessage): void {
+    if (message.setupComplete) {
+      this.markSetupComplete();
+    }
+
+    if (message.toolCallCancellation) {
+      this.emotionEmittedThisTurn = null;
+      this.turnInFlight = false;
+    }
+
     if (message.sessionResumptionUpdate) {
       const { resumable, newHandle } = message.sessionResumptionUpdate;
       if (resumable && newHandle) {
@@ -691,6 +832,8 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     const serverContent = message.serverContent;
 
     if (serverContent) {
+      this.markSetupComplete();
+
       if (serverContent.interrupted) {
         const interruptStartMs = performance.now();
         this.audioPlayer?.interrupt();
@@ -703,6 +846,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         });
         this.flushPendingAssistantTranscript();
         this.emotionEmittedThisTurn = null;
+        this.turnInFlight = false;
         this.pendingLatencyStartMs = null;
         this.pendingTurnStartMs = null;
         this.ttfaRecordedForTurn = false;
@@ -826,6 +970,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
           this.ttfaRecordedForTurn = false;
         }
         this.emotionEmittedThisTurn = null;
+        this.turnInFlight = false;
       }
     }
 
@@ -900,6 +1045,8 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         }
       } catch {
         // Ignore send failures if socket closed concurrently
+      } finally {
+        this.turnInFlight = false;
       }
     }
   }
@@ -963,11 +1110,15 @@ export class GeminiLiveAdapter implements VoiceAdapter {
   }
 
   private async cleanupResources(): Promise<void> {
+    this.markSetupComplete();
+    this.setupCompletePromise = null;
     this.flushPendingUserTranscript();
     this.flushPendingAssistantTranscript();
     this.pendingLatencyStartMs = null;
     this.pendingTurnStartMs = null;
     this.ttfaRecordedForTurn = false;
+    this.turnInFlight = false;
+    this.suppressMicUntilMs = 0;
 
     if (this.session) {
       const s = this.session;

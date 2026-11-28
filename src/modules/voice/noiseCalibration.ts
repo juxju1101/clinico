@@ -1,6 +1,6 @@
 export const CALIBRATION_STORAGE_KEY = "avelios.voice.noiseCalibration.v1";
 export const DEFAULT_CALIBRATION_DURATION_MS = 3000;
-export const DEFAULT_ECHO_GUARD_SUSTAIN_MS = 180;
+export const DEFAULT_ECHO_GUARD_SUSTAIN_MS = 35;
 export const MIN_DB_FLOOR = -90;
 
 export type NoiseEnvironmentLabel =
@@ -90,7 +90,7 @@ export const DEFAULT_CALIBRATION_PROFILE: NoiseCalibrationProfile = {
   vadThresholdRms: 0.028,
   vadThresholdDb: -31.1,
   vadHoldTimeMs: 260,
-  echoGuardThresholdMultiplier: 1.65,
+  echoGuardThresholdMultiplier: 1.25,
   echoGuardSustainMs: DEFAULT_ECHO_GUARD_SUSTAIN_MS,
   environmentLabel: "quiet",
 };
@@ -238,15 +238,16 @@ export function buildCalibrationProfileFromSamples(
     clamp(220 + baselineRms * 2200, 220, 440)
   );
 
-  // Echo guard raises barge-in threshold while the patient is actively speaking
+  // Echo guard modestly raises barge-in threshold while the patient is actively speaking
+  // so human speech still interrupts within <100ms while filtering <35ms clicks/bleed
   const echoGuardThresholdMultiplier =
     environmentLabel === "loud_stage"
-      ? 2.05
+      ? 1.45
       : environmentLabel === "hackathon_hall"
-        ? 1.85
+        ? 1.35
         : environmentLabel === "office"
-          ? 1.7
-          : 1.55;
+          ? 1.25
+          : 1.15;
 
   return {
     version: 1,
@@ -301,6 +302,20 @@ export function loadCalibrationProfile(): NoiseCalibrationProfile | null {
     return {
       ...DEFAULT_CALIBRATION_PROFILE,
       ...parsed,
+      echoGuardThresholdMultiplier: clamp(
+        typeof parsed.echoGuardThresholdMultiplier === "number"
+          ? parsed.echoGuardThresholdMultiplier
+          : DEFAULT_CALIBRATION_PROFILE.echoGuardThresholdMultiplier,
+        1.05,
+        1.5
+      ),
+      echoGuardSustainMs: clamp(
+        typeof parsed.echoGuardSustainMs === "number"
+          ? parsed.echoGuardSustainMs
+          : DEFAULT_ECHO_GUARD_SUSTAIN_MS,
+        25,
+        80
+      ),
       spectralFloor: {
         ...DEFAULT_CALIBRATION_PROFILE.spectralFloor,
         ...(parsed.spectralFloor ?? {}),
@@ -412,7 +427,7 @@ export class AcousticEchoGuard {
       this.lastAboveThresholdMs = nowMs;
       const sustainedSpeechMs = Math.max(0, nowMs - this.sustainedStartMs);
 
-      if (sustainedSpeechMs > this.profile.echoGuardSustainMs) {
+      if (sustainedSpeechMs >= this.profile.echoGuardSustainMs) {
         this.bargeInLatched = true;
         this.holdUntilMs = nowMs + this.profile.vadHoldTimeMs;
       }

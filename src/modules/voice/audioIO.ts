@@ -394,6 +394,7 @@ export async function acquirePreferredMicrophoneStream(
 export interface MicrophoneCaptureOptions {
   initialMuted?: boolean;
   onChunk: (pcm16: Int16Array, base64: string) => void;
+  onBargeIn?: () => void;
   onError?: (error: Error) => void;
   noiseProfile?: NoiseCalibrationProfile;
   echoGuard?: AcousticEchoGuard;
@@ -481,6 +482,8 @@ export class MicrophoneCapture {
           )
         : null);
 
+    let wasBargeInAllowed = false;
+
     const emitSamples = (rawSamples: Float32Array) => {
       if (this.stopped || this._muted) return;
 
@@ -512,6 +515,15 @@ export class MicrophoneCapture {
             rejectedBursts: decision.rejectedBursts,
             bands: profile.spectralFloor,
           });
+        }
+
+        if (isPatientSpeaking && decision.bargeInAllowed) {
+          if (!wasBargeInAllowed) {
+            wasBargeInAllowed = true;
+            this.options.onBargeIn?.();
+          }
+        } else {
+          wasBargeInAllowed = false;
         }
 
         if (
@@ -662,6 +674,10 @@ export class PcmAudioPlayer {
   ) {
     this.onAmplitude = onAmplitude;
     this.onBands = onBands;
+  }
+
+  get isPlaying(): boolean {
+    return this.activeSources.size > 0;
   }
 
   async ensureReady(): Promise<void> {

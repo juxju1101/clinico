@@ -88,6 +88,7 @@ export class FailoverVoiceController {
   private lastConfig: VoiceConnectConfig | null = null;
   private currentPreference: VoiceProviderPreference = "auto";
   private canFailoverToFallback = true;
+  private pendingConnectPromise: Promise<void> | null = null;
   private transcriptTurns: Array<{
     id: string;
     speaker: "student" | "patient";
@@ -215,26 +216,37 @@ export class FailoverVoiceController {
     this.setStatus("connecting");
     this.isConnectingInitial = true;
 
-    try {
-      await this.connectWithProvider(seq, primary, config);
-    } catch (err) {
-      this.isConnectingInitial = false;
-      if (seq !== this.connectSeq || this.manualDisconnect) return;
+    const connectFlow = (async () => {
+      try {
+        await this.connectWithProvider(seq, primary, config);
+      } catch (err) {
+        this.isConnectingInitial = false;
+        if (seq !== this.connectSeq || this.manualDisconnect) return;
 
-      const primaryError =
-        err instanceof Error ? err : new Error("Voice connection failed.");
+        const primaryError =
+          err instanceof Error ? err : new Error("Voice connection failed.");
 
-      if (this.canFailoverToFallback && !this.hasFailedOver) {
-        const reason = `Primary ${primary} connection failed: ${primaryError.message}`;
-        await this.executeFailover(seq, fallback, reason);
-        return;
+        if (this.canFailoverToFallback && !this.hasFailedOver) {
+          const reason = `Primary ${primary} connection failed: ${primaryError.message}`;
+          await this.executeFailover(seq, fallback, reason);
+          return;
+        }
+
+        this.setStatus("error");
+        this.callbacks.onError?.(primaryError);
+        throw primaryError;
+      } finally {
+        this.isConnectingInitial = false;
       }
+    })();
 
-      this.setStatus("error");
-      this.callbacks.onError?.(primaryError);
-      throw primaryError;
+    this.pendingConnectPromise = connectFlow;
+    try {
+      await connectFlow;
     } finally {
-      this.isConnectingInitial = false;
+      if (this.pendingConnectPromise === connectFlow) {
+        this.pendingConnectPromise = null;
+      }
     }
   }
 
@@ -417,6 +429,9 @@ export class FailoverVoiceController {
   }
 
   async sendText(text: string): Promise<void> {
+    if (!this.adapter && this.pendingConnectPromise) {
+      await this.pendingConnectPromise.catch(() => {});
+    }
     if (!this.adapter) {
       throw new Error("Voice session is not connected.");
     }
@@ -988,14 +1003,17 @@ export function useVoiceSession(
   const sendText = useCallback(
     async (text: string): Promise<void> => {
       const controller = controllerRef.current;
-      if (!controller || !controller.activeAdapter) {
+      if (!controller) {
         throw new Error("Voice session is not connected.");
       }
+      clearSpeakingTimer();
+      isSpeakingRef.current = false;
+      setIsSpeaking(false);
       clearSilenceNudgeTimer();
       nudgedThisTurnRef.current = false;
       await controller.sendText(text);
     },
-    [clearSilenceNudgeTimer]
+    [clearSilenceNudgeTimer, clearSpeakingTimer]
   );
 
   const setMuted = useCallback((muted: boolean): void => {

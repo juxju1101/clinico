@@ -10,6 +10,7 @@ import type {
 } from "./types";
 
 const DEFAULT_COOLDOWN_MS = 1500;
+const COACH_HINT_TIMEOUT_MS = 8000;
 
 export function useCoachHint(options: UseCoachHintOptions): UseCoachHintReturn {
   const {
@@ -73,16 +74,24 @@ export function useCoachHint(options: UseCoachHintOptions): UseCoachHintReturn {
           override?.difficultyLevel ?? latestInputsRef.current.difficultyLevel,
       };
 
+      const timeoutSignal = AbortSignal.timeout(COACH_HINT_TIMEOUT_MS);
+      const signal =
+        typeof AbortSignal.any === "function"
+          ? AbortSignal.any([controller.signal, timeoutSignal])
+          : controller.signal;
+
       try {
         const res = await fetch("/api/voice/coach-hint", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
-          signal: controller.signal,
+          signal,
           cache: "no-store",
         });
 
-        const data = (await res.json()) as CoachHintResponse & { error?: string };
+        const data = (await res.json().catch(() => ({}))) as CoachHintResponse & {
+          error?: string;
+        };
         if (!res.ok) {
           throw new Error(data.error || `Coach hint failed (HTTP ${res.status}).`);
         }
@@ -112,12 +121,20 @@ export function useCoachHint(options: UseCoachHintOptions): UseCoachHintReturn {
           return null;
         }
         lastRequestMsRef.current = 0;
-        const message =
-          err instanceof Error ? err.message : "Failed to fetch coaching hint.";
+        const isTimeout =
+          timeoutSignal.aborted ||
+          (err instanceof Error &&
+            (err.name === "TimeoutError" || err.name === "AbortError"));
+        const message = isTimeout
+          ? `Coach hint timed out after ${COACH_HINT_TIMEOUT_MS / 1000}s. Please try again.`
+          : err instanceof Error
+            ? err.message
+            : "Failed to fetch coaching hint.";
         setError(message);
         return null;
       } finally {
-        if (reqGeneration === generationRef.current && !controller.signal.aborted) {
+        if (abortRef.current === controller) {
+          abortRef.current = null;
           setIsLoading(false);
         }
       }
