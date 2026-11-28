@@ -25,6 +25,7 @@ import {
   type VoiceTelemetrySnapshot,
 } from "./telemetry";
 import {
+  isPlaceholderTranscriptText,
   voiceEmotionToAvatarEmotion,
   type VoiceAdapter,
   type VoiceAdapterCallbacks,
@@ -145,7 +146,7 @@ export class FailoverVoiceController {
 
   private recordTranscriptTurn(evt: VoiceTranscriptEvent): void {
     const trimmed = evt.text.trim();
-    if (!trimmed) return;
+    if (isPlaceholderTranscriptText(trimmed)) return;
     const idx = this.transcriptTurns.findIndex((t) => t.id === evt.id);
     if (idx === -1) {
       this.transcriptTurns.push({
@@ -447,6 +448,10 @@ export class FailoverVoiceController {
   setMuted(muted: boolean): void {
     this._isMuted = muted;
     this.adapter?.setMuted(muted);
+  }
+
+  interruptPlayback(source?: string): void {
+    this.adapter?.interruptPlayback?.(source);
   }
 }
 
@@ -831,6 +836,12 @@ export function useVoiceSession(
           callbacksRef.current.onFailover?.(nextProvider, reason);
         },
         onTranscript: (evt) => {
+          if (isPlaceholderTranscriptText(evt.text)) {
+            if (evt.isFinal) {
+              setTranscript((prev) => prev.filter((item) => item.id !== evt.id));
+            }
+            return;
+          }
           if (evt.speaker === "student") {
             clearSilenceNudgeTimer();
             nudgedThisTurnRef.current = false;
@@ -1118,6 +1129,17 @@ export function useVoiceSession(
       e.preventDefault();
       clearSilenceNudgeTimer();
       nudgedThisTurnRef.current = false;
+      // Zero-delay Spacebar Push-to-Talk barge-in: immediately stop playback
+      // and clear speaking state so mic frames flow without echo-guard delay.
+      if (isSpeakingRef.current) {
+        clearSpeakingTimer();
+        isSpeakingRef.current = false;
+        setIsSpeaking(false);
+        audioAmplitudeRef.current = 0;
+        audioBandsRef.current = ZERO_AUDIO_BANDS;
+        setAudioAmplitude(0);
+      }
+      controllerRef.current?.interruptPlayback("spacebar_ptt");
       setIsPttActive(true);
       if (isMutedRef.current) {
         setMuted(false);
@@ -1146,7 +1168,7 @@ export function useVoiceSession(
       window.removeEventListener("keyup", handleKeyUp);
       window.removeEventListener("blur", releasePtt);
     };
-  }, [pttEnabled, status, setMuted, clearSilenceNudgeTimer]);
+  }, [pttEnabled, status, setMuted, clearSilenceNudgeTimer, clearSpeakingTimer]);
 
   // Optional live ambient noise meter + AcousticEchoGuard monitor
   useEffect(() => {

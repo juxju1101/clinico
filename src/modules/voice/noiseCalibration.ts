@@ -1,6 +1,7 @@
 export const CALIBRATION_STORAGE_KEY = "avelios.voice.noiseCalibration.v1";
 export const DEFAULT_CALIBRATION_DURATION_MS = 3000;
-export const DEFAULT_ECHO_GUARD_SUSTAIN_MS = 35;
+export const DEFAULT_ECHO_GUARD_SUSTAIN_MS = 65;
+export const MIN_ECHO_GUARD_THRESHOLD_MULTIPLIER = 1.55;
 export const MIN_DB_FLOOR = -90;
 
 export type NoiseEnvironmentLabel =
@@ -90,7 +91,7 @@ export const DEFAULT_CALIBRATION_PROFILE: NoiseCalibrationProfile = {
   vadThresholdRms: 0.028,
   vadThresholdDb: -31.1,
   vadHoldTimeMs: 260,
-  echoGuardThresholdMultiplier: 1.25,
+  echoGuardThresholdMultiplier: MIN_ECHO_GUARD_THRESHOLD_MULTIPLIER,
   echoGuardSustainMs: DEFAULT_ECHO_GUARD_SUSTAIN_MS,
   environmentLabel: "quiet",
 };
@@ -238,16 +239,16 @@ export function buildCalibrationProfileFromSamples(
     clamp(220 + baselineRms * 2200, 220, 440)
   );
 
-  // Echo guard modestly raises barge-in threshold while the patient is actively speaking
-  // so human speech still interrupts within <100ms while filtering <35ms clicks/bleed
+  // Echo guard raises barge-in threshold above the playback bleed envelope
+  // (>= 1.55x dynamic floor, >= 65ms sustained) so laptop speakers don't self-interrupt
   const echoGuardThresholdMultiplier =
     environmentLabel === "loud_stage"
-      ? 1.45
+      ? 1.75
       : environmentLabel === "hackathon_hall"
-        ? 1.35
+        ? 1.65
         : environmentLabel === "office"
-          ? 1.25
-          : 1.15;
+          ? 1.6
+          : MIN_ECHO_GUARD_THRESHOLD_MULTIPLIER;
 
   return {
     version: 1,
@@ -306,15 +307,15 @@ export function loadCalibrationProfile(): NoiseCalibrationProfile | null {
         typeof parsed.echoGuardThresholdMultiplier === "number"
           ? parsed.echoGuardThresholdMultiplier
           : DEFAULT_CALIBRATION_PROFILE.echoGuardThresholdMultiplier,
-        1.05,
-        1.5
+        MIN_ECHO_GUARD_THRESHOLD_MULTIPLIER,
+        2.2
       ),
       echoGuardSustainMs: clamp(
         typeof parsed.echoGuardSustainMs === "number"
           ? parsed.echoGuardSustainMs
           : DEFAULT_ECHO_GUARD_SUSTAIN_MS,
-        25,
-        80
+        DEFAULT_ECHO_GUARD_SUSTAIN_MS,
+        250
       ),
       spectralFloor: {
         ...DEFAULT_CALIBRATION_PROFILE.spectralFloor,
@@ -411,8 +412,16 @@ export class AcousticEchoGuard {
     }
 
     // Patient is actively speaking -> Echo Guard engaged
+    const effectiveMultiplier = Math.max(
+      MIN_ECHO_GUARD_THRESHOLD_MULTIPLIER,
+      this.profile.echoGuardThresholdMultiplier
+    );
+    const effectiveSustainMs = Math.max(
+      DEFAULT_ECHO_GUARD_SUSTAIN_MS,
+      this.profile.echoGuardSustainMs
+    );
     const effectiveThresholdRms = clamp(
-      this.profile.vadThresholdRms * this.profile.echoGuardThresholdMultiplier,
+      this.profile.vadThresholdRms * effectiveMultiplier,
       this.profile.vadThresholdRms,
       0.55
     );
@@ -427,7 +436,7 @@ export class AcousticEchoGuard {
       this.lastAboveThresholdMs = nowMs;
       const sustainedSpeechMs = Math.max(0, nowMs - this.sustainedStartMs);
 
-      if (sustainedSpeechMs >= this.profile.echoGuardSustainMs) {
+      if (sustainedSpeechMs >= effectiveSustainMs) {
         this.bargeInLatched = true;
         this.holdUntilMs = nowMs + this.profile.vadHoldTimeMs;
       }

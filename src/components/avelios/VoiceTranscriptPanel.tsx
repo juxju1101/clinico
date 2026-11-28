@@ -67,6 +67,7 @@ interface VoiceTranscriptPanelProps {
   formattedDuration: string;
   isRecording: boolean;
   isConnecting: boolean;
+  isPatientSpeaking?: boolean;
   quickPrompts: readonly string[];
   customUtterance: string;
   onCustomUtteranceChange: (val: string) => void;
@@ -79,6 +80,7 @@ export function VoiceTranscriptPanel({
   formattedDuration,
   isRecording,
   isConnecting,
+  isPatientSpeaking = false,
   quickPrompts,
   customUtterance,
   onCustomUtteranceChange,
@@ -86,10 +88,18 @@ export function VoiceTranscriptPanel({
   onClearLogs,
 }: VoiceTranscriptPanelProps) {
   const endRef = useRef<HTMLDivElement | null>(null);
+  const hasLivePatientTranscript = entries.some(
+    (entry) =>
+      entry.kind === "transcript" &&
+      entry.speaker === "patient" &&
+      !entry.isFinal
+  );
+  const showSpeakingPlaceholder =
+    isPatientSpeaking && !hasLivePatientTranscript;
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [entries.length]);
+  }, [entries.length, showSpeakingPlaceholder]);
 
   return (
     <section
@@ -144,7 +154,7 @@ export function VoiceTranscriptPanel({
 
       {/* Vertical Timeline Transcript */}
       <div className="flex-1 min-h-0 overflow-y-auto p-5">
-        {entries.length === 0 ? (
+        {entries.length === 0 && !showSpeakingPlaceholder ? (
           <div className="h-full flex flex-col items-center justify-center text-center px-6 py-10">
             <AudioWaveform
               className="h-5 w-5 mb-2"
@@ -242,6 +252,39 @@ export function VoiceTranscriptPanel({
                 </div>
               );
             })}
+            {showSpeakingPlaceholder && (
+              <div
+                className="relative space-y-1 opacity-75"
+                aria-live="polite"
+              >
+                <span
+                  className="absolute -left-[19px] top-1.5 h-2.5 w-2.5 rounded-full animate-pulse"
+                  style={{ backgroundColor: "var(--av-mint)" }}
+                />
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className="font-semibold tracking-tight"
+                      style={{ color: "var(--av-mint)" }}
+                    >
+                      Patient
+                    </span>
+                    <span
+                      className="font-mono text-[10px]"
+                      style={{ color: "var(--av-label)" }}
+                    >
+                      · live
+                    </span>
+                  </div>
+                </div>
+                <p
+                  className="text-[13px] leading-relaxed"
+                  style={{ color: "var(--av-text-muted)" }}
+                >
+                  ...
+                </p>
+              </div>
+            )}
             <div ref={endRef} />
           </div>
         )}

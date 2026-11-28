@@ -439,6 +439,9 @@ export class MicrophoneCapture {
 
     const stream = await acquirePreferredMicrophoneStream({
       sampleRate: { ideal: TARGET_INPUT_SAMPLE_RATE },
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
     });
 
     if (this.stopped) {
@@ -476,7 +479,10 @@ export class MicrophoneCapture {
 
     const echoGuard =
       this.options.echoGuard ??
-      (this.options.noiseProfile || this.options.onMeter
+      (this.options.noiseProfile ||
+      this.options.onMeter ||
+      this.options.gateBleedDuringPlayback ||
+      this.options.isPatientSpeaking
         ? new AcousticEchoGuard(
             this.options.noiseProfile ?? DEFAULT_CALIBRATION_PROFILE
           )

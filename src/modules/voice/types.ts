@@ -99,8 +99,22 @@ export interface VoiceAdapter extends VoiceAdapterCallbacks {
   sendText(text: string): Promise<void>;
   /** Optional internal prompt nudge that does not emit a student transcript */
   sendSystemNudge?(prompt: string): Promise<void>;
+  /** Immediately interrupt active audio playback (e.g., Spacebar PTT barge-in) */
+  interruptPlayback?(source?: string): void;
   /** Push-to-Talk gate for noisy rooms */
   setMuted(muted: boolean): void;
+}
+
+const PLACEHOLDER_TRANSCRIPT_RE = /^[.\u2026\s]+$/;
+
+/**
+ * Returns true when transcript text is empty, whitespace-only, or consists
+ * solely of ellipsis/dot placeholders (e.g. "..." or "…") that must never be
+ * stored in the transcript buffer or committed as a finalized turn.
+ */
+export function isPlaceholderTranscriptText(text: string): boolean {
+  const trimmed = text.trim();
+  return trimmed.length === 0 || PLACEHOLDER_TRANSCRIPT_RE.test(trimmed);
 }
 
 export interface VoiceConfigResponse {

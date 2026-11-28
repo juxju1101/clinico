@@ -23,6 +23,7 @@ import {
   VOICE_EMOTIONS,
   enrichSystemPromptWithEmotionTool,
   enrichSystemPromptWithHistory,
+  isPlaceholderTranscriptText,
   isVoiceEmotion,
   resolveGeminiVoiceName,
   type VoiceAdapter,
@@ -96,6 +97,8 @@ export class GeminiLiveAdapter implements VoiceAdapter {
   private resolveSetupComplete: (() => void) | null = null;
   private pendingConnectPromise: Promise<void> | null = null;
   private suppressMicUntilMs = 0;
+  private serverModelTurnActive = false;
+  private suppressInterruptedTurnAudio = false;
 
   private pendingUserTranscriptId: string | null = null;
   private pendingUserTranscriptText = "";
@@ -617,6 +620,9 @@ export class GeminiLiveAdapter implements VoiceAdapter {
 
     const interruptStartMs = performance.now();
     this.audioPlayer?.interrupt();
+    if (this.serverModelTurnActive) {
+      this.suppressInterruptedTurnAudio = true;
+    }
     this.onTelemetryEvent?.({
       type: "barge_in",
       provider: this.provider,
@@ -788,16 +794,45 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     mic.setMuted(this._isMuted);
   }
 
+  interruptPlayback(source = "manual_barge_in"): void {
+    this.triggerBargeIn(source);
+  }
+
   private handleLocalBargeIn(): void {
+    this.triggerBargeIn("local_vad_barge_in");
+  }
+
+  private triggerBargeIn(source: string): void {
     this.suppressMicUntilMs = 0;
+    const wasPlaying = this.audioPlayer?.isPlaying ?? false;
+    const hadActiveTurn =
+      this.serverModelTurnActive || this.turnInFlight || wasPlaying;
+
     const interruptStartMs = performance.now();
     this.audioPlayer?.interrupt();
+
+    if (!hadActiveTurn) {
+      return;
+    }
+
+    if (this.serverModelTurnActive) {
+      this.suppressInterruptedTurnAudio = true;
+    }
+
+    // Note: automaticActivityDetection is enabled in liveConfig, so Gemini Live
+    // rejects explicit realtimeInput.activityStart frames (WebSocket 1007).
+    // Instead, we immediately stop local playback, suppress stale in-flight
+    // chunks until serverContent.interrupted / turnComplete, and stream live
+    // mic audio straight into server-side VAD for instant server interruption.
     this.onTelemetryEvent?.({
       type: "barge_in",
       provider: this.provider,
       durationMs: Math.max(0, performance.now() - interruptStartMs),
-      message: "Local VAD barge-in halted playback",
-      meta: { source: "local_vad_barge_in" },
+      message:
+        source === "spacebar_ptt"
+          ? "Spacebar PTT barge-in halted playback"
+          : "Local VAD barge-in halted playback",
+      meta: { source },
     });
     this.flushPendingAssistantTranscript();
     this.emotionEmittedThisTurn = null;
@@ -834,9 +869,14 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     if (serverContent) {
       this.markSetupComplete();
 
-      if (serverContent.interrupted) {
+      const wasInterrupted = Boolean(serverContent.interrupted);
+      const isTurnComplete = Boolean(serverContent.turnComplete);
+
+      if (wasInterrupted) {
         const interruptStartMs = performance.now();
         this.audioPlayer?.interrupt();
+        this.suppressInterruptedTurnAudio = false;
+        this.serverModelTurnActive = false;
         this.onTelemetryEvent?.({
           type: "barge_in",
           provider: this.provider,
@@ -844,7 +884,6 @@ export class GeminiLiveAdapter implements VoiceAdapter {
           message: "Server barge-in interrupted playback",
           meta: { source: "server_interrupted" },
         });
-        this.flushPendingAssistantTranscript();
         this.emotionEmittedThisTurn = null;
         this.turnInFlight = false;
         this.pendingLatencyStartMs = null;
@@ -869,11 +908,18 @@ export class GeminiLiveAdapter implements VoiceAdapter {
           this.ttfaRecordedForTurn = false;
         }
 
-        if (this.pendingUserTranscriptId && this.pendingUserTranscriptText) {
+        const trimmedInput = this.pendingUserTranscriptText.trim();
+        if (
+          this.pendingUserTranscriptId &&
+          !isPlaceholderTranscriptText(trimmedInput)
+        ) {
+          if (finished) {
+            this.pushHistoryTurn("student", trimmedInput);
+          }
           this.onTranscript?.({
             id: this.pendingUserTranscriptId,
             speaker: "student",
-            text: this.pendingUserTranscriptText.trim(),
+            text: trimmedInput,
             isFinal: finished,
             timestamp: Date.now(),
             source: "voice",
@@ -881,7 +927,6 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         }
 
         if (finished) {
-          const trimmedInput = this.pendingUserTranscriptText.trim();
           if (!/[\p{L}\p{N}]/u.test(trimmedInput)) {
             this.onTelemetryEvent?.({
               type: "vad_false_trigger",
@@ -895,48 +940,76 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       }
 
       if (serverContent.outputTranscription) {
-        this.flushPendingUserTranscript();
-        this.recordFirstOutputLatency();
+        const dropStaleOutput =
+          this.suppressInterruptedTurnAudio && !wasInterrupted && !isTurnComplete;
 
-        const chunk = serverContent.outputTranscription.text ?? "";
-        const finished = Boolean(serverContent.outputTranscription.finished);
-
-        if (chunk.length > 0) {
-          if (!this.pendingAssistantTranscriptId) {
-            this.pendingAssistantTranscriptId = crypto.randomUUID();
-            this.pendingAssistantTranscriptText = chunk;
-          } else {
-            this.pendingAssistantTranscriptText += chunk;
+        if (!dropStaleOutput) {
+          this.flushPendingUserTranscript();
+          this.recordFirstOutputLatency();
+          if (!wasInterrupted && !isTurnComplete) {
+            this.serverModelTurnActive = true;
           }
-        }
 
-        if (
-          this.pendingAssistantTranscriptId &&
-          this.pendingAssistantTranscriptText
-        ) {
-          this.onTranscript?.({
-            id: this.pendingAssistantTranscriptId,
-            speaker: "patient",
-            text: this.pendingAssistantTranscriptText.trim(),
-            isFinal: finished,
-            timestamp: Date.now(),
-            source: "voice",
-          });
-        }
+          const chunk = serverContent.outputTranscription.text ?? "";
+          const finished = Boolean(serverContent.outputTranscription.finished);
 
-        if (finished) {
-          this.pendingAssistantTranscriptId = null;
-          this.pendingAssistantTranscriptText = "";
+          if (
+            chunk.length > 0 &&
+            (this.pendingAssistantTranscriptText.length > 0 ||
+              !isPlaceholderTranscriptText(chunk))
+          ) {
+            if (!this.pendingAssistantTranscriptId) {
+              this.pendingAssistantTranscriptId = crypto.randomUUID();
+              this.pendingAssistantTranscriptText = chunk;
+            } else {
+              this.pendingAssistantTranscriptText += chunk;
+            }
+          }
+
+          const trimmedOutput = this.pendingAssistantTranscriptText.trim();
+          if (
+            this.pendingAssistantTranscriptId &&
+            !isPlaceholderTranscriptText(trimmedOutput)
+          ) {
+            if (finished) {
+              this.pushHistoryTurn("patient", trimmedOutput);
+            }
+            this.onTranscript?.({
+              id: this.pendingAssistantTranscriptId,
+              speaker: "patient",
+              text: trimmedOutput,
+              isFinal: finished,
+              timestamp: Date.now(),
+              source: "voice",
+            });
+          }
+
+          if (finished) {
+            this.pendingAssistantTranscriptId = null;
+            this.pendingAssistantTranscriptText = "";
+          }
         }
       }
 
+      if (wasInterrupted) {
+        this.flushPendingAssistantTranscript();
+      }
+
       const parts = serverContent.modelTurn?.parts;
-      if (parts && parts.length > 0) {
+      if (
+        parts &&
+        parts.length > 0 &&
+        !wasInterrupted &&
+        !this.suppressInterruptedTurnAudio
+      ) {
         for (const part of parts) {
           if (
             part.inlineData?.data &&
             part.inlineData.mimeType?.startsWith("audio/")
           ) {
+            if (!isTurnComplete) {
+              this.serverModelTurnActive = true;
+            }
             this.flushPendingUserTranscript();
             this.recordFirstOutputLatency();
             if (this.pendingTurnStartMs !== null && !this.ttfaRecordedForTurn) {
@@ -956,7 +1029,9 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         }
       }
 
-      if (serverContent.turnComplete) {
+      if (isTurnComplete) {
+        this.suppressInterruptedTurnAudio = false;
+        this.serverModelTurnActive = false;
         this.flushPendingUserTranscript();
         this.flushPendingAssistantTranscript();
         if (this.pendingTurnStartMs !== null) {
@@ -1076,7 +1151,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     this.pendingUserTranscriptId = null;
     this.pendingUserTranscriptText = "";
 
-    if (text.length > 0) {
+    if (!isPlaceholderTranscriptText(text)) {
       this.pushHistoryTurn("student", text);
       this.onTranscript?.({
         id,
@@ -1096,7 +1171,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     this.pendingAssistantTranscriptId = null;
     this.pendingAssistantTranscriptText = "";
 
-    if (text.length > 0) {
+    if (!isPlaceholderTranscriptText(text)) {
       this.pushHistoryTurn("patient", text);
       this.onTranscript?.({
         id,
@@ -1119,6 +1194,8 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     this.ttfaRecordedForTurn = false;
     this.turnInFlight = false;
     this.suppressMicUntilMs = 0;
+    this.serverModelTurnActive = false;
+    this.suppressInterruptedTurnAudio = false;
 
     if (this.session) {
       const s = this.session;

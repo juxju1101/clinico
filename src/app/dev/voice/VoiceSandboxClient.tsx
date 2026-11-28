@@ -23,6 +23,7 @@ import type {
 import { compilePatientPrompt } from "@/modules/patient-engine/promptBuilder";
 import {
   ZERO_AUDIO_BANDS,
+  isPlaceholderTranscriptText,
   resolveGeminiVoiceName,
   resolveOpenAIVoiceName,
   useVoiceSession,
@@ -296,15 +297,17 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
 
   const logEntries = useMemo<TranscriptLogEntry[]>(() => {
     const items: TranscriptLogEntry[] = [
-      ...session.transcript.map((t) => ({
-        kind: "transcript" as const,
-        id: t.id,
-        speaker: t.speaker,
-        text: t.text,
-        isFinal: t.isFinal,
-        source: t.source,
-        timestamp: t.timestamp,
-      })),
+      ...session.transcript
+        .filter((t) => !isPlaceholderTranscriptText(t.text))
+        .map((t) => ({
+          kind: "transcript" as const,
+          id: t.id,
+          speaker: t.speaker,
+          text: t.text,
+          isFinal: t.isFinal,
+          source: t.source,
+          timestamp: t.timestamp,
+        })),
       ...emotionEvents.map((e, idx) => ({
         kind: "emotion" as const,
         id: `emotion-${e.timestamp}-${idx}`,
@@ -1400,6 +1403,7 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
             formattedDuration={formattedDuration}
             isRecording={session.isConnected}
             isConnecting={session.isConnecting}
+            isPatientSpeaking={session.isSpeaking}
             quickPrompts={QUICK_PROMPT_PILLS}
             customUtterance={customUtterance}
             onCustomUtteranceChange={setCustomUtterance}

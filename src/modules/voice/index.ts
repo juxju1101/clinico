@@ -57,6 +57,7 @@ export {
   VOICE_EMOTIONS,
   enrichSystemPromptWithEmotionTool,
   enrichSystemPromptWithHistory,
+  isPlaceholderTranscriptText,
   isVoiceEmotion,
   resolveGeminiVoiceName,
   resolveOpenAIVoiceName,
