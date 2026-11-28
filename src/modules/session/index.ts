@@ -1,0 +1,33 @@
+export { AvatarStage } from "./AvatarStage";
+export {
+  ClinicalSessionShell,
+  type ClinicalSessionShellProps,
+} from "./ClinicalSessionShell";
+export { useClinicalSession } from "./useClinicalSession";
+export { useCoachHint } from "./useCoachHint";
+export {
+  DEFAULT_AVATAR_URL,
+  DEFAULT_CLINICAL_CATEGORIES,
+  difficultyToIntensity,
+  formatSessionDuration,
+  mapVoiceEmotionToAvatar,
+  normalizeDifficultyLevel,
+  resolveAvatarBody,
+} from "./adapters";
+export type {
+  AvatarCameraView,
+  AvatarStageProps,
+  ClinicalPatientMeta,
+  ClinicalPatientPayload,
+  ClinicalSessionPhase,
+  ClinicalSessionSlots,
+  CoachHintEntry,
+  CoachHintRequest,
+  CoachHintResponse,
+  CoachHintTranscriptTurn,
+  SwapPatientOptions,
+  UseClinicalSessionOptions,
+  UseClinicalSessionReturn,
+  UseCoachHintOptions,
+  UseCoachHintReturn,
+} from "./types";
