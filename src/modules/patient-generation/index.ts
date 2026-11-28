@@ -1,0 +1,23 @@
+export {
+  AGE_GROUP_RANGES,
+  ageGroupOf,
+  toRequestRecord,
+  validateGenerationRequest,
+  type GenerationRequest,
+} from "./request";
+export { buildGenerationPrompt, GENERATION_PROMPT_VERSION, type GenerationPrompt } from "./prompt";
+export { checkDifficulty, difficultyTargets, DIFFICULTY_TOLERANCE, measureDifficulty, type DifficultyMeasure } from "./difficulty";
+export { checkPreferences, coverage, keyWords } from "./preferences";
+export { stampProvenance } from "./provenance";
+export { toStudentView, type StudentView } from "./projection";
+export { formatCaseReport, type ReportInfo } from "./summary";
+export { patientCaseResponseSchema } from "./response-schema";
+export { repairModelOutput, MIN_PROBES_DEFAULT, type Repair, type RepairResult } from "./normalize";
+export {
+  generatePatientCase,
+  DEFAULT_GENERATOR_LABEL,
+  type Attempt,
+  type AttemptOutcome,
+  type GenerationOptions,
+  type GenerationResult,
+} from "./generate";

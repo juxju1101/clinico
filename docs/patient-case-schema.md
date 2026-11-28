@@ -380,3 +380,15 @@ To add it to the test suite, copy it into `tests/fixtures/patient-case/valid/`. 
 - The validator imports the JSON with an import attribute (`with { type: "json" }`). Tests and the CLI run under `tsx`. The Next.js bundle has not been built with it yet, so check during the first `next build`.
 - The schema does not use the `format` keyword. Timestamps and language tags use `pattern`, so any JSON Schema library validates them the same way.
 - `tsc` reports one existing error, `Cannot find name 'LayoutProps'` in `src/app/layout.tsx`. It predates this work and was left alone.
+
+---
+
+## 15. B2 additions (caregiver interviews and generation provenance)
+
+Version stays `1.0.0`. All additions are optional, so existing cases remain valid.
+
+- **`interviewee`** (top level): who answers the student's questions when that is not the patient. Has its own `behaviour`.
+- **`fact.intervieweeKnowledge`**: `direct`, `observed` or `unknown`. Required for every fact when the interviewee is not the patient.
+- **`metadata.generation.requested`**: now records the full request (mode, age group, exact age, behaviours, condition, symptoms, history, objectives, interviewee relationship, instructions).
+
+The validator adds `checkIntervieweeRules` in `validate.ts`. Full details, the difficulty measure and the CLI are in `docs/patient-generation.md`.

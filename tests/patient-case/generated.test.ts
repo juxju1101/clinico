@@ -6,6 +6,7 @@ import {
   AWARENESS,
   AUDIBLE_CUES,
   CREATION_SOURCES,
+  INTERVIEWEE_KNOWLEDGE,
   DEPARTMENTS,
   DISCLOSURE_STRATEGIES,
   EMOTIONS,
@@ -77,6 +78,7 @@ export function randomCase(rng: Rng): any {
         awareness === "knows"
           ? { answer: `Synthetic answer ${i}.` }
           : { unknownAnswer: `Synthetic unknown ${i}.` },
+      _intervieweeKnowledge: pick(INTERVIEWEE_KNOWLEDGE),
       disclosure: i === 0 ? { strategy: "volunteer" } : randomDisclosure(rng, i),
       reviewStatus: "illustrative",
     });
@@ -132,12 +134,34 @@ export function randomCase(rng: Rng): any {
   if (department === "specialist") metadata.specialty = "synthetic-specialty";
   if (chance(0.5)) metadata.generation = { generator: "random-test", seed: "seed" };
 
+  const age = int(0, 120);
+  // Infants always need a caregiver; older patients sometimes do.
+  const withCaregiver = age < 2 || chance(0.2);
+  const facts2 = facts.map(({ _intervieweeKnowledge, ...fact }) => {
+    if (!withCaregiver) return fact;
+    const knowledge = _intervieweeKnowledge;
+    return {
+      ...fact,
+      intervieweeKnowledge: knowledge,
+      layPhrasing: { ...fact.layPhrasing, unknownAnswer: fact.layPhrasing.unknownAnswer ?? "I'm not sure about that." },
+    };
+  });
+
   return {
     schemaVersion: "1.0.0",
     metadata,
+    ...(withCaregiver
+      ? {
+          interviewee: {
+            relationship: pick(["parent", "caregiver", "guardian"] as const),
+            name: "Synthetic Relative",
+            behaviour: structuredClone(personalities[0].behaviour),
+          },
+        }
+      : {}),
     profile: {
       name: `Synthetic Person ${int(1, 999)}`,
-      age: int(0, 120),
+      age,
       sex: pick(["female", "male", "intersex", "unspecified"]),
       occupation: "Synthetic occupation",
       personalBackground: "Synthetic background.",
@@ -152,7 +176,7 @@ export function randomCase(rng: Rng): any {
       description: "Synthetic objective.",
     })),
     medical: {
-      facts,
+      facts: facts2,
       clinicalAssessment: {
         expectedDiagnosis: "Synthetic diagnosis",
         differentialDiagnoses: Array.from({ length: int(1, 3) }, (_, i) => `Differential ${i}`),

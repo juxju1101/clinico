@@ -39,3 +39,6 @@ yarn-error.log*
 # TypeScript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local patient-generator debug output (complete medical cases, never commit)
+/.vip-debug/

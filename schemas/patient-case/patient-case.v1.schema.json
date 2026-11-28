@@ -28,6 +28,10 @@
       "minItems": 1,
       "items": { "$ref": "#/$defs/learningObjective" }
     },
+    "interviewee": {
+      "$ref": "#/$defs/interviewee",
+      "description": "Who is answering the student's questions. Omit for a patient describing their own symptoms."
+    },
     "medical": { "$ref": "#/$defs/medical" },
     "personalities": {
       "type": "array",
@@ -41,6 +45,67 @@
     }
   },
   "$defs": {
+    "ageGroup": {
+      "enum": ["infant", "child", "adolescent", "adult", "older_adult"],
+      "description": "infant 0-1, child 2-11, adolescent 12-17, adult 18-64, older_adult 65+. Used by generation requests; the validator checks profile.age against the group when generation provenance is present."
+    },
+    "intervieweeRelationship": {
+      "enum": ["self", "parent", "caregiver", "guardian", "spouse_partner", "sibling", "other"]
+    },
+    "intervieweeKnowledge": {
+      "enum": ["direct", "observed", "unknown"],
+      "description": "direct = the interviewee experienced it. observed = they saw it from outside (e.g. a parent seeing night coughing). unknown = they cannot report it; their answer is unknownAnswer."
+    },
+    "interviewee": {
+      "type": "object",
+      "description": "The person answering questions when that is not the patient. Has their own communication behaviour. Never assumes the interviewee knows everything the patient experiences.",
+      "additionalProperties": false,
+      "required": ["relationship", "behaviour"],
+      "properties": {
+        "relationship": { "$ref": "#/$defs/intervieweeRelationship" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "age": { "type": "integer", "minimum": 0, "maximum": 120 },
+        "behaviour": { "$ref": "#/$defs/personality/properties/behaviour" },
+        "note": { "type": "string", "minLength": 1 }
+      }
+    },
+    "generationRequest": {
+      "type": "object",
+      "description": "The inputs a student or teacher gave to the generator. Stored as provenance. Every field is optional in the schema; the generator's request validator decides which are required.",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "enum": ["student", "teacher"] },
+        "department": { "enum": ["ER", "GP", "specialist"] },
+        "difficulty": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "ageGroup": { "$ref": "#/$defs/ageGroup" },
+        "age": { "type": "integer", "minimum": 0, "maximum": 120 },
+        "personalityType": { "$ref": "#/$defs/personalityType" },
+        "behaviours": {
+          "type": "array",
+          "maxItems": 5,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 2, "maxLength": 40 }
+        },
+        "condition": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "symptoms": {
+          "type": "array",
+          "maxItems": 8,
+          "items": { "type": "string", "minLength": 1, "maxLength": 120 }
+        },
+        "history": {
+          "type": "array",
+          "maxItems": 8,
+          "items": { "type": "string", "minLength": 1, "maxLength": 120 }
+        },
+        "learningObjectives": {
+          "type": "array",
+          "maxItems": 6,
+          "items": { "type": "string", "minLength": 1, "maxLength": 240 }
+        },
+        "intervieweeRelationship": { "$ref": "#/$defs/intervieweeRelationship" },
+        "additionalInstructions": { "type": "string", "minLength": 1, "maxLength": 1000 }
+      }
+    },
     "id": {
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9_-]{1,79}$",
@@ -141,15 +206,7 @@
           "description": "Provenance for a case produced from student preferences. Data only: the generator writes it, the validator checks its shape.",
           "additionalProperties": false,
           "properties": {
-            "requested": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "department": { "enum": ["ER", "GP", "specialist"] },
-                "personalityType": { "$ref": "#/$defs/personalityType" },
-                "difficulty": { "type": "integer", "minimum": 1, "maximum": 10 }
-              }
-            },
+            "requested": { "$ref": "#/$defs/generationRequest" },
             "generator": { "type": "string", "minLength": 1, "maxLength": 80 },
             "generatedAt": { "$ref": "#/$defs/timestamp" },
             "seed": { "type": "string", "minLength": 1, "maxLength": 80 }
@@ -319,6 +376,10 @@
           }
         },
         "disclosure": { "$ref": "#/$defs/disclosure" },
+        "intervieweeKnowledge": {
+          "$ref": "#/$defs/intervieweeKnowledge",
+          "description": "Required when the interviewee is not the patient. Says whether the interviewee can report this fact."
+        },
         "reviewStatus": { "$ref": "#/$defs/reviewStatus" }
       },
       "allOf": [

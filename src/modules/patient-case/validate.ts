@@ -169,6 +169,60 @@ export function checkCrossFieldRules(doc: PatientCaseV1): ValidationIssue[] {
     }
   }
 
+  issues.push(...checkIntervieweeRules(doc));
+  return issues;
+}
+
+/**
+ * Rules for who answers the questions. Age is used only where it is a fact
+ * about the interview itself (an infant cannot give a history), never to guess
+ * communication ability.
+ */
+export function checkIntervieweeRules(doc: PatientCaseV1): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const interviewee = doc.interviewee;
+  const isPatient = !interviewee || interviewee.relationship === "self";
+
+  if (isPatient && doc.profile.age < 2) {
+    issues.push({
+      path: "/interviewee",
+      message: "A patient under 2 cannot give their own history; set an interviewee (e.g. parent or caregiver)",
+    });
+  }
+
+  if (interviewee && interviewee.relationship === "self" && interviewee.age !== undefined && interviewee.age !== doc.profile.age) {
+    issues.push({
+      path: "/interviewee/age",
+      message: `Interviewee is the patient, so their age must match profile.age (${doc.profile.age})`,
+    });
+  }
+
+  if (interviewee && interviewee.relationship === "parent" && interviewee.age !== undefined) {
+    const gap = interviewee.age - doc.profile.age;
+    if (gap < 15) {
+      issues.push({
+        path: "/interviewee/age",
+        message: `A parent must be at least 15 years older than the patient (gap is ${gap})`,
+      });
+    }
+  }
+
+  if (!isPatient) {
+    doc.medical.facts.forEach((fact, i) => {
+      if (fact.intervieweeKnowledge === undefined) {
+        issues.push({
+          path: `/medical/facts/${i}/intervieweeKnowledge`,
+          message: "Required when the interviewee is not the patient",
+        });
+      } else if (fact.intervieweeKnowledge === "unknown" && !fact.layPhrasing.unknownAnswer) {
+        issues.push({
+          path: `/medical/facts/${i}/layPhrasing`,
+          message: "An interviewee who cannot report this fact needs layPhrasing.unknownAnswer",
+        });
+      }
+    });
+  }
+
   return issues;
 }
 

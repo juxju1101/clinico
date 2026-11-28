@@ -107,12 +107,47 @@ export type DeepReadonly<T> = T extends (infer U)[]
     : T;
 
 /** Provenance for cases produced from student preferences. Data only. */
+export const AGE_GROUPS = [
+  "infant",
+  "child",
+  "adolescent",
+  "adult",
+  "older_adult",
+] as const;
+export const INTERVIEWEE_RELATIONSHIPS = [
+  "self",
+  "parent",
+  "caregiver",
+  "guardian",
+  "spouse_partner",
+  "sibling",
+  "other",
+] as const;
+export const INTERVIEWEE_KNOWLEDGE = ["direct", "observed", "unknown"] as const;
+
+export type AgeGroup = (typeof AGE_GROUPS)[number];
+export type IntervieweeRelationship = (typeof INTERVIEWEE_RELATIONSHIPS)[number];
+export type IntervieweeKnowledge = (typeof INTERVIEWEE_KNOWLEDGE)[number];
+
+/** The inputs a student or teacher gave the generator, kept as provenance. */
+export interface GenerationRequestRecord {
+  mode?: "student" | "teacher";
+  department?: (typeof DEPARTMENTS)[number];
+  difficulty?: number;
+  ageGroup?: AgeGroup;
+  age?: number;
+  personalityType?: PersonalityType;
+  behaviours?: string[];
+  condition?: string;
+  symptoms?: string[];
+  history?: string[];
+  learningObjectives?: string[];
+  intervieweeRelationship?: IntervieweeRelationship;
+  additionalInstructions?: string;
+}
+
 export interface PatientCaseGeneration {
-  requested?: {
-    department?: (typeof DEPARTMENTS)[number];
-    personalityType?: PersonalityType;
-    difficulty?: number;
-  };
+  requested?: GenerationRequestRecord;
   generator?: string;
   generatedAt?: string;
   seed?: string;
@@ -194,6 +229,8 @@ export interface MedicalFact {
     unknownAnswer?: string;
   };
   disclosure: DisclosureRule;
+  /** Required when the interviewee is not the patient. */
+  intervieweeKnowledge?: IntervieweeKnowledge;
   reviewStatus: ReviewStatus;
 }
 
@@ -249,6 +286,9 @@ export interface Personality {
   };
 }
 
+/** Communication behaviour: shared by personalities and interviewees. */
+export type Behaviour = Personality["behaviour"];
+
 export interface PatientCaseV1 {
   $schema?: string;
   schemaVersion: typeof SCHEMA_VERSION;
@@ -258,8 +298,18 @@ export interface PatientCaseV1 {
   difficulty: number;
   studentBrief: StudentBrief;
   learningObjectives: LearningObjective[];
+  /** Omitted means the patient describes their own symptoms. */
+  interviewee?: Interviewee;
   medical: MedicalGroundTruth;
   personalities: Personality[];
   defaultPersonalityId: string;
   extensions?: Record<string, unknown>;
+}
+
+export interface Interviewee {
+  relationship: IntervieweeRelationship;
+  name?: string;
+  age?: number;
+  behaviour: Behaviour;
+  note?: string;
 }

@@ -456,6 +456,12 @@ describe("enum constants match the JSON Schema (drift guard)", () => {
     ],
   ];
 
+  pairs.push(
+    ["AGE_GROUPS", constants.AGE_GROUPS, defs.ageGroup.enum],
+    ["INTERVIEWEE_RELATIONSHIPS", constants.INTERVIEWEE_RELATIONSHIPS, defs.intervieweeRelationship.enum],
+    ["INTERVIEWEE_KNOWLEDGE", constants.INTERVIEWEE_KNOWLEDGE, defs.intervieweeKnowledge.enum],
+  );
+
   for (const [name, tsValues, schemaValues] of pairs) {
     test(name, () => {
       assert.deepEqual([...tsValues].sort(), [...schemaValues].sort());
