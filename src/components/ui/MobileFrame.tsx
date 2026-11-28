@@ -19,11 +19,11 @@ export function MobileFrame({
   className,
 }: MobileFrameProps) {
   return (
-    <div className="flex min-h-dvh w-full items-center justify-center bg-[#0B0E11] sm:p-6">
+    <div className="flex min-h-dvh w-full items-center justify-center bg-[var(--bg-canvas)] sm:p-6">
       <main
         aria-label={label}
         className={cn(
-          "flex min-h-dvh w-full flex-col overflow-hidden border-white/[0.08] bg-[#0B0E11] sm:h-[780px] sm:min-h-0 sm:max-w-[390px] sm:rounded-none sm:border",
+          "flex min-h-dvh w-full flex-col overflow-hidden border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-primary)] sm:h-[780px] sm:min-h-0 sm:max-w-[390px] sm:rounded-none sm:border",
           className
         )}
       >
@@ -52,13 +52,13 @@ export function MobileFrameHeader({
   center,
   right,
   showProfileButton = true,
-  showThemeToggle = false,
+  showThemeToggle = true,
   className,
 }: MobileFrameHeaderProps) {
   return (
     <header
       className={cn(
-        "flex h-16 shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] bg-[#0B0E11]/90 px-4 backdrop-blur-md",
+        "flex h-16 shrink-0 items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-backdrop)] px-4 backdrop-blur-md",
         className
       )}
     >
@@ -66,7 +66,7 @@ export function MobileFrameHeader({
         {backHref ? (
           <Link
             href={backHref}
-            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#9BA3AE] transition-colors hover:text-[#F3F5F7]"
+            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
           >
             <ArrowLeft className="h-4 w-4" />
             {backLabel}
@@ -75,7 +75,7 @@ export function MobileFrameHeader({
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#9BA3AE] transition-colors hover:text-[#F3F5F7]"
+            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
           >
             <ArrowLeft className="h-4 w-4" />
             {backLabel}
@@ -97,7 +97,7 @@ export function MobileFrameHeader({
             href="/profile"
             aria-label="Open your profile"
             title="Profile"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.14] bg-transparent text-[#9BA3AE] transition-colors hover:border-white/[0.28] hover:text-[#F3F5F7]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-input)] bg-transparent text-[var(--text-secondary)] transition-colors hover:border-[var(--border-bracket)] hover:text-[var(--text-primary)]"
           >
             <User className="h-3.5 w-3.5" />
           </Link>
@@ -119,7 +119,7 @@ export function MobileFrameFooter({
   return (
     <footer
       className={cn(
-        "border-t border-white/[0.08] bg-[#0B0E11] px-4 pb-5 pt-3",
+        "border-t border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-4 pb-5 pt-3",
         className
       )}
     >

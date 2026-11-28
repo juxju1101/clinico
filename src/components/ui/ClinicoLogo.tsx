@@ -12,8 +12,8 @@ const MARK_PATH =
 
 export function ClinicoLogo({
   variant = "full",
-  markColor = "#C2F038",
-  textColor = "#F3F5F7",
+  markColor = "var(--accent-primary)",
+  textColor = "var(--text-primary)",
   className,
 }: ClinicoLogoProps) {
   if (variant === "mark") {

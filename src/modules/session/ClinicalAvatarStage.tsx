@@ -87,14 +87,14 @@ export function ClinicalAvatarStage({
             className={cn(
               "h-12 w-12 rounded-full border transition-transform duration-150 sm:h-20 sm:w-20",
               isSpeaking
-                ? "scale-110 border-[#C2F038] bg-[#11151A]"
-                : "scale-100 border-white/15 bg-[#0B0E11]/80"
+                ? "scale-110 border-[var(--accent-secondary)] bg-[var(--bg-surface-elevated)]"
+                : "scale-100 border-[var(--border-input)] bg-[var(--bg-canvas)]/80"
             )}
           />
-          <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#F3F5F7]">
+          <p className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-primary)]">
             Audio-only consultation
           </p>
-          <p className="max-w-[205px] text-[11px] leading-snug text-[#646D78] sm:max-w-xs sm:text-xs sm:leading-relaxed">
+          <p className="max-w-[220px] text-xs leading-relaxed text-[var(--text-muted)] sm:max-w-xs sm:text-[13px]">
             No visual avatar assigned for this speaker. Live voice and emotion telemetry remain active.
           </p>
         </div>

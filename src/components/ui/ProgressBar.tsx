@@ -28,21 +28,25 @@ export function ProgressBar({
         <div className="min-w-0">
           <span
             className={cn(
-              "font-normal text-[#F3F5F7]",
+              "font-normal text-[var(--text-primary)]",
               size === "sm" ? "text-xs" : "text-[13px]"
             )}
           >
             {label}
           </span>
           {sublabel && (
-            <span className="ml-2 text-[11px] text-[#646D78]">{sublabel}</span>
+            <span className="ml-2 text-xs text-[var(--text-muted)]">
+              {sublabel}
+            </span>
           )}
         </div>
         <span
           className={cn(
             "shrink-0 font-mono font-normal tabular-nums",
             size === "sm" ? "text-xs" : "text-[13px]",
-            tone === "primary" ? "text-[#F3F5F7]" : "text-[#9BA3AE]"
+            tone === "primary"
+              ? "text-[var(--text-primary)]"
+              : "text-[var(--text-secondary)]"
           )}
         >
           {clamped}%
@@ -55,12 +59,14 @@ export function ProgressBar({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={clamped}
-        className="h-[2px] w-full overflow-hidden rounded-none bg-white/[0.08]"
+        className="h-[2px] w-full overflow-hidden rounded-none bg-[var(--border-hairline)]"
       >
         <div
           className={cn(
             "h-full rounded-none transition-all duration-500",
-            tone === "primary" ? "bg-[#C2F038]" : "bg-[#9BA3AE]"
+            tone === "primary"
+              ? "bg-[var(--accent-secondary)]"
+              : "bg-[var(--text-muted)]"
           )}
           style={{ width: `${clamped}%` }}
         />

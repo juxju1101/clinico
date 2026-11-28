@@ -1,26 +1,111 @@
 /* ==========================================================================
    Avelios Precision Instrument & LiDAR Minimalism Design System
-   Matte obsidian surfaces, 1px hairline dividers, and surgical #C2F038
-   laser-lime restraint. Zero glow, zero gradients, zero bento cards.
+   Dual-Accent System (#69FADB Mint Action + #69D1FA Sky Telemetry)
+   with Obsidian Dark Mode (#0B0E11) and Warm Alabaster Light Mode (#F2F3EF).
    ========================================================================== */
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-:root,
+:root {
+  color-scheme: light;
+
+  /* Warm Alabaster Light Mode (Zero pure #FFFFFF flashbang) */
+  --bg-canvas: #f2f3ef;
+  --bg-surface-elevated: #e7e9e3;
+  --bg-surface-hover: rgba(231, 233, 227, 0.72);
+  --bg-backdrop: rgba(242, 243, 239, 0.9);
+
+  /* Dual-Accent System (WCAG-accessible deep-mint & deep-sky in light mode) */
+  --accent-primary: #0c856e;
+  --accent-primary-hover: #096b58;
+  --accent-primary-soft: rgba(12, 133, 110, 0.12);
+  --text-on-accent: #f2f3ef;
+
+  --accent-secondary: #0e6ba8;
+  --accent-secondary-soft: rgba(14, 107, 168, 0.12);
+
+  /* Legacy alias */
+  --accent-laser: var(--accent-primary);
+  --accent-laser-hover: var(--accent-primary-hover);
+
+  --text-primary: #11151a;
+  --text-secondary: #434b56;
+  --text-muted: #5f6875;
+
+  --border-hairline: rgba(17, 21, 26, 0.11);
+  --border-bracket: rgba(17, 21, 26, 0.24);
+  --border-input: rgba(17, 21, 26, 0.18);
+  --dot-subtle: rgba(17, 21, 26, 0.18);
+  --dot-matrix-color: rgba(17, 21, 26, 0.55);
+  --scrollbar-thumb: rgba(17, 21, 26, 0.22);
+  --scrollbar-thumb-hover: rgba(17, 21, 26, 0.38);
+
+  /* Mapped Semantic Tokens */
+  --background: var(--bg-canvas);
+  --surface: var(--bg-canvas);
+  --surface-elevated: var(--bg-surface-elevated);
+  --surface-muted: #e2e4dd;
+
+  --foreground: var(--text-primary);
+  --muted: var(--text-muted);
+  --secondary-text: var(--text-secondary);
+
+  --navy: #f2f3ef;
+  --deep-blue: #e7e9e3;
+
+  --primary: var(--accent-primary);
+  --primary-hover: var(--accent-primary-hover);
+  --primary-foreground: var(--text-on-accent);
+
+  --secondary: var(--text-secondary);
+  --secondary-hover: var(--text-primary);
+  --secondary-foreground: #f2f3ef;
+
+  --border: var(--border-hairline);
+  --border-strong: var(--border-bracket);
+  --ring: rgba(12, 133, 110, 0.45);
+
+  --shadow-subtle: none;
+  --shadow-panel: none;
+
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 0px;
+}
+
 :root.dark {
   color-scheme: dark;
 
-  /* Precision Instrument & LiDAR Tokens */
+  /* Precision Instrument & LiDAR Obsidian Dark Mode */
   --bg-canvas: #0b0e11;
   --bg-surface-elevated: #11151a;
-  --accent-laser: #c2f038;
-  --accent-laser-hover: #d1f75e;
+  --bg-surface-hover: rgba(17, 21, 26, 0.58);
+  --bg-backdrop: rgba(11, 14, 17, 0.9);
+
+  /* Dual-Accent System */
+  --accent-primary: #69fadb;
+  --accent-primary-hover: #8cfce5;
+  --accent-primary-soft: rgba(105, 250, 219, 0.12);
+  --text-on-accent: #0b0e11;
+
+  --accent-secondary: #69d1fa;
+  --accent-secondary-soft: rgba(105, 209, 250, 0.14);
+
+  /* Legacy alias */
+  --accent-laser: var(--accent-primary);
+  --accent-laser-hover: var(--accent-primary-hover);
+
   --text-primary: #f3f5f7;
-  --text-secondary: #9ba3ae;
-  --text-muted: #646d78;
+  --text-secondary: #b4bcc6;
+  --text-muted: #8b94a0;
+
   --border-hairline: rgba(255, 255, 255, 0.08);
   --border-bracket: rgba(255, 255, 255, 0.18);
   --border-input: rgba(255, 255, 255, 0.14);
+  --dot-subtle: rgba(255, 255, 255, 0.18);
+  --dot-matrix-color: rgba(243, 245, 247, 0.92);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.16);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.28);
 
   /* Mapped Semantic Tokens */
   --background: var(--bg-canvas);
@@ -35,9 +120,9 @@
   --navy: #0b0e11;
   --deep-blue: #11151a;
 
-  --primary: var(--accent-laser);
-  --primary-hover: var(--accent-laser-hover);
-  --primary-foreground: #0b0e11;
+  --primary: var(--accent-primary);
+  --primary-hover: var(--accent-primary-hover);
+  --primary-foreground: var(--text-on-accent);
 
   --secondary: var(--text-secondary);
   --secondary-hover: var(--text-primary);
@@ -45,14 +130,7 @@
 
   --border: var(--border-hairline);
   --border-strong: var(--border-bracket);
-  --ring: rgba(194, 240, 56, 0.5);
-
-  --shadow-subtle: none;
-  --shadow-panel: none;
-
-  --radius-sm: 2px;
-  --radius-md: 2px;
-  --radius-lg: 0px;
+  --ring: rgba(105, 250, 219, 0.5);
 }
 
 :where(:root) {
@@ -106,12 +184,12 @@
   }
 
   ::selection {
-    background-color: rgba(194, 240, 56, 0.25);
+    background-color: var(--accent-primary-soft);
     color: var(--text-primary);
   }
 
   :focus-visible {
-    outline: 1px solid var(--accent-laser);
+    outline: 1px solid var(--accent-primary);
     outline-offset: 2px;
   }
 }

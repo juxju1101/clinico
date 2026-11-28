@@ -1,0 +1,254 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ChevronRight } from "lucide-react";
+import {
+  PRACTITIONER_ROLES,
+  type PractitionerRole,
+} from "@/lib/clinical-presets";
+import {
+  buildSurpriseMeOptions,
+  fetchProductionCases,
+  generateProductionCaseClient,
+  loadProductionCaseClient,
+  type ProductionCaseEntry,
+} from "@/lib/patient-engine-client";
+import {
+  CaseCustomizerPanel,
+  INITIAL_CUSTOMIZER_STATE,
+  type CaseCustomizerState,
+} from "@/components/dashboard/CaseCustomizerPanel";
+import { MobileFrame, MobileFrameHeader } from "@/components/ui";
+
+type ConfigureStep = "specialties" | "parameters";
+
+export function MobileConfigureView() {
+  const router = useRouter();
+  const [step, setStep] = useState<ConfigureStep>("specialties");
+  const [selectedRole, setSelectedRole] = useState<PractitionerRole>(
+    () => PRACTITIONER_ROLES[0]
+  );
+  const [customizer, setCustomizer] = useState<CaseCustomizerState>(
+    INITIAL_CUSTOMIZER_STATE
+  );
+  const [availableCases, setAvailableCases] = useState<ProductionCaseEntry[]>(
+    []
+  );
+  const [isLaunching, setIsLaunching] = useState(false);
+  const [launchKind, setLaunchKind] = useState<"start" | "surprise" | null>(
+    null
+  );
+  const isLaunchingRef = useRef(false);
+
+  useEffect(() => {
+    void fetchProductionCases().then((cases) => {
+      setAvailableCases(cases);
+    });
+  }, []);
+
+  async function handleStartConsultation() {
+    if (isLaunchingRef.current) return;
+    isLaunchingRef.current = true;
+    setIsLaunching(true);
+    setLaunchKind("start");
+    let navigated = false;
+    try {
+      const parsedAge =
+        customizer.age.trim() !== "" ? Number(customizer.age) : null;
+      const validAge =
+        parsedAge !== null &&
+        Number.isInteger(parsedAge) &&
+        parsedAge >= 0 &&
+        parsedAge <= 120
+          ? parsedAge
+          : null;
+
+      const resolvedCaseKey =
+        customizer.selectedCaseKey || availableCases[0]?.key || "";
+      const loaded =
+        customizer.mode === "prebuilt" && resolvedCaseKey
+          ? await loadProductionCaseClient(
+              resolvedCaseKey,
+              customizer.selectedPersonalityId || undefined
+            )
+          : await generateProductionCaseClient(selectedRole.id, {
+              difficulty: customizer.difficulty,
+              age: validAge,
+              sex: customizer.sex,
+              personality: customizer.personality,
+              chiefComplaint: customizer.chiefComplaint,
+            });
+
+      const params = new URLSearchParams({
+        role: selectedRole.id,
+        difficulty: String(loaded?.difficulty ?? customizer.difficulty ?? 5),
+      });
+      if (loaded) {
+        params.set("caseKey", loaded.key);
+        params.set("personalityId", loaded.personalityId);
+      }
+      navigated = true;
+      router.push(`/patient?${params.toString()}`);
+    } finally {
+      if (!navigated) {
+        isLaunchingRef.current = false;
+        setIsLaunching(false);
+        setLaunchKind(null);
+      }
+    }
+  }
+
+  async function handleSurpriseMe() {
+    if (isLaunchingRef.current) return;
+    isLaunchingRef.current = true;
+    const surprise = buildSurpriseMeOptions(selectedRole.id);
+    setCustomizer((prev) => ({
+      ...prev,
+      mode: "generate",
+      difficulty: surprise.difficulty ?? null,
+      age:
+        surprise.age !== undefined && surprise.age !== null
+          ? String(surprise.age)
+          : "",
+      sex: surprise.sex ?? "any",
+      personality: surprise.personality ?? "Any",
+      chiefComplaint: "",
+    }));
+    setIsLaunching(true);
+    setLaunchKind("surprise");
+    let navigated = false;
+    try {
+      const loaded = await generateProductionCaseClient(
+        selectedRole.id,
+        surprise
+      );
+      const params = new URLSearchParams({
+        role: selectedRole.id,
+        difficulty: String(loaded?.difficulty ?? surprise.difficulty ?? 5),
+      });
+      if (loaded) {
+        params.set("caseKey", loaded.key);
+        params.set("personalityId", loaded.personalityId);
+      }
+      navigated = true;
+      router.push(`/patient?${params.toString()}`);
+    } finally {
+      if (!navigated) {
+        isLaunchingRef.current = false;
+        setIsLaunching(false);
+        setLaunchKind(null);
+      }
+    }
+  }
+
+  function handleSelectRole(role: PractitionerRole) {
+    setSelectedRole(role);
+    setStep("parameters");
+  }
+
+  return (
+    <MobileFrame label="Configure clinical consultation">
+      {step === "specialties" ? (
+        <MobileFrameHeader
+          backLabel="Overview"
+          backHref="/"
+          right={
+            <Link
+              href="/configure"
+              aria-current="page"
+              className="font-mono text-xs text-[var(--accent-primary)]"
+            >
+              Consult · 01/02
+            </Link>
+          }
+        />
+      ) : (
+        <MobileFrameHeader
+          backLabel="Specialties"
+          onBack={() => setStep("specialties")}
+          right={
+            <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
+              02 / 02
+            </span>
+          }
+        />
+      )}
+
+      {step === "specialties" ? (
+        <div className="flex-1 overflow-y-auto px-5 py-6">
+          <div className="flex items-baseline justify-between border-b border-[var(--border-hairline)] pb-2.5">
+            <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
+              01 / Specialties
+            </span>
+            <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
+              {String(PRACTITIONER_ROLES.length).padStart(2, "0")}
+            </span>
+          </div>
+
+          <ul className="divide-y divide-[var(--border-hairline)] border-b border-[var(--border-hairline)]">
+            {PRACTITIONER_ROLES.map((role) => {
+              const isSelected = selectedRole.id === role.id;
+              return (
+                <li key={role.id}>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectRole(role)}
+                    className="group flex w-full items-center justify-between gap-3 py-3.5 text-left transition-colors hover:bg-[var(--bg-surface-hover)]"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span
+                        className={
+                          isSelected
+                            ? "h-[5px] w-[5px] shrink-0 rounded-full bg-[var(--accent-primary)]"
+                            : "h-[5px] w-[5px] shrink-0 rounded-full bg-[var(--dot-subtle)]"
+                        }
+                      />
+                      <div className="min-w-0">
+                        <div className="text-sm font-normal text-[var(--text-primary)]">
+                          {role.name}
+                        </div>
+                        <p className="mt-0.5 truncate text-xs leading-relaxed text-[var(--text-muted)]">
+                          {role.subtitle}
+                        </p>
+                      </div>
+                    </div>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--accent-primary)]" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : (
+        <div className="flex-1 overflow-y-auto bg-[var(--bg-surface-elevated)] px-5 py-6">
+          <div className="mb-5 border-b border-[var(--border-hairline)] pb-5">
+            <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+              <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-primary)]" />
+              <span>{selectedRole.name}</span>
+            </div>
+            <h1 className="mt-2 text-lg font-light tracking-[-0.02em] text-[var(--text-primary)]">
+              Configure clinical parameters.
+            </h1>
+            <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-muted)]">
+              {selectedRole.subtitle}
+            </p>
+          </div>
+
+          <CaseCustomizerPanel
+            idPrefix="mobile"
+            compact
+            state={customizer}
+            onChange={setCustomizer}
+            availableCases={availableCases}
+            isLaunching={isLaunching}
+            launchKind={launchKind}
+            onStartConsultation={() => void handleStartConsultation()}
+            onSurpriseMe={() => void handleSurpriseMe()}
+          />
+        </div>
+      )}
+    </MobileFrame>
+  );
+}

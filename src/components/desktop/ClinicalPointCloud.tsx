@@ -22,6 +22,7 @@ interface GridPoint {
   col: number;
   edgeFade: number;
   highlighted: boolean;
+  telemetryAccent: boolean;
 }
 
 interface ProjectedPoint {
@@ -30,16 +31,21 @@ interface ProjectedPoint {
   depth: number;
   edgeFade: number;
   highlighted: boolean;
+  telemetryAccent: boolean;
 }
 
-// Strict LiDAR Minimalism palette (RGB tuples):
-// #F3F5F7 crisp white dots, #C2F038 surgical Laser-Lime peak cluster,
-// #9BA3AE secondary contour lines, #646D78 structural hairlines.
-const LIDAR_PALETTE = {
+const DARK_PALETTE = {
   fg: "243, 245, 247",
-  lime: "194, 240, 56",
-  secondary: "155, 163, 174",
-  hairline: "100, 109, 120",
+  primary: "105, 250, 219", // #69FADB
+  secondary: "105, 209, 250", // #69D1FA
+  hairline: "139, 148, 160", // #8B94A0
+} as const;
+
+const LIGHT_PALETTE = {
+  fg: "17, 21, 26", // #11151A
+  primary: "12, 133, 110", // #0C856E
+  secondary: "14, 107, 168", // #0E6BA8
+  hairline: "95, 104, 117", // #5F6875
 } as const;
 
 const COLS = 54;
@@ -63,6 +69,9 @@ const GRID_POINTS: GridPoint[] = (() => {
 
       const clusterDist =
         ((wx - 0.56) / 0.36) ** 2 + ((wz - 0.36) / 0.28) ** 2;
+      const telemetryDist =
+        ((wx + 0.6) / 0.34) ** 2 + ((wz - 0.22) / 0.28) ** 2;
+
       points.push({
         wx,
         wz,
@@ -70,6 +79,7 @@ const GRID_POINTS: GridPoint[] = (() => {
         col,
         edgeFade,
         highlighted: clusterDist <= 1,
+        telemetryAccent: telemetryDist <= 1,
       });
     }
   }
@@ -114,6 +124,21 @@ export function ClinicalPointCloud({
 
   const pointerTargetRef = useRef({ x: 0, y: 0 });
   const pointerCurrentRef = useRef({ x: 0, y: 0 });
+  const isDarkRef = useRef(true);
+
+  useEffect(() => {
+    const syncTheme = () => {
+      isDarkRef.current = document.documentElement.classList.contains("dark");
+    };
+    syncTheme();
+
+    const observer = new MutationObserver(syncTheme);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -149,6 +174,7 @@ export function ClinicalPointCloud({
       depth: 0,
       edgeFade: 1,
       highlighted: false,
+      telemetryAccent: false,
     }));
 
     const project3D = (
@@ -178,6 +204,7 @@ export function ClinicalPointCloud({
     const startTime = performance.now();
 
     const renderFrame = (now: number) => {
+      const palette = isDarkRef.current ? DARK_PALETTE : LIGHT_PALETTE;
       const t = reducedMotion ? 0 : (now - startTime) * 0.001;
 
       pointerCurrentRef.current.x +=
@@ -230,7 +257,7 @@ export function ClinicalPointCloud({
             ctx.lineTo(pt.sx, pt.sy);
           }
         }
-        ctx.strokeStyle = `rgba(${LIDAR_PALETTE.hairline}, 0.35)`;
+        ctx.strokeStyle = `rgba(${palette.hairline}, 0.35)`;
         ctx.lineWidth = 1;
         ctx.stroke();
       }
@@ -255,6 +282,7 @@ export function ClinicalPointCloud({
         target.depth = p.depth;
         target.edgeFade = gp.edgeFade;
         target.highlighted = gp.highlighted;
+        target.telemetryAccent = gp.telemetryAccent;
       }
 
       // Depth-sort back to front
@@ -264,16 +292,21 @@ export function ClinicalPointCloud({
       for (let i = 0; i < projectedPool.length; i++) {
         const p = projectedPool[i];
         const depthFactor = clamp((3.6 - p.depth) / 1.85, 0.28, 1.22);
-        const radius = (p.highlighted ? 1.95 : 1.3) * depthFactor;
+        const radius =
+          (p.highlighted ? 1.95 : p.telemetryAccent ? 1.65 : 1.3) * depthFactor;
         const alpha = p.highlighted
           ? clamp(0.55 + p.edgeFade * 0.45, 0.28, 1)
-          : clamp(p.edgeFade * (0.18 + depthFactor * 0.34), 0.05, 0.58);
+          : p.telemetryAccent
+            ? clamp(0.42 + p.edgeFade * 0.42, 0.2, 0.85)
+            : clamp(p.edgeFade * (0.18 + depthFactor * 0.34), 0.05, 0.58);
 
         ctx.beginPath();
         ctx.arc(p.sx, p.sy, radius, 0, Math.PI * 2);
         ctx.fillStyle = p.highlighted
-          ? `rgba(${LIDAR_PALETTE.lime}, ${alpha.toFixed(3)})`
-          : `rgba(${LIDAR_PALETTE.fg}, ${alpha.toFixed(3)})`;
+          ? `rgba(${palette.primary}, ${alpha.toFixed(3)})`
+          : p.telemetryAccent
+            ? `rgba(${palette.secondary}, ${alpha.toFixed(3)})`
+            : `rgba(${palette.fg}, ${alpha.toFixed(3)})`;
         ctx.fill();
       }
 
@@ -290,7 +323,7 @@ export function ClinicalPointCloud({
         project3D(0.28, baseH * 0.72 + 0.21, 0.02, cosYaw, sinYaw, cosPitch, sinPitch, fov),
       ];
 
-      ctx.strokeStyle = `rgba(${LIDAR_PALETTE.secondary}, 0.45)`;
+      ctx.strokeStyle = `rgba(${palette.secondary}, 0.5)`;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(slabCorners[0].sx, slabCorners[0].sy);
@@ -300,7 +333,7 @@ export function ClinicalPointCloud({
       ctx.closePath();
       ctx.stroke();
 
-      ctx.strokeStyle = `rgba(${LIDAR_PALETTE.fg}, 0.4)`;
+      ctx.strokeStyle = `rgba(${palette.fg}, 0.38)`;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(slabCorners[1].sx, slabCorners[1].sy);
@@ -347,7 +380,7 @@ export function ClinicalPointCloud({
 
       // Upper anchor stem + dot
       const upperStemTopY = Math.max(22, upperAnchor.sy - 32);
-      ctx.strokeStyle = `rgba(${LIDAR_PALETTE.hairline}, 0.75)`;
+      ctx.strokeStyle = `rgba(${palette.hairline}, 0.75)`;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(upperAnchor.sx, upperAnchor.sy);
@@ -356,13 +389,13 @@ export function ClinicalPointCloud({
 
       ctx.beginPath();
       ctx.arc(upperAnchor.sx, upperAnchor.sy, 2.8, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(${LIDAR_PALETTE.fg}, 0.9)`;
+      ctx.fillStyle = `rgba(${palette.fg}, 0.9)`;
       ctx.fill();
 
-      // Mid-left anchor stem + dot
+      // Mid-left anchor stem + dot (Secondary Sky Telemetry Accent)
       if (midLabel && midValue && midCalloutRef.current) {
         const midStemTopY = Math.max(24, midAnchor.sy - 34);
-        ctx.strokeStyle = `rgba(${LIDAR_PALETTE.hairline}, 0.75)`;
+        ctx.strokeStyle = `rgba(${palette.secondary}, 0.78)`;
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(midAnchor.sx, midAnchor.sy);
@@ -371,7 +404,7 @@ export function ClinicalPointCloud({
 
         ctx.beginPath();
         ctx.arc(midAnchor.sx, midAnchor.sy, 2.8, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${LIDAR_PALETTE.secondary}, 0.95)`;
+        ctx.fillStyle = `rgba(${palette.secondary}, 0.95)`;
         ctx.fill();
 
         const cardW = midCalloutRef.current.offsetWidth || 165;
@@ -381,9 +414,9 @@ export function ClinicalPointCloud({
         midCalloutRef.current.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
       }
 
-      // Lower-right Laser-Lime cluster stem + crisp target ring
+      // Lower-right Primary Mint cluster stem + crisp target ring
       const lowerStemTopY = Math.max(36, lowerAnchor.sy - 36);
-      ctx.strokeStyle = `rgba(${LIDAR_PALETTE.lime}, 0.85)`;
+      ctx.strokeStyle = `rgba(${palette.primary}, 0.85)`;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(lowerAnchor.sx, lowerAnchor.sy);
@@ -392,13 +425,13 @@ export function ClinicalPointCloud({
 
       ctx.beginPath();
       ctx.arc(lowerAnchor.sx, lowerAnchor.sy, 6.5, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(${LIDAR_PALETTE.lime}, 0.45)`;
+      ctx.strokeStyle = `rgba(${palette.primary}, 0.45)`;
       ctx.lineWidth = 1;
       ctx.stroke();
 
       ctx.beginPath();
       ctx.arc(lowerAnchor.sx, lowerAnchor.sy, 3, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(${LIDAR_PALETTE.lime}, 1)`;
+      ctx.fillStyle = `rgba(${palette.primary}, 1)`;
       ctx.fill();
 
       // Sync upper & lower floating HUD callouts
@@ -448,7 +481,7 @@ export function ClinicalPointCloud({
       <canvas
         ref={canvasRef}
         aria-hidden="true"
-        className="block h-full w-full"
+        className="block h-full w-full border-0 outline-none"
       />
 
       {/* Upper floating HUD callout synced to 3D ridge anchor */}
@@ -457,15 +490,15 @@ export function ClinicalPointCloud({
         className="pointer-events-none absolute left-0 top-0 will-change-transform"
         style={{ transform: "translate3d(240px, 40px, 0)" }}
       >
-        <div className="rounded-none border border-white/[0.12] bg-[#11151A]/95 px-3 py-2">
-          <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#646D78]">
+        <div className="rounded-none border border-[var(--border-input)] bg-[var(--bg-surface-elevated)]/95 px-3 py-2">
+          <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
             {topLabel}
           </div>
-          <div className="mt-0.5 font-mono text-sm font-medium tracking-tight tabular-nums text-[#F3F5F7] sm:text-base">
+          <div className="mt-0.5 font-mono text-sm font-medium tracking-tight tabular-nums text-[var(--text-primary)] sm:text-base">
             {topValue}
           </div>
           {topDetail && (
-            <div className="mt-0.5 font-mono text-[10px] text-[#9BA3AE]">
+            <div className="mt-0.5 font-mono text-xs text-[var(--text-secondary)]">
               {topDetail}
             </div>
           )}
@@ -479,15 +512,15 @@ export function ClinicalPointCloud({
           className="pointer-events-none absolute left-0 top-0 will-change-transform"
           style={{ transform: "translate3d(32px, 180px, 0)" }}
         >
-          <div className="rounded-none border border-white/[0.12] bg-[#11151A]/95 px-3 py-2">
-            <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#646D78]">
+          <div className="rounded-none border border-[var(--accent-secondary)]/40 bg-[var(--bg-surface-elevated)]/95 px-3 py-2">
+            <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
               {midLabel}
             </div>
-            <div className="mt-0.5 font-mono text-sm font-medium tracking-tight tabular-nums text-[#F3F5F7] sm:text-base">
+            <div className="mt-0.5 font-mono text-sm font-medium tracking-tight tabular-nums text-[var(--text-primary)] sm:text-base">
               {midValue}
             </div>
             {midDetail && (
-              <div className="mt-0.5 font-mono text-[10px] text-[#646D78]">
+              <div className="mt-0.5 font-mono text-xs text-[var(--accent-secondary)]">
                 {midDetail}
               </div>
             )}
@@ -495,26 +528,26 @@ export function ClinicalPointCloud({
         </div>
       )}
 
-      {/* Lower-right floating HUD callout synced to 3D Laser-Lime cluster anchor */}
+      {/* Lower-right floating HUD callout synced to 3D Primary Mint cluster anchor */}
       <div
         ref={bottomCalloutRef}
         className="pointer-events-none absolute left-0 top-0 will-change-transform"
         style={{ transform: "translate3d(380px, 240px, 0)" }}
       >
-        <div className="rounded-none border border-[#C2F038]/40 bg-[#11151A]/95 px-3 py-2">
-          <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#646D78]">
+        <div className="rounded-none border border-[var(--accent-primary)]/45 bg-[var(--bg-surface-elevated)]/95 px-3 py-2">
+          <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
             {bottomLabel}
           </div>
-          <div className="mt-0.5 flex items-baseline gap-1 font-mono text-sm font-medium tracking-tight tabular-nums text-[#F3F5F7] sm:text-base">
+          <div className="mt-0.5 flex items-baseline gap-1 font-mono text-sm font-medium tracking-tight tabular-nums text-[var(--text-primary)] sm:text-base">
             <span>{bottomValue}</span>
             {bottomUnit && (
-              <span className="text-[11px] font-normal text-[#646D78]">
+              <span className="text-xs font-normal text-[var(--text-muted)]">
                 {bottomUnit}
               </span>
             )}
           </div>
           {bottomDetail && (
-            <div className="mt-0.5 font-mono text-[10px] text-[#C2F038]">
+            <div className="mt-0.5 font-mono text-xs text-[var(--accent-primary)]">
               {bottomDetail}
             </div>
           )}

@@ -14,13 +14,13 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    "bg-[#C2F038] text-[#0B0E11] border border-transparent hover:bg-[#D1F75E]",
+    "bg-[var(--accent-primary)] text-[var(--text-on-accent)] border border-transparent hover:bg-[var(--accent-primary-hover)]",
   secondary:
-    "bg-transparent text-[#F3F5F7] border border-white/[0.14] hover:border-white/[0.3] hover:bg-[#11151A]",
+    "bg-transparent text-[var(--text-primary)] border border-[var(--border-input)] hover:border-[var(--border-bracket)] hover:bg-[var(--bg-surface-elevated)]",
   outline:
-    "bg-transparent text-[#F3F5F7] border border-white/[0.14] hover:border-white/[0.3] hover:bg-[#11151A]",
+    "bg-transparent text-[var(--text-primary)] border border-[var(--border-input)] hover:border-[var(--border-bracket)] hover:bg-[var(--bg-surface-elevated)]",
   ghost:
-    "bg-transparent text-[#9BA3AE] border border-transparent hover:text-[#F3F5F7] hover:bg-[#11151A]",
+    "bg-transparent text-[var(--text-secondary)] border border-transparent hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)]",
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {

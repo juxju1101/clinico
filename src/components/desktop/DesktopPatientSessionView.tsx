@@ -82,15 +82,17 @@ export function DesktopPatientSessionView() {
   return (
     <DesktopFrame label="Patient consultation desktop workspace">
       <DesktopHeader
-        brand="AVELIOS"
+        brand="Clinico"
         subtitle="Consultation"
-        backLabel="Specialties"
-        backHref="/"
+        backLabel="Configure"
+        backHref="/configure"
         center={
-          <div className="flex max-w-[190px] items-center gap-2 font-mono text-xs tabular-nums text-[#9BA3AE] xl:max-w-none">
+          <div className="flex max-w-[190px] items-center gap-2 font-mono text-xs tabular-nums text-[var(--text-secondary)] xl:max-w-none">
             <span className="truncate">{profile.roleName}</span>
-            <span className="text-[#646D78]">/</span>
-            <span className="shrink-0 text-[#F3F5F7]">Lv.{difficulty}</span>
+            <span className="text-[var(--text-muted)]">/</span>
+            <span className="shrink-0 text-[var(--text-primary)]">
+              Lv.{difficulty}
+            </span>
           </div>
         }
         right={
@@ -108,7 +110,9 @@ export function DesktopPatientSessionView() {
                 }
               }}
               className={
-                isHintOpen ? "border-[#C2F038]/60 text-[#F3F5F7]" : undefined
+                isHintOpen
+                  ? "border-[var(--accent-primary)]/60 text-[var(--text-primary)]"
+                  : undefined
               }
               title={
                 isHintOpen
@@ -116,7 +120,7 @@ export function DesktopPatientSessionView() {
                   : "Get Socratic coach hint"
               }
             >
-              <Lightbulb className="h-3.5 w-3.5 text-[#C2F038]" />
+              <Lightbulb className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
               {coachHint.isLoading ? "Thinking…" : "Coach Hint"}
             </Button>
             <Button
@@ -125,7 +129,7 @@ export function DesktopPatientSessionView() {
               onClick={() => setChartSessionId(sessionId)}
               title="View patient chart"
             >
-              <FileText className="h-3.5 w-3.5 text-[#9BA3AE]" />
+              <FileText className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
               Patient Chart
             </Button>
             <TimerBadge seconds={elapsedSeconds} showLiveDot className="px-1.5" />
@@ -173,11 +177,11 @@ export function DesktopPatientSessionView() {
             className="min-h-0 flex-1"
           />
 
-          <div className="border-b border-white/[0.08] pb-3.5">
-            <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+          <div className="border-b border-[var(--border-hairline)] pb-3.5">
+            <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
               Chief Presentation
             </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-[#9BA3AE]">
+            <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--text-secondary)]">
               {profile.summary}
             </p>
           </div>
@@ -186,18 +190,18 @@ export function DesktopPatientSessionView() {
         {/* Right: Calm Unboxed Consultation Transcript Stream + Interaction Dock */}
         <section
           aria-label="Consultation transcript and controls"
-          className="flex min-h-0 flex-col lg:col-span-7 lg:border-l lg:border-white/[0.08] lg:pl-10"
+          className="flex min-h-0 flex-col lg:col-span-7 lg:border-l lg:border-[var(--border-hairline)] lg:pl-10"
         >
-          <div className="flex items-baseline justify-between gap-4 border-b border-white/[0.08] pb-4">
+          <div className="flex items-baseline justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
             <div className="min-w-0">
-              <h2 className="text-lg font-light tracking-[-0.02em] text-[#F3F5F7]">
+              <h2 className="text-lg font-light tracking-[-0.02em] text-[var(--text-primary)]">
                 Consultation transcript
               </h2>
-              <p className="mt-0.5 truncate text-xs text-[#646D78]">
+              <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
                 {profile.patientName} · {profile.roleName}
               </p>
             </div>
-            <span className="shrink-0 font-mono text-[11px] tabular-nums text-[#646D78]">
+            <span className="shrink-0 font-mono text-xs tabular-nums text-[var(--text-muted)]">
               {anamnesisFacts.length > 0
                 ? `${messages.length} ${messages.length === 1 ? "turn" : "turns"} · ${discoveredFactsCount}/${anamnesisFacts.length} findings`
                 : `${messages.length} ${messages.length === 1 ? "turn" : "turns"}`}
@@ -208,14 +212,14 @@ export function DesktopPatientSessionView() {
           {recoveryNotice && (
             <div
               role="status"
-              className="flex items-center justify-between gap-3 border-b border-white/[0.08] border-l-2 border-l-amber-400/75 bg-[#11151A]/75 px-4 py-2.5 text-xs text-[#9BA3AE]"
+              className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] border-l-2 border-l-amber-500/75 bg-[var(--bg-surface-elevated)] px-4 py-2.5 text-[13px] leading-relaxed text-[var(--text-secondary)]"
             >
               <span>{recoveryNotice}</span>
               <button
                 type="button"
                 onClick={dismissRecoveryNotice}
                 aria-label="Dismiss recovery notice"
-                className="shrink-0 text-[#646D78] transition-colors hover:text-[#F3F5F7]"
+                className="shrink-0 text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -224,16 +228,16 @@ export function DesktopPatientSessionView() {
 
           {/* Top Hairline Coach Hint Annotation Bar */}
           {(coachHint.hint || coachHint.error) && (
-            <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] border-l-2 border-l-[#C2F038] bg-[#11151A]/75 px-4 py-3 text-xs text-[#F3F5F7]">
+            <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] border-l-2 border-l-[var(--accent-primary)] bg-[var(--bg-surface-elevated)] px-4 py-3 text-[13px] text-[var(--text-primary)]">
               <div className="flex items-start gap-2.5">
-                <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C2F038]" />
+                <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
                 <div>
                   {coachHint.targetTopic && (
-                    <span className="mr-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[#C2F038]">
+                    <span className="mr-2 font-mono text-xs uppercase tracking-[0.1em] text-[var(--accent-primary)]">
                       {coachHint.targetTopic}:
                     </span>
                   )}
-                  <span className="leading-relaxed text-[#F3F5F7]">
+                  <span className="leading-relaxed text-[var(--text-primary)]">
                     {coachHint.hint ?? coachHint.error}
                   </span>
                 </div>
@@ -242,7 +246,7 @@ export function DesktopPatientSessionView() {
                 type="button"
                 onClick={coachHint.clearHint}
                 aria-label="Dismiss coach hint"
-                className="shrink-0 text-[#646D78] transition-colors hover:text-[#F3F5F7]"
+                className="shrink-0 text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -268,7 +272,7 @@ export function DesktopPatientSessionView() {
             isBusy={isThinking}
             voiceHint={voiceError}
             size="lg"
-            className="border-t border-white/[0.08] pt-5"
+            className="border-t border-[var(--border-hairline)] pt-5"
           />
         </section>
       </main>

@@ -44,10 +44,7 @@ export function InteractionDock({
         <div
           role="tablist"
           aria-label="Communication mode"
-          className={cn(
-            "inline-grid grid-cols-2 rounded-full border border-white/[0.14] bg-[#0B0E11] p-1",
-            isLg ? "text-xs" : "text-[11px]"
-          )}
+          className="inline-grid grid-cols-2 rounded-full border border-[var(--border-input)] bg-[var(--bg-canvas)] p-1 text-xs"
         >
           <button
             type="button"
@@ -58,8 +55,8 @@ export function InteractionDock({
               "inline-flex items-center justify-center rounded-full font-medium transition-colors",
               isLg ? "gap-2 px-5 py-1.5" : "gap-1.5 px-3.5 py-1",
               mode === "talk"
-                ? "bg-[#C2F038] text-[#0B0E11]"
-                : "text-[#9BA3AE] hover:text-[#F3F5F7]"
+                ? "bg-[var(--accent-primary)] text-[var(--text-on-accent)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             )}
           >
             <Mic className={isLg ? "h-3.5 w-3.5" : "h-3 w-3"} />
@@ -74,8 +71,8 @@ export function InteractionDock({
               "inline-flex items-center justify-center rounded-full font-medium transition-colors",
               isLg ? "gap-2 px-5 py-1.5" : "gap-1.5 px-3.5 py-1",
               mode === "write"
-                ? "bg-[#C2F038] text-[#0B0E11]"
-                : "text-[#9BA3AE] hover:text-[#F3F5F7]"
+                ? "bg-[var(--accent-primary)] text-[var(--text-on-accent)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             )}
           >
             <MessageSquare className={isLg ? "h-3.5 w-3.5" : "h-3 w-3"} />
@@ -83,7 +80,7 @@ export function InteractionDock({
           </button>
         </div>
 
-        <span className="hidden font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78] sm:inline">
+        <span className="hidden font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)] sm:inline">
           {mode === "talk" ? "Voice stream" : "Text input"}
         </span>
       </div>
@@ -103,8 +100,8 @@ export function InteractionDock({
                 "flex shrink-0 items-center justify-center rounded-full border transition-colors disabled:opacity-45",
                 isLg ? "h-11 w-11" : "h-10 w-10",
                 isListening
-                  ? "border-[#C2F038] bg-[#11151A] text-[#C2F038]"
-                  : "border-transparent bg-[#C2F038] text-[#0B0E11] hover:bg-[#D1F75E]"
+                  ? "border-[var(--accent-primary)] bg-[var(--bg-surface-elevated)] text-[var(--accent-primary)]"
+                  : "border-transparent bg-[var(--accent-primary)] text-[var(--text-on-accent)] hover:bg-[var(--accent-primary-hover)]"
               )}
             >
               {isListening ? (
@@ -115,23 +112,22 @@ export function InteractionDock({
             </button>
 
             <div className="min-w-0">
-              <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[#9BA3AE]">
+              <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-secondary)]">
                 <span
                   className={cn(
                     "h-[5px] w-[5px] rounded-full",
-                    isListening ? "bg-[#C2F038]" : "bg-white/25"
+                    isListening
+                      ? "bg-[var(--accent-primary)]"
+                      : "bg-[var(--dot-subtle)]"
                   )}
                 />
                 <span>{isListening ? "Mic open" : "Standby"}</span>
               </div>
-              <p
-                className={cn(
-                  "truncate text-[#646D78]",
-                  isLg ? "mt-0.5 text-xs" : "text-[11px]"
-                )}
-              >
+              <p className="mt-0.5 truncate text-xs leading-relaxed text-[var(--text-muted)]">
                 {voiceHint ? (
-                  <span className="font-medium text-[#9BA3AE]">{voiceHint}</span>
+                  <span className="font-medium text-[var(--text-secondary)]">
+                    {voiceHint}
+                  </span>
                 ) : isListening ? (
                   "Listening — tap to pause"
                 ) : (
@@ -159,8 +155,8 @@ export function InteractionDock({
             placeholder={placeholder}
             disabled={isBusy}
             className={cn(
-              "flex-1 rounded-[2px] border border-white/[0.14] bg-[#0B0E11] text-[#F3F5F7] placeholder:text-[#646D78] focus:border-[#C2F038] focus:outline-none disabled:opacity-50",
-              isLg ? "px-4 py-2.5 text-sm" : "px-3 py-2 text-xs"
+              "flex-1 rounded-[2px] border border-[var(--border-input)] bg-[var(--bg-canvas)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none disabled:opacity-50",
+              isLg ? "px-4 py-2.5 text-sm" : "px-3 py-2 text-[13px]"
             )}
           />
           <Button

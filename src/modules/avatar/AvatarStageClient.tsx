@@ -27,21 +27,24 @@ export function AvatarStageClient({
     <div
       data-avatar-state={loadState}
       className={cn(
-        'relative h-full w-full overflow-hidden rounded-none border-0 bg-transparent',
+        'relative h-full w-full overflow-hidden rounded-none border-0 bg-transparent outline-none',
         className,
       )}
     >
-      <div ref={containerRef} className="absolute inset-0" />
+      <div
+        ref={containerRef}
+        className="absolute inset-0 border-0 outline-none [&_canvas]:border-0 [&_canvas]:outline-none"
+      />
 
       {showStatusOverlay && loadState !== 'ready' && !error && (
         <div
           role="status"
-          className="pointer-events-none absolute inset-0 grid place-items-center bg-[#0B0E11]/88 font-mono text-xs tracking-wide text-[#9BA3AE]"
+          className="pointer-events-none absolute inset-0 grid place-items-center bg-[var(--bg-backdrop)] font-mono text-xs tracking-wide text-[var(--text-secondary)]"
         >
           <div className="flex flex-col items-center gap-2.5">
-            <div className="h-[2px] w-40 overflow-hidden bg-white/[0.12]">
+            <div className="h-[2px] w-40 overflow-hidden bg-[var(--border-hairline)]">
               <div
-                className="h-full bg-[#C2F038] transition-all duration-150"
+                className="h-full bg-[var(--accent-secondary)] transition-all duration-150"
                 style={{ width: `${Math.max(4, progress)}%` }}
               />
             </div>
@@ -53,7 +56,7 @@ export function AvatarStageClient({
       {showStatusOverlay && error && (
         <div
           role="alert"
-          className="absolute inset-0 grid place-items-center bg-[#0B0E11]/92 p-6 text-center font-mono text-xs text-rose-400"
+          className="absolute inset-0 grid place-items-center bg-[var(--bg-backdrop)] p-6 text-center font-mono text-xs text-rose-500 dark:text-rose-400"
         >
           Avatar failed to load: {error}
         </div>

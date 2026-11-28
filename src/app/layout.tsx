@@ -35,6 +35,8 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
 };
 
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('avelios-theme');if(t==='light'){document.documentElement.classList.remove('dark');}else{document.documentElement.classList.add('dark');}}catch(e){}})();`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
@@ -42,7 +44,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} ${inter.variable} ${plusJakartaSans.variable} dark h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#0B0E11] text-[#F3F5F7] font-sans">
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="min-h-full flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] font-sans">
         {children}
       </body>
     </html>

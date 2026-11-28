@@ -17,8 +17,10 @@ export function Panel({
   return (
     <div
       className={cn(
-        "rounded-none border border-white/[0.08] text-[#F3F5F7]",
-        variant === "elevated" ? "bg-[#11151A]" : "bg-[#0B0E11]",
+        "rounded-none border border-[var(--border-hairline)] text-[var(--text-primary)]",
+        variant === "elevated"
+          ? "bg-[var(--bg-surface-elevated)]"
+          : "bg-[var(--bg-canvas)]",
         className
       )}
     >

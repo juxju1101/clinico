@@ -105,25 +105,25 @@ export function PatientChartModal({
       role="dialog"
       aria-modal="true"
       aria-label={`Patient chart for ${profile.patientName}`}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B0E11]/88 p-3 backdrop-blur-sm sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-backdrop)] p-3 backdrop-blur-sm sm:p-6"
       onClick={onClose}
     >
       <div
         className="w-full max-w-3xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-none border border-white/[0.14] bg-[#0B0E11] text-[#F3F5F7]">
+        <div className="flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-none border border-[var(--border-input)] bg-[var(--bg-canvas)] text-[var(--text-primary)]">
           {/* EHR Sheet Header */}
-          <div className="flex shrink-0 items-start justify-between gap-4 border-b border-white/[0.08] px-6 py-5">
+          <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--border-hairline)] px-6 py-5">
             <div className="min-w-0">
-              <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+              <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
                 EHR SPECIFICATION // {chart.recordId}
                 {typeof difficulty === "number" ? ` · LV.${difficulty}` : ""}
               </div>
-              <h2 className="mt-1.5 text-2xl font-light tracking-[-0.02em] text-[#F3F5F7]">
+              <h2 className="mt-1.5 text-2xl font-light tracking-[-0.02em] text-[var(--text-primary)]">
                 {profile.patientName}
               </h2>
-              <p className="mt-0.5 text-xs text-[#9BA3AE]">
+              <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
                 {demographicsSubtitle}
               </p>
             </div>
@@ -132,7 +132,7 @@ export function PatientChartModal({
               type="button"
               onClick={onClose}
               aria-label="Close patient chart"
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/[0.14] bg-transparent text-[#9BA3AE] transition-colors hover:border-white/[0.3] hover:text-[#F3F5F7]"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-input)] bg-transparent text-[var(--text-secondary)] transition-colors hover:border-[var(--border-bracket)] hover:text-[var(--text-primary)]"
             >
               <X className="h-4 w-4" />
             </button>
@@ -143,7 +143,7 @@ export function PatientChartModal({
             {/* Top Intake Vitals Spec-Table */}
             <section
               aria-label="Vital signs"
-              className="grid grid-cols-2 border-b border-white/[0.08] bg-[#11151A] sm:grid-cols-5 [&>*]:border-white/[0.08] [&>*:nth-child(odd)]:border-r [&>*:nth-child(n+3)]:border-t sm:[&>*]:border-t-0 sm:[&>*:not(:last-child)]:border-r"
+              className="grid grid-cols-2 border-b border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] sm:grid-cols-5 [&>*]:border-[var(--border-hairline)] [&>*:nth-child(odd)]:border-r [&>*:nth-child(n+3)]:border-t sm:[&>*]:border-t-0 sm:[&>*:not(:last-child)]:border-r"
             >
               {vitalsList.map((item, idx) => (
                 <div
@@ -154,10 +154,10 @@ export function PatientChartModal({
                       : "px-4 py-3.5"
                   }
                 >
-                  <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+                  <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
                     {item.label}
                   </div>
-                  <div className="mt-1 font-mono text-xs font-normal tabular-nums text-[#F3F5F7]">
+                  <div className="mt-1 font-mono text-[13px] font-normal tabular-nums text-[var(--text-primary)]">
                     {item.value}
                   </div>
                 </div>
@@ -165,19 +165,19 @@ export function PatientChartModal({
             </section>
 
             {/* Hairline Intake Spec-Rows */}
-            <div className="divide-y divide-white/[0.08] border-b border-white/[0.08] px-6">
+            <div className="divide-y divide-[var(--border-hairline)] border-b border-[var(--border-hairline)] px-6">
               <div className="grid grid-cols-1 gap-2 py-4 sm:grid-cols-12 sm:gap-6">
-                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78] sm:col-span-4">
+                <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)] sm:col-span-4">
                   Setting &amp; Complaint
                 </div>
                 <div className="space-y-1 sm:col-span-8">
-                  <div className="text-xs font-medium text-[#F3F5F7]">
+                  <div className="text-[13px] font-medium text-[var(--text-primary)]">
                     {chart.chiefComplaint}
                   </div>
-                  <div className="font-mono text-[11px] text-[#646D78]">
+                  <div className="font-mono text-xs text-[var(--text-muted)]">
                     {chart.setting}
                   </div>
-                  <p className="pt-1 text-xs leading-relaxed text-[#9BA3AE]">
+                  <p className="pt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
                     {chart.triageNote}
                   </p>
                 </div>
@@ -187,10 +187,10 @@ export function PatientChartModal({
                 aria-label="Allergies"
                 className="grid grid-cols-1 gap-2 py-4 sm:grid-cols-12 sm:gap-6"
               >
-                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78] sm:col-span-4">
+                <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)] sm:col-span-4">
                   Allergies
                 </div>
-                <p className="text-xs text-[#F3F5F7] sm:col-span-8">
+                <p className="text-[13px] leading-relaxed text-[var(--text-primary)] sm:col-span-8">
                   {chart.allergies}
                 </p>
               </section>
@@ -199,16 +199,16 @@ export function PatientChartModal({
                 aria-label="Prior history on file"
                 className="grid grid-cols-1 gap-2 py-4 sm:grid-cols-12 sm:gap-6"
               >
-                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78] sm:col-span-4">
+                <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)] sm:col-span-4">
                   Prior Medical History
                 </div>
                 <ul className="space-y-1.5 sm:col-span-8">
                   {chart.priorHistory.map((entry) => (
                     <li
                       key={entry}
-                      className="flex items-start gap-2.5 text-xs leading-relaxed text-[#9BA3AE]"
+                      className="flex items-start gap-2.5 text-[13px] leading-relaxed text-[var(--text-secondary)]"
                     >
-                      <span className="mt-1.5 h-[3px] w-[3px] shrink-0 rounded-full bg-[#646D78]" />
+                      <span className="mt-2 h-[3px] w-[3px] shrink-0 rounded-full bg-[var(--text-muted)]" />
                       <span>{entry}</span>
                     </li>
                   ))}
@@ -219,16 +219,16 @@ export function PatientChartModal({
                 aria-label="Medications on file"
                 className="grid grid-cols-1 gap-2 py-4 sm:grid-cols-12 sm:gap-6"
               >
-                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78] sm:col-span-4">
+                <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)] sm:col-span-4">
                   Medications on File
                 </div>
                 <ul className="space-y-1.5 sm:col-span-8">
                   {chart.medicationsOnFile.map((med) => (
                     <li
                       key={med}
-                      className="flex items-start gap-2.5 text-xs leading-relaxed text-[#9BA3AE]"
+                      className="flex items-start gap-2.5 text-[13px] leading-relaxed text-[var(--text-secondary)]"
                     >
-                      <span className="mt-1.5 h-[3px] w-[3px] shrink-0 rounded-full bg-[#646D78]" />
+                      <span className="mt-2 h-[3px] w-[3px] shrink-0 rounded-full bg-[var(--text-muted)]" />
                       <span>{med}</span>
                     </li>
                   ))}
@@ -240,16 +240,16 @@ export function PatientChartModal({
                   aria-label="Additional EHR baseline notes"
                   className="grid grid-cols-1 gap-2 py-4 sm:grid-cols-12 sm:gap-6"
                 >
-                  <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78] sm:col-span-4">
+                  <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)] sm:col-span-4">
                     EHR Baseline Notes
                   </div>
                   <ul className="space-y-1.5 sm:col-span-8">
                     {onFileFacts.map((fact) => (
                       <li
                         key={fact.id}
-                        className="flex items-start gap-2.5 text-xs leading-relaxed text-[#9BA3AE]"
+                        className="flex items-start gap-2.5 text-[13px] leading-relaxed text-[var(--text-secondary)]"
                       >
-                        <span className="mt-1.5 h-[3px] w-[3px] shrink-0 rounded-full bg-[#646D78]" />
+                        <span className="mt-2 h-[3px] w-[3px] shrink-0 rounded-full bg-[var(--text-muted)]" />
                         <span>{fact.label}</span>
                       </li>
                     ))}
@@ -262,10 +262,10 @@ export function PatientChartModal({
             {anamnesisFacts.length > 0 && (
               <div className="space-y-3 px-6 py-5">
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+                  <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
                     Anamnesis Domains
                   </span>
-                  <span className="font-mono text-[10px] text-[#646D78]">
+                  <span className="font-mono text-xs text-[var(--text-muted)]">
                     {showAllFacts
                       ? "Post-consultation review"
                       : "Live consultation"}
@@ -281,8 +281,8 @@ export function PatientChartModal({
           </div>
 
           {/* Footer */}
-          <div className="flex shrink-0 items-center justify-between border-t border-white/[0.08] px-6 py-3.5">
-            <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#646D78]">
+          <div className="flex shrink-0 items-center justify-between border-t border-[var(--border-hairline)] px-6 py-3.5">
+            <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
               {profile.roleName} · Intake Specification
             </span>
             <Button variant="primary" size="sm" onClick={onClose}>

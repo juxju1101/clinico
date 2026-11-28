@@ -49,16 +49,16 @@ export function ThemeToggle({ className }: { className?: string }) {
       aria-label={
         theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
       }
-      title={theme === "dark" ? "Light mode" : "Dark mode"}
+      title={theme === "dark" ? "Warm light mode" : "Obsidian dark mode"}
       className={cn(
-        "inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.14] bg-transparent text-[#9BA3AE] transition-colors hover:border-[#C2F038] hover:text-[#C2F038]",
+        "inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-input)] bg-transparent text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]",
         className
       )}
     >
       {theme === "dark" ? (
-        <Sun className="h-3.5 w-3.5 text-[#C2F038]" />
+        <Sun className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
       ) : (
-        <Moon className="h-3.5 w-3.5 text-[#F3F5F7]" />
+        <Moon className="h-3.5 w-3.5 text-[var(--text-primary)]" />
       )}
     </button>
   );

@@ -100,7 +100,7 @@ export function ActivityCalendar({
     <section
       aria-label="Session calendar"
       className={cn(
-        "space-y-5 border-t border-white/[0.08]",
+        "space-y-5 border-t border-[var(--border-hairline)]",
         compact ? "pt-6" : "pt-8",
         className
       )}
@@ -108,13 +108,13 @@ export function ActivityCalendar({
       {/* Header + Month Navigation */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+          <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
             Cadence Archive
           </span>
           <h2
             className={cn(
-              "mt-0.5 font-normal text-[#F3F5F7]",
-              compact ? "text-xs" : "text-sm"
+              "mt-0.5 font-normal text-[var(--text-primary)]",
+              compact ? "text-[13px]" : "text-sm"
             )}
           >
             Session calendar
@@ -126,18 +126,18 @@ export function ActivityCalendar({
             type="button"
             onClick={() => setMonthOffset((o) => o - 1)}
             aria-label="Previous month"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.14] bg-transparent text-[#9BA3AE] transition-colors hover:border-white/[0.28] hover:text-[#F3F5F7]"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-input)] bg-transparent text-[var(--text-secondary)] transition-colors hover:border-[var(--border-bracket)] hover:text-[var(--text-primary)]"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
           </button>
-          <span className="min-w-[116px] text-center font-mono text-xs font-normal text-[#F3F5F7]">
+          <span className="min-w-[124px] text-center font-mono text-xs font-normal text-[var(--text-primary)]">
             {MONTH_NAMES[viewMonth]} {viewYear}
           </span>
           <button
             type="button"
             onClick={() => setMonthOffset((o) => o + 1)}
             aria-label="Next month"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.14] bg-transparent text-[#9BA3AE] transition-colors hover:border-white/[0.28] hover:text-[#F3F5F7]"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-input)] bg-transparent text-[var(--text-secondary)] transition-colors hover:border-[var(--border-bracket)] hover:text-[var(--text-primary)]"
           >
             <ChevronRight className="h-3.5 w-3.5" />
           </button>
@@ -145,13 +145,13 @@ export function ActivityCalendar({
       </div>
 
       {/* Legend */}
-      <div className="flex items-center gap-4 font-mono text-[10px] uppercase tracking-[0.1em] text-[#646D78]">
+      <div className="flex items-center gap-4 font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-[5px] w-[5px] rounded-full bg-[#9BA3AE]" />
+          <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-secondary)]" />
           Started
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-[5px] w-[5px] rounded-full bg-[#C2F038]" />
+          <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-primary)]" />
           Completed
         </span>
       </div>
@@ -161,7 +161,7 @@ export function ActivityCalendar({
         {WEEKDAY_HEADERS.map((wd) => (
           <div
             key={wd}
-            className="pb-1 text-center font-mono text-[10px] uppercase tracking-wider text-[#646D78]"
+            className="pb-1 text-center font-mono text-xs uppercase tracking-wider text-[var(--text-muted)]"
           >
             {wd}
           </div>
@@ -186,22 +186,22 @@ export function ActivityCalendar({
               onClick={() => setSelectedIsoDate(iso)}
               aria-label={`Select ${iso}`}
               className={cn(
-                "flex flex-col items-center justify-center gap-1 rounded-none border transition-colors",
-                compact ? "h-9 text-[11px]" : "h-10 text-xs",
+                "flex flex-col items-center justify-center gap-1 rounded-none border text-xs transition-colors",
+                compact ? "h-9" : "h-10",
                 isSelected
-                  ? "border-[#C2F038] bg-[#11151A] font-medium text-[#F3F5F7]"
+                  ? "border-[var(--accent-secondary)] bg-[var(--bg-surface-elevated)] font-medium text-[var(--text-primary)]"
                   : isToday
-                    ? "border-white/[0.24] bg-transparent text-[#F3F5F7]"
-                    : "border-white/[0.08] bg-transparent text-[#646D78] hover:border-white/[0.18] hover:text-[#9BA3AE]"
+                    ? "border-[var(--border-bracket)] bg-transparent text-[var(--text-primary)]"
+                    : "border-[var(--border-hairline)] bg-transparent text-[var(--text-muted)] hover:border-[var(--border-input)] hover:text-[var(--text-secondary)]"
               )}
             >
               <span className="font-mono tabular-nums">{day}</span>
               <span className="flex h-1.5 items-center gap-1">
                 {hasStarted && (
-                  <span className="h-[5px] w-[5px] rounded-full bg-[#9BA3AE]" />
+                  <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-secondary)]" />
                 )}
                 {hasCompleted && (
-                  <span className="h-[5px] w-[5px] rounded-full bg-[#C2F038]" />
+                  <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-primary)]" />
                 )}
               </span>
             </button>
@@ -212,23 +212,23 @@ export function ActivityCalendar({
       {/* Selected Day Log (Frameless hairline rows) */}
       <div className="space-y-2.5 pt-1">
         <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-[11px] tabular-nums text-[#F3F5F7]">
+          <span className="font-mono text-xs tabular-nums text-[var(--text-primary)]">
             {activeIsoDate}
           </span>
-          <span className="font-mono text-[10px] tabular-nums text-[#646D78]">
+          <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
             {selectedEvents.length} {selectedEvents.length === 1 ? "entry" : "entries"}
             {selectedEvents.length > 5 ? " · Scroll" : ""}
           </span>
         </div>
 
         {selectedEvents.length === 0 ? (
-          <p className="border-t border-white/[0.08] py-3 text-xs text-[#646D78]">
+          <p className="border-t border-[var(--border-hairline)] py-3 text-[13px] leading-relaxed text-[var(--text-muted)]">
             No consultations recorded on this date.
           </p>
         ) : (
           <ul
             aria-label={`Activity entries for ${activeIsoDate}`}
-            className="max-h-[206px] divide-y divide-white/[0.08] overflow-y-auto border-y border-white/[0.08] pr-1"
+            className="max-h-[206px] divide-y divide-[var(--border-hairline)] overflow-y-auto border-y border-[var(--border-hairline)] pr-1"
           >
             {selectedEvents.map((evt, idx) => {
               const metrics =
@@ -238,13 +238,13 @@ export function ActivityCalendar({
               return (
                 <li
                   key={`${evt.session.id}-${evt.kind}-${idx}`}
-                  className="flex items-center justify-between gap-2 py-2.5 text-xs"
+                  className="flex items-center justify-between gap-2 py-2.5 text-[13px]"
                 >
                   <div className="min-w-0 truncate">
-                    <span className="font-normal text-[#F3F5F7]">
+                    <span className="font-normal text-[var(--text-primary)]">
                       {evt.session.patientName}
                     </span>
-                    <span className="text-[#646D78]">
+                    <span className="text-[var(--text-muted)]">
                       {" "}
                       · {evt.session.roleName}
                     </span>
@@ -252,10 +252,10 @@ export function ActivityCalendar({
 
                   <span
                     className={cn(
-                      "shrink-0 font-mono text-[10px] tabular-nums",
+                      "shrink-0 font-mono text-xs tabular-nums",
                       evt.kind === "completed"
-                        ? "text-[#C2F038]"
-                        : "text-[#9BA3AE]"
+                        ? "text-[var(--accent-primary)]"
+                        : "text-[var(--accent-secondary)]"
                     )}
                   >
                     {evt.kind === "completed" && metrics

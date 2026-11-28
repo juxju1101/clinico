@@ -84,7 +84,7 @@ export function CaseCustomizerPanel({
       <div
         role="tablist"
         aria-label="Case source"
-        className="flex items-center gap-6 border-b border-white/[0.08]"
+        className="flex items-center gap-6 border-b border-[var(--border-hairline)]"
       >
         <button
           type="button"
@@ -94,10 +94,10 @@ export function CaseCustomizerPanel({
             onChange((prev) => ({ ...prev, mode: "generate" }))
           }
           className={cn(
-            "-mb-px border-b-2 pb-2.5 text-xs font-normal transition-colors",
+            "-mb-px border-b-2 pb-2.5 text-[13px] font-normal transition-colors",
             state.mode === "generate"
-              ? "border-[#C2F038] text-[#F3F5F7]"
-              : "border-transparent text-[#646D78] hover:text-[#9BA3AE]"
+              ? "border-[var(--accent-secondary)] text-[var(--text-primary)]"
+              : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
           )}
         >
           Generate custom
@@ -123,15 +123,15 @@ export function CaseCustomizerPanel({
             })
           }
           className={cn(
-            "-mb-px flex items-center gap-2 border-b-2 pb-2.5 text-xs font-normal transition-colors",
+            "-mb-px flex items-center gap-2 border-b-2 pb-2.5 text-[13px] font-normal transition-colors",
             state.mode === "prebuilt"
-              ? "border-[#C2F038] text-[#F3F5F7]"
-              : "border-transparent text-[#646D78] hover:text-[#9BA3AE]"
+              ? "border-[var(--accent-secondary)] text-[var(--text-primary)]"
+              : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
           )}
         >
           <span>Pre-built cases</span>
           {availableCases.length > 0 && (
-            <span className="font-mono text-[10px] tabular-nums text-[#646D78]">
+            <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
               {availableCases.length}
             </span>
           )}
@@ -141,14 +141,14 @@ export function CaseCustomizerPanel({
       {state.mode === "prebuilt" ? (
         <div className="space-y-4">
           {availableCases.length === 0 ? (
-            <div className="border-y border-white/[0.08] py-4 text-xs text-[#646D78]">
+            <div className="border-y border-[var(--border-hairline)] py-4 text-[13px] leading-relaxed text-[var(--text-secondary)]">
               No pre-built cases available in this environment. Switch to{" "}
               <button
                 type="button"
                 onClick={() =>
                   onChange((prev) => ({ ...prev, mode: "generate" }))
                 }
-                className="font-medium text-[#C2F038] underline underline-offset-2"
+                className="font-medium text-[var(--accent-primary)] underline underline-offset-2"
               >
                 Generate custom
               </button>{" "}
@@ -159,7 +159,7 @@ export function CaseCustomizerPanel({
               <div className="space-y-1.5">
                 <label
                   htmlFor={`${idPrefix}-case-select`}
-                  className="block font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]"
+                  className="block font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]"
                 >
                   Pre-built Case
                 </label>
@@ -175,7 +175,7 @@ export function CaseCustomizerPanel({
                       selectedPersonalityId: match?.defaultPersonalityId ?? "",
                     }));
                   }}
-                  className="w-full rounded-[2px] border border-white/[0.14] bg-[#0B0E11] px-3 py-2 text-xs text-[#F3F5F7] focus:border-[#C2F038] focus:outline-none"
+                  className="w-full rounded-[2px] border border-[var(--border-input)] bg-[var(--bg-canvas)] px-3 py-2 text-[13px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                 >
                   {availableCases.map((entry) => (
                     <option key={entry.key} value={entry.key}>
@@ -186,14 +186,14 @@ export function CaseCustomizerPanel({
               </div>
 
               {effectiveCaseEntry && (
-                <div className="space-y-3 border-t border-white/[0.08] pt-3.5 text-xs">
-                  <div className="text-xs leading-relaxed text-[#9BA3AE]">
+                <div className="space-y-3 border-t border-[var(--border-hairline)] pt-3.5 text-[13px]">
+                  <div className="leading-relaxed text-[var(--text-secondary)]">
                     {effectiveCaseEntry.setting} ·{" "}
                     {effectiveCaseEntry.referralReason}
                   </div>
                   {effectiveCaseEntry.personalities.length > 1 && (
-                    <div className="space-y-2 border-t border-white/[0.08] pt-3">
-                      <span className="block font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+                    <div className="space-y-2 border-t border-[var(--border-hairline)] pt-3">
+                      <span className="block font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
                         Personality Variant
                       </span>
                       <div className="flex flex-wrap gap-1.5">
@@ -212,14 +212,14 @@ export function CaseCustomizerPanel({
                                 }))
                               }
                               className={cn(
-                                "inline-flex items-center gap-1.5 rounded-[2px] border px-2.5 py-1 text-[11px] transition-colors",
+                                "inline-flex items-center gap-1.5 rounded-[2px] border px-2.5 py-1 text-xs transition-colors",
                                 active
-                                  ? "border-[#C2F038] bg-[#0B0E11] text-[#F3F5F7]"
-                                  : "border-white/[0.10] bg-transparent text-[#646D78] hover:border-white/[0.24] hover:text-[#9BA3AE]"
+                                  ? "border-[var(--accent-primary)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
+                                  : "border-[var(--border-hairline)] bg-transparent text-[var(--text-muted)] hover:border-[var(--border-bracket)] hover:text-[var(--text-secondary)]"
                               )}
                             >
                               {active && (
-                                <span className="h-[5px] w-[5px] rounded-full bg-[#C2F038]" />
+                                <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-primary)]" />
                               )}
                               <span>{p.label}</span>
                             </button>
@@ -250,11 +250,11 @@ export function CaseCustomizerPanel({
           />
 
           {/* Age & Sex row */}
-          <div className="grid grid-cols-1 gap-3.5 border-t border-white/[0.08] pt-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3.5 border-t border-[var(--border-hairline)] pt-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
             <div className="space-y-1.5">
               <label
                 htmlFor={`${idPrefix}-age-input`}
-                className="block font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]"
+                className="block font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]"
               >
                 Age
               </label>
@@ -269,18 +269,18 @@ export function CaseCustomizerPanel({
                   onChange((prev) => ({ ...prev, age: e.target.value }))
                 }
                 placeholder="Any age"
-                className="w-full rounded-[2px] border border-white/[0.14] bg-[#0B0E11] px-3 py-2 text-xs tabular-nums text-[#F3F5F7] placeholder:text-[#646D78] focus:border-[#C2F038] focus:outline-none"
+                className="w-full rounded-[2px] border border-[var(--border-input)] bg-[var(--bg-canvas)] px-3 py-2 text-[13px] tabular-nums text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
               />
             </div>
 
             <div className="space-y-1.5">
-              <span className="block font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+              <span className="block font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
                 Sex
               </span>
               <div
                 role="radiogroup"
                 aria-label="Patient sex"
-                className="grid grid-cols-3 rounded-[2px] border border-white/[0.14] bg-[#0B0E11]"
+                className="grid grid-cols-3 rounded-[2px] border border-[var(--border-input)] bg-[var(--bg-canvas)]"
               >
                 {SEX_OPTIONS.map((opt, idx) => (
                   <button
@@ -292,11 +292,11 @@ export function CaseCustomizerPanel({
                       onChange((prev) => ({ ...prev, sex: opt.value }))
                     }
                     className={cn(
-                      "px-2 py-2 text-[11px] font-normal transition-colors",
-                      idx > 0 && "border-l border-white/[0.1]",
+                      "px-2 py-2 text-xs font-normal transition-colors",
+                      idx > 0 && "border-l border-[var(--border-hairline)]",
                       state.sex === opt.value
-                        ? "bg-[#11151A] text-[#C2F038]"
-                        : "text-[#646D78] hover:text-[#9BA3AE]"
+                        ? "bg-[var(--bg-surface-elevated)] text-[var(--accent-primary)]"
+                        : "text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
                     )}
                   >
                     {opt.label}
@@ -308,7 +308,7 @@ export function CaseCustomizerPanel({
 
           {/* Personality (Sharp 2px hairline selector buttons) */}
           <div className="space-y-2">
-            <span className="block font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+            <span className="block font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
               Personality
             </span>
             <div className="flex flex-wrap gap-1.5">
@@ -322,14 +322,14 @@ export function CaseCustomizerPanel({
                       onChange((prev) => ({ ...prev, personality: option }))
                     }
                     className={cn(
-                      "inline-flex items-center gap-1.5 rounded-[2px] border px-2.5 py-1 text-[11px] transition-colors",
+                      "inline-flex items-center gap-1.5 rounded-[2px] border px-2.5 py-1 text-xs transition-colors",
                       active
-                        ? "border-[#C2F038] bg-[#0B0E11] text-[#F3F5F7]"
-                        : "border-white/[0.10] bg-transparent text-[#646D78] hover:border-white/[0.24] hover:text-[#9BA3AE]"
+                        ? "border-[var(--accent-primary)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
+                        : "border-[var(--border-hairline)] bg-transparent text-[var(--text-muted)] hover:border-[var(--border-bracket)] hover:text-[var(--text-secondary)]"
                     )}
                   >
                     {active && (
-                      <span className="h-[5px] w-[5px] rounded-full bg-[#C2F038]" />
+                      <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-primary)]" />
                     )}
                     <span>{option}</span>
                   </button>
@@ -342,7 +342,7 @@ export function CaseCustomizerPanel({
           <div className="space-y-1.5">
             <label
               htmlFor={`${idPrefix}-chief-complaint`}
-              className="block font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]"
+              className="block font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]"
             >
               Clinical Focus
             </label>
@@ -358,14 +358,14 @@ export function CaseCustomizerPanel({
                 }))
               }
               placeholder="Any presentation (optional)"
-              className="w-full rounded-[2px] border border-white/[0.14] bg-[#0B0E11] px-3 py-2 text-xs text-[#F3F5F7] placeholder:text-[#646D78] focus:border-[#C2F038] focus:outline-none"
+              className="w-full rounded-[2px] border border-[var(--border-input)] bg-[var(--bg-canvas)] px-3 py-2 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
             />
           </div>
         </div>
       )}
 
-      {/* Action Buttons: Full-width #C2F038 pill CTA + quiet outline Surprise me */}
-      <div className="flex flex-col gap-2.5 border-t border-white/[0.08] pt-5">
+      {/* Action Buttons: Full-width Primary CTA + quiet outline Surprise me */}
+      <div className="flex flex-col gap-2.5 border-t border-[var(--border-hairline)] pt-5">
         <Button
           variant="primary"
           size="lg"
@@ -384,7 +384,7 @@ export function CaseCustomizerPanel({
         <Button
           variant="outline"
           size="lg"
-          className="w-full text-[#9BA3AE] hover:text-[#F3F5F7]"
+          className="w-full text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           disabled={isLaunching}
           onClick={onSurpriseMe}
           title="Randomize difficulty, age, sex, and personality and launch immediately"

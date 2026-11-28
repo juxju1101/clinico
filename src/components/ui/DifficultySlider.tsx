@@ -36,15 +36,15 @@ export function DifficultySlider({
   return (
     <div className={cn("flex flex-col gap-3", className)}>
       <div className="flex items-baseline justify-between gap-3">
-        <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+        <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
           {label}
         </span>
         <div className="flex items-baseline gap-1">
-          <span className="text-2xl font-light leading-none tracking-[-0.02em] tabular-nums text-[#F3F5F7]">
+          <span className="text-2xl font-light leading-none tracking-[-0.02em] tabular-nums text-[var(--text-primary)]">
             {isAuto ? "Auto" : `Lv.${numericValue}`}
           </span>
           {!isAuto && (
-            <span className="font-mono text-[11px] tabular-nums text-[#646D78]">
+            <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
               /{max}
             </span>
           )}
@@ -52,7 +52,7 @@ export function DifficultySlider({
       </div>
 
       {showPresets && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-white/[0.08] pb-2.5">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-[var(--border-hairline)] pb-2.5">
           {onSelectAuto && (
             <button
               type="button"
@@ -60,14 +60,16 @@ export function DifficultySlider({
               className={cn(
                 "inline-flex items-center gap-1.5 text-xs transition-colors",
                 isAuto
-                  ? "font-medium text-[#F3F5F7]"
-                  : "text-[#646D78] hover:text-[#9BA3AE]"
+                  ? "font-medium text-[var(--text-primary)]"
+                  : "text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
               )}
             >
               <span
                 className={cn(
-                  "h-[4px] w-[4px] rounded-full",
-                  isAuto ? "bg-[#C2F038]" : "bg-white/[0.16]"
+                  "h-[5px] w-[5px] rounded-full",
+                  isAuto
+                    ? "bg-[var(--accent-primary)]"
+                    : "bg-[var(--dot-subtle)]"
                 )}
               />
               <span>Auto</span>
@@ -89,14 +91,16 @@ export function DifficultySlider({
                 className={cn(
                   "inline-flex items-center gap-1.5 text-xs transition-colors",
                   isActive
-                    ? "font-medium text-[#F3F5F7]"
-                    : "text-[#646D78] hover:text-[#9BA3AE]"
+                    ? "font-medium text-[var(--text-primary)]"
+                    : "text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
                 )}
               >
                 <span
                   className={cn(
-                    "h-[4px] w-[4px] rounded-full",
-                    isActive ? "bg-[#C2F038]" : "bg-white/[0.16]"
+                    "h-[5px] w-[5px] rounded-full",
+                    isActive
+                      ? "bg-[var(--accent-primary)]"
+                      : "bg-[var(--dot-subtle)]"
                   )}
                 />
                 <span>{tier.label}</span>
@@ -107,11 +111,11 @@ export function DifficultySlider({
       )}
 
       <div className="relative flex h-5 items-center">
-        <div className="h-[2px] w-full bg-white/[0.12]">
+        <div className="h-[2px] w-full bg-[var(--border-input)]">
           <div
             className={cn(
               "h-full transition-colors",
-              isAuto ? "bg-white/25" : "bg-[#C2F038]"
+              isAuto ? "bg-[var(--text-muted)]" : "bg-[var(--accent-secondary)]"
             )}
             style={{ width: `${pct}%` }}
           />
@@ -124,18 +128,20 @@ export function DifficultySlider({
           value={numericValue}
           onChange={(e) => onChange(Number(e.target.value))}
           aria-label={label}
-          className="absolute inset-0 h-full w-full cursor-pointer appearance-none bg-transparent accent-[#C2F038] [&::-moz-range-thumb]:h-3 [&::-moz-range-thumb]:w-3 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-[#C2F038] [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[#C2F038]"
+          className="absolute inset-0 h-full w-full cursor-pointer appearance-none bg-transparent accent-[var(--accent-secondary)] [&::-moz-range-thumb]:h-3 [&::-moz-range-thumb]:w-3 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-[var(--accent-secondary)] [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[var(--accent-secondary)]"
         />
       </div>
 
-      <div className="flex justify-between font-mono text-[10px] tabular-nums text-[#646D78]">
+      <div className="flex justify-between font-mono text-xs tabular-nums text-[var(--text-muted)]">
         <span>{min} · Cooperative</span>
         <span>Guarded</span>
         <span>{max} · Challenging</span>
       </div>
 
       {helperText && (
-        <p className="text-xs leading-relaxed text-[#646D78]">{helperText}</p>
+        <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
+          {helperText}
+        </p>
       )}
     </div>
   );

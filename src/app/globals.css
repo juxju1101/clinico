@@ -6,15 +6,57 @@
 }
 
 @theme {
-  --color-vip-navy: #0b0e11;
-  --color-vip-glow: #11151a;
-  --color-vip-surface: #11151a;
-  --color-vip-surface-dark: #0b0e11;
-  --color-vip-primary: #c2f038;
-  --color-vip-accent: #c2f038;
-  --color-vip-muted: #9ba3ae;
-  --color-vip-border: rgba(255, 255, 255, 0.08);
+  --color-vip-navy: var(--bg-canvas);
+  --color-vip-glow: var(--bg-surface-elevated);
+  --color-vip-surface: var(--bg-surface-elevated);
+  --color-vip-surface-dark: var(--bg-canvas);
+  --color-vip-primary: var(--accent-primary);
+  --color-vip-accent: var(--accent-secondary);
+  --color-vip-muted: var(--text-secondary);
+  --color-vip-border: var(--border-hairline);
   --radius-vip: 2px;
+}
+
+/* Sleek 4px custom scrollbars & zero white edges on media/canvases */
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-thumb-hover);
+  }
+
+  img,
+  svg,
+  canvas {
+    border: 0;
+    outline: none;
+  }
+}
+
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
 }
 
 /* Scoped Avelios Health / KIS Dev Harness Tokens (/dev/session-harness, /dev/voice, etc.) */
@@ -26,15 +68,15 @@
     --av-surface-subtle: #11151a;
     --av-border: rgba(255, 255, 255, 0.08);
     --av-text: #f3f5f7;
-    --av-text-muted: #9ba3ae;
-    --av-label: #646d78;
-    --av-mint: #c2f038;
-    --av-mint-soft: rgba(194, 240, 56, 0.1);
-    --av-mint-border: rgba(194, 240, 56, 0.3);
-    --av-blue: #c2f038;
-    --av-blue-hover: #d1f75e;
-    --av-blue-soft: rgba(194, 240, 56, 0.1);
-    --av-blue-border: rgba(194, 240, 56, 0.3);
+    --av-text-muted: #b4bcc6;
+    --av-label: #8b94a0;
+    --av-mint: #69fadb;
+    --av-mint-soft: rgba(105, 250, 219, 0.1);
+    --av-mint-border: rgba(105, 250, 219, 0.3);
+    --av-blue: #69d1fa;
+    --av-blue-hover: #8cfce5;
+    --av-blue-soft: rgba(105, 209, 250, 0.1);
+    --av-blue-border: rgba(105, 209, 250, 0.3);
     --av-danger: #f43f5e;
     --av-danger-soft: rgba(244, 63, 94, 0.1);
     --av-danger-border: rgba(244, 63, 94, 0.28);

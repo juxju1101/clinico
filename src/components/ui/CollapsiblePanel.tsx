@@ -39,7 +39,7 @@ export function CollapsiblePanel({
   return (
     <section
       className={cn(
-        "rounded-none border border-white/[0.08] bg-[#11151A]",
+        "rounded-none border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)]",
         className
       )}
     >
@@ -47,11 +47,11 @@ export function CollapsiblePanel({
         type="button"
         onClick={toggle}
         aria-expanded={isOpen}
-        className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-white/[0.02]"
+        className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-[var(--bg-surface-hover)]"
       >
         <div className="min-w-0">
           {eyebrow && (
-            <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+            <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
               {eyebrow}
             </div>
           )}
@@ -59,10 +59,12 @@ export function CollapsiblePanel({
             <span
               className={cn(
                 "h-[5px] w-[5px] shrink-0 rounded-full transition-colors",
-                isOpen ? "bg-[#C2F038]" : "bg-white/[0.18]"
+                isOpen
+                  ? "bg-[var(--accent-primary)]"
+                  : "bg-[var(--dot-subtle)]"
               )}
             />
-            <span className="truncate text-sm font-normal text-[#F3F5F7]">
+            <span className="truncate text-sm font-normal text-[var(--text-primary)]">
               {title}
             </span>
           </div>
@@ -74,8 +76,8 @@ export function CollapsiblePanel({
             className={cn(
               "inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors",
               isOpen
-                ? "border-[#C2F038]/50 bg-[#C2F038]/10 text-[#C2F038]"
-                : "border-white/[0.14] bg-transparent text-[#9BA3AE]"
+                ? "border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]"
+                : "border-[var(--border-input)] bg-transparent text-[var(--text-secondary)]"
             )}
           >
             <ChevronDown
@@ -89,7 +91,9 @@ export function CollapsiblePanel({
       </button>
 
       {isOpen && (
-        <div className="border-t border-white/[0.08] px-5 py-4">{children}</div>
+        <div className="border-t border-[var(--border-hairline)] px-5 py-4">
+          {children}
+        </div>
       )}
     </section>
   );

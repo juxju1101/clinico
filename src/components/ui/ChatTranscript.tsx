@@ -40,38 +40,43 @@ export function ChatTranscript({
       ref={scrollRef}
       aria-label="Consultation transcript"
       className={cn(
-        "flex-1 overflow-y-auto divide-y divide-white/[0.06]",
+        "flex-1 divide-y divide-[var(--border-hairline)] overflow-y-auto pr-1",
         className
       )}
     >
       {messages.map((msg, index) => {
         const isDoctor = msg.speaker === "doctor";
         return (
-          <div
-            key={msg.id}
-            className={cn(isLg ? "py-4" : "py-3")}
-          >
-            <div className="mb-1.5 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em]">
-              <span className="tabular-nums text-[#646D78]">
+          <div key={msg.id} className={cn(isLg ? "py-4" : "py-3")}>
+            <div className="mb-1.5 flex items-center gap-2 font-mono text-xs uppercase tracking-[0.12em]">
+              <span className="tabular-nums text-[var(--text-muted)]">
                 {String(index + 1).padStart(2, "0")}
               </span>
               <span
                 className={cn(
                   "h-[5px] w-[5px] rounded-full",
-                  isDoctor ? "bg-[#C2F038]" : "bg-white/25"
+                  isDoctor
+                    ? "bg-[var(--accent-secondary)]"
+                    : "bg-[var(--dot-subtle)]"
                 )}
               />
-              <span className={isDoctor ? "text-[#F3F5F7]" : "text-[#9BA3AE]"}>
+              <span
+                className={
+                  isDoctor
+                    ? "text-[var(--accent-secondary)]"
+                    : "text-[var(--text-secondary)]"
+                }
+              >
                 {isDoctor ? "Clinician" : "Patient"}
               </span>
             </div>
             <p
               className={cn(
                 "leading-relaxed",
-                isLg ? "text-sm" : "text-xs",
+                isLg ? "text-sm" : "text-[13px]",
                 isDoctor
-                  ? "border-l-2 border-[#C2F038]/55 pl-3.5 text-[#F3F5F7]"
-                  : "text-[#D6DCE3]"
+                  ? "border-l-2 border-[var(--accent-secondary)]/60 pl-3.5 text-[var(--text-primary)]"
+                  : "text-[var(--text-secondary)]"
               )}
             >
               {msg.text}
@@ -82,14 +87,16 @@ export function ChatTranscript({
 
       {interimText && (
         <div className={cn(isLg ? "py-4" : "py-3")}>
-          <div className="mb-1.5 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em]">
-            <span className="h-[5px] w-[5px] rounded-full bg-[#C2F038]" />
-            <span className="text-[#C2F038]">Clinician · Live</span>
+          <div className="mb-1.5 flex items-center gap-2 font-mono text-xs uppercase tracking-[0.12em]">
+            <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-primary)]" />
+            <span className="text-[var(--accent-primary)]">
+              Clinician · Live
+            </span>
           </div>
           <p
             className={cn(
-              "border-l-2 border-[#C2F038]/55 pl-3.5 italic leading-relaxed text-[#9BA3AE]",
-              isLg ? "text-sm" : "text-xs"
+              "border-l-2 border-[var(--accent-primary)]/60 pl-3.5 italic leading-relaxed text-[var(--text-secondary)]",
+              isLg ? "text-sm" : "text-[13px]"
             )}
           >
             {interimText}…
@@ -99,14 +106,14 @@ export function ChatTranscript({
 
       {isThinking && (
         <div className={cn(isLg ? "py-4" : "py-3")}>
-          <div className="mb-1.5 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em]">
-            <span className="h-[5px] w-[5px] rounded-full bg-white/25" />
-            <span className="text-[#9BA3AE]">Patient</span>
+          <div className="mb-1.5 flex items-center gap-2 font-mono text-xs uppercase tracking-[0.12em]">
+            <span className="h-[5px] w-[5px] rounded-full bg-[var(--dot-subtle)]" />
+            <span className="text-[var(--text-secondary)]">Patient</span>
           </div>
           <p
             className={cn(
-              "leading-relaxed text-[#646D78]",
-              isLg ? "text-sm" : "text-xs"
+              "leading-relaxed text-[var(--text-muted)]",
+              isLg ? "text-sm" : "text-[13px]"
             )}
           >
             {thinkingLabel}

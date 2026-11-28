@@ -83,17 +83,17 @@ export function PatientSessionView() {
   return (
     <MobileFrame label="Patient consultation screen">
       <MobileFrameHeader
-        backLabel="Specialties"
-        backHref="/"
+        backLabel="Configure"
+        backHref="/configure"
         center={
-          <div className="flex items-center gap-1.5 font-mono text-[11px] tabular-nums text-[#9BA3AE]">
-            <span>{profile.roleName}</span>
-            <span className="text-[#646D78]">/</span>
-            <span className="text-[#F3F5F7]">Lv.{difficulty}</span>
+          <div className="flex items-center gap-1.5 font-mono text-xs tabular-nums text-[var(--text-secondary)]">
+            <span className="max-w-[96px] truncate">{profile.roleName}</span>
+            <span className="text-[var(--text-muted)]">/</span>
+            <span className="text-[var(--text-primary)]">Lv.{difficulty}</span>
           </div>
         }
         right={
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <TimerBadge seconds={elapsedSeconds} showLiveDot />
             <Button
               variant="primary"
@@ -101,7 +101,7 @@ export function PatientSessionView() {
               disabled={isCompleting}
               onClick={() => void handleCompleteSession()}
               title="Finish consultation"
-              className="h-7 px-2.5 text-[11px]"
+              className="h-7 px-2.5 text-xs"
             >
               <CheckCircle2 className="h-3 w-3" />
               {isCompleting ? "Saving…" : "Done"}
@@ -140,14 +140,14 @@ export function PatientSessionView() {
           onOpenChart={() => setChartSessionId(sessionId)}
           turnCount={messages.length}
           stageMinHeightClass={
-            mode === "write" ? "min-h-[224px]" : undefined
+            mode === "write" ? "min-h-[210px]" : undefined
           }
           className={mode === "talk" ? "flex-1" : undefined}
         />
 
-        {/* Slim Hairline Utility Bar (keeps avatar viewport uncluttered on narrow screens) */}
-        <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5">
-          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+        {/* Slim Hairline Utility Bar */}
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5">
+          <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
             {anamnesisFacts.length > 0
               ? `${discoveredFactsCount}/${anamnesisFacts.length} findings`
               : `${messages.length} ${messages.length === 1 ? "turn" : "turns"}`}
@@ -171,20 +171,20 @@ export function PatientSessionView() {
               }
               className={
                 isHintOpen
-                  ? "inline-flex h-7 items-center gap-1 rounded-full border border-[#C2F038]/60 bg-transparent px-2.5 text-[11px] font-medium text-[#F3F5F7] transition-colors hover:border-[#C2F038] hover:text-[#C2F038] disabled:opacity-45"
-                  : "inline-flex h-7 items-center gap-1 rounded-full border border-white/[0.14] bg-transparent px-2.5 text-[11px] font-medium text-[#F3F5F7] transition-colors hover:border-[#C2F038] hover:text-[#C2F038] disabled:opacity-45"
+                  ? "inline-flex h-7 items-center gap-1 rounded-full border border-[var(--accent-primary)]/60 bg-transparent px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] disabled:opacity-45"
+                  : "inline-flex h-7 items-center gap-1 rounded-full border border-[var(--border-input)] bg-transparent px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] disabled:opacity-45"
               }
             >
-              <Lightbulb className="h-3 w-3 text-[#C2F038]" />
+              <Lightbulb className="h-3 w-3 text-[var(--accent-primary)]" />
               <span>{coachHint.isLoading ? "…" : "Hint"}</span>
             </button>
             <button
               type="button"
               onClick={() => setChartSessionId(sessionId)}
               aria-label="View patient chart"
-              className="inline-flex h-7 items-center gap-1.5 rounded-full border border-white/[0.14] bg-transparent px-2.5 text-[11px] font-medium text-[#F3F5F7] transition-colors hover:border-white/[0.3]"
+              className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[var(--border-input)] bg-transparent px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-bracket)]"
             >
-              <FileText className="h-3 w-3 text-[#9BA3AE]" />
+              <FileText className="h-3 w-3 text-[var(--text-secondary)]" />
               <span>Chart</span>
             </button>
           </div>
@@ -193,14 +193,14 @@ export function PatientSessionView() {
         {recoveryNotice && (
           <div
             role="status"
-            className="flex items-center justify-between gap-2 border-b border-white/[0.08] border-l-2 border-l-amber-400/75 bg-[#11151A]/75 px-3 py-2 text-[11px] text-[#9BA3AE]"
+            className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] border-l-2 border-l-amber-500/75 bg-[var(--bg-surface-elevated)] px-3 py-2 text-xs leading-relaxed text-[var(--text-secondary)]"
           >
             <span>{recoveryNotice}</span>
             <button
               type="button"
               onClick={dismissRecoveryNotice}
               aria-label="Dismiss recovery notice"
-              className="shrink-0 text-[#646D78] hover:text-[#F3F5F7]"
+              className="shrink-0 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -208,16 +208,16 @@ export function PatientSessionView() {
         )}
 
         {(coachHint.hint || coachHint.error) && (
-          <div className="mt-2 flex items-start justify-between gap-2 border-b border-white/[0.08] border-l-2 border-l-[#C2F038] bg-[#11151A]/75 px-3 py-2 text-xs text-[#F3F5F7]">
+          <div className="mt-2 flex items-start justify-between gap-2 border-b border-[var(--border-hairline)] border-l-2 border-l-[var(--accent-primary)] bg-[var(--bg-surface-elevated)] px-3 py-2 text-xs text-[var(--text-primary)]">
             <div className="flex items-start gap-2">
-              <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C2F038]" />
+              <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
               <div>
                 {coachHint.targetTopic && (
-                  <span className="mr-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-[#C2F038]">
+                  <span className="mr-1.5 font-mono text-xs uppercase tracking-[0.1em] text-[var(--accent-primary)]">
                     {coachHint.targetTopic}:
                   </span>
                 )}
-                <span className="leading-snug">
+                <span className="leading-relaxed">
                   {coachHint.hint ?? coachHint.error}
                 </span>
               </div>
@@ -226,7 +226,7 @@ export function PatientSessionView() {
               type="button"
               onClick={coachHint.clearHint}
               aria-label="Dismiss coach hint"
-              className="shrink-0 text-[#646D78] hover:text-[#F3F5F7]"
+              className="shrink-0 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
             >
               <X className="h-3.5 w-3.5" />
             </button>

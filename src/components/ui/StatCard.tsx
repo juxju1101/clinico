@@ -31,19 +31,21 @@ export function StatCard({
   className,
 }: StatCardProps) {
   return (
-    <ViewfinderFrame className={cn("bg-[#0B0E11] p-5", className)}>
-      <div className="flex items-center justify-between gap-2 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[#646D78]">
+    <ViewfinderFrame className={cn("bg-[var(--bg-canvas)] p-5", className)}>
+      <div className="flex items-center justify-between gap-2 font-mono text-xs font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
         <span>{label}</span>
         {icon}
       </div>
 
       <div className="mt-3 flex items-center justify-between gap-3">
         <div className="flex items-baseline gap-1.5">
-          <span className="text-[40px] font-light leading-none tracking-[-0.03em] tabular-nums text-[#F3F5F7] xl:text-[48px]">
+          <span className="text-[40px] font-light leading-none tracking-[-0.03em] tabular-nums text-[var(--text-primary)] xl:text-[48px]">
             {value}
           </span>
           {unit && (
-            <span className="text-sm font-normal text-[#646D78]">{unit}</span>
+            <span className="text-sm font-normal text-[var(--text-muted)]">
+              {unit}
+            </span>
           )}
         </div>
 
@@ -57,8 +59,8 @@ export function StatCard({
             className={cn(
               "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-colors",
               expanded
-                ? "border-[#C2F038] bg-[#C2F038]/12 text-[#C2F038]"
-                : "border-white/[0.14] bg-transparent text-[#9BA3AE] hover:border-[#C2F038] hover:text-[#C2F038]"
+                ? "border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]"
+                : "border-[var(--border-input)] bg-transparent text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
             )}
           >
             <ArrowDownRight
@@ -71,10 +73,16 @@ export function StatCard({
         )}
       </div>
 
-      {hint && <p className="mt-2 text-xs text-[#9BA3AE]">{hint}</p>}
+      {hint && (
+        <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+          {hint}
+        </p>
+      )}
 
       {children && (
-        <div className="mt-4 border-t border-white/[0.08] pt-4">{children}</div>
+        <div className="mt-4 border-t border-[var(--border-hairline)] pt-4">
+          {children}
+        </div>
       )}
     </ViewfinderFrame>
   );

@@ -1,15 +1,9 @@
 "use client";
 
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import {
   getChatSessionsServerSnapshot,
   getChatSessionsSnapshot,
@@ -17,24 +11,14 @@ import {
   subscribeChatSessions,
   type StoredChatSession,
 } from "@/lib/chat-sessions";
-import {
-  PRACTITIONER_ROLES,
-  type PractitionerRole,
-} from "@/lib/clinical-presets";
+import { PRACTITIONER_ROLES } from "@/lib/clinical-presets";
 import {
   buildSurpriseMeOptions,
-  fetchProductionCases,
   generateProductionCaseClient,
-  loadProductionCaseClient,
-  type ProductionCaseEntry,
 } from "@/lib/patient-engine-client";
-import {
-  CaseCustomizerPanel,
-  INITIAL_CUSTOMIZER_STATE,
-  type CaseCustomizerState,
-} from "@/components/dashboard/CaseCustomizerPanel";
 import { useProfileStats } from "@/hooks/useProfileStats";
 import {
+  Button,
   ChatTranscript,
   LidarDotMatrix,
   MobileFrame,
@@ -45,7 +29,7 @@ import {
   buttonVariants,
 } from "@/components/ui";
 
-type DashboardView = "home" | "difficulty" | "session-detail";
+type DashboardView = "home" | "session-detail";
 
 export function DashboardWindow() {
   const router = useRouter();
@@ -57,108 +41,26 @@ export function DashboardWindow() {
   );
 
   const [view, setView] = useState<DashboardView>("home");
-  const [selectedRole, setSelectedRole] = useState<PractitionerRole>(
-    () => PRACTITIONER_ROLES[0]
-  );
-  const [customizer, setCustomizer] = useState<CaseCustomizerState>(
-    INITIAL_CUSTOMIZER_STATE
-  );
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(
     null
   );
-  const [availableCases, setAvailableCases] = useState<ProductionCaseEntry[]>(
-    []
-  );
   const [isLaunching, setIsLaunching] = useState(false);
-  const [launchKind, setLaunchKind] = useState<"start" | "surprise" | null>(
-    null
-  );
   const isLaunchingRef = useRef(false);
-
-  useEffect(() => {
-    void fetchProductionCases().then((cases) => {
-      setAvailableCases(cases);
-    });
-  }, []);
-
-  async function handleStartConsultation() {
-    if (isLaunchingRef.current) return;
-    isLaunchingRef.current = true;
-    setIsLaunching(true);
-    setLaunchKind("start");
-    let navigated = false;
-    try {
-      const parsedAge =
-        customizer.age.trim() !== "" ? Number(customizer.age) : null;
-      const validAge =
-        parsedAge !== null &&
-        Number.isInteger(parsedAge) &&
-        parsedAge >= 0 &&
-        parsedAge <= 120
-          ? parsedAge
-          : null;
-
-      const resolvedCaseKey =
-        customizer.selectedCaseKey || availableCases[0]?.key || "";
-      const loaded =
-        customizer.mode === "prebuilt" && resolvedCaseKey
-          ? await loadProductionCaseClient(
-              resolvedCaseKey,
-              customizer.selectedPersonalityId || undefined
-            )
-          : await generateProductionCaseClient(selectedRole.id, {
-              difficulty: customizer.difficulty,
-              age: validAge,
-              sex: customizer.sex,
-              personality: customizer.personality,
-              chiefComplaint: customizer.chiefComplaint,
-            });
-
-      const params = new URLSearchParams({
-        role: selectedRole.id,
-        difficulty: String(loaded?.difficulty ?? customizer.difficulty ?? 5),
-      });
-      if (loaded) {
-        params.set("caseKey", loaded.key);
-        params.set("personalityId", loaded.personalityId);
-      }
-      navigated = true;
-      router.push(`/patient?${params.toString()}`);
-    } finally {
-      if (!navigated) {
-        isLaunchingRef.current = false;
-        setIsLaunching(false);
-        setLaunchKind(null);
-      }
-    }
-  }
 
   async function handleSurpriseMe() {
     if (isLaunchingRef.current) return;
     isLaunchingRef.current = true;
-    const surprise = buildSurpriseMeOptions(selectedRole.id);
-    setCustomizer((prev) => ({
-      ...prev,
-      mode: "generate",
-      difficulty: surprise.difficulty ?? null,
-      age:
-        surprise.age !== undefined && surprise.age !== null
-          ? String(surprise.age)
-          : "",
-      sex: surprise.sex ?? "any",
-      personality: surprise.personality ?? "Any",
-      chiefComplaint: "",
-    }));
+    const defaultRole = PRACTITIONER_ROLES[0];
+    const surprise = buildSurpriseMeOptions(defaultRole.id);
     setIsLaunching(true);
-    setLaunchKind("surprise");
     let navigated = false;
     try {
       const loaded = await generateProductionCaseClient(
-        selectedRole.id,
+        defaultRole.id,
         surprise
       );
       const params = new URLSearchParams({
-        role: selectedRole.id,
+        role: defaultRole.id,
         difficulty: String(loaded?.difficulty ?? surprise.difficulty ?? 5),
       });
       if (loaded) {
@@ -171,7 +73,6 @@ export function DashboardWindow() {
       if (!navigated) {
         isLaunchingRef.current = false;
         setIsLaunching(false);
-        setLaunchKind(null);
       }
     }
   }
@@ -181,15 +82,15 @@ export function DashboardWindow() {
     [sessions]
   );
 
+  const recentSessions = useMemo(
+    () => unfinishedSessions.slice(0, 3),
+    [unfinishedSessions]
+  );
+
   const selectedSession = useMemo<StoredChatSession | undefined>(
     () => unfinishedSessions.find((s) => s.id === selectedSessionId),
     [unfinishedSessions, selectedSessionId]
   );
-
-  function handleSelectRole(role: PractitionerRole) {
-    setSelectedRole(role);
-    setView("difficulty");
-  }
 
   function handleInspectSession(session: StoredChatSession) {
     setSelectedSessionId(session.id);
@@ -197,36 +98,27 @@ export function DashboardWindow() {
   }
 
   return (
-    <MobileFrame label="Practitioner selection dashboard">
+    <MobileFrame label="Practitioner landing dashboard">
       {view === "home" && (
         <MobileFrameHeader
           brand="Clinico"
           right={
-            <span className="font-mono text-[10px] tabular-nums text-[#646D78]">
-              01 / 02
-            </span>
-          }
-        />
-      )}
-
-      {view === "difficulty" && (
-        <MobileFrameHeader
-          backLabel="Specialties"
-          onBack={() => setView("home")}
-          right={
-            <span className="font-mono text-[10px] tabular-nums text-[#646D78]">
-              02 / 02
-            </span>
+            <Link
+              href="/configure"
+              className="inline-flex h-8 items-center rounded-full border border-[var(--border-input)] px-3 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+            >
+              Consult
+            </Link>
           }
         />
       )}
 
       {view === "session-detail" && (
         <MobileFrameHeader
-          backLabel="Dashboard"
+          backLabel="Overview"
           onBack={() => setView("home")}
           center={
-            <span className="truncate text-xs font-normal text-[#F3F5F7]">
+            <span className="truncate text-xs font-normal text-[var(--text-primary)]">
               {selectedSession?.patientName ?? "Session log"}
             </span>
           }
@@ -241,48 +133,72 @@ export function DashboardWindow() {
         />
       )}
 
-      {/* VIEW 1: Editorial Hero + Specialty Spec-Rows + Inline Session Log */}
+      {/* VIEW 1: Pure Breathing Landing Page */}
       {view === "home" && (
         <div className="flex-1 overflow-y-auto px-5 py-6">
           <section
             aria-label="Clinical simulation overview"
-            className="relative overflow-hidden border-b border-white/[0.08] pb-6"
+            className="relative overflow-hidden border-b border-[var(--border-hairline)] pb-7"
           >
             <LidarDotMatrix variant="radial" className="-inset-x-4 -top-4" />
             <div className="relative z-10">
-              <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
+              <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
                 Clinical Simulation
               </div>
-              <h1 className="mt-2 text-2xl font-light leading-[1.1] tracking-[-0.03em] text-[#F3F5F7]">
+              <h1 className="mt-2.5 text-2xl font-light leading-[1.1] tracking-[-0.03em] text-[var(--text-primary)]">
                 Every patient, assessed in real time.
               </h1>
-              <p className="mt-2.5 text-xs leading-relaxed text-[#9BA3AE]">
-                Select a specialty to calibrate parameters and begin.
+              <p className="mt-2.5 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                Live voice or text patient consultations with measurable
+                diagnostic telemetry.
               </p>
 
-              <ViewfinderFrame className="mt-5 bg-[#0B0E11] px-3 py-2.5">
-                <dl className="grid grid-cols-3 divide-x divide-white/[0.08] text-center">
+              <div className="mt-5 flex flex-col gap-2.5">
+                <Link
+                  href="/configure"
+                  className={buttonVariants({
+                    variant: "primary",
+                    size: "lg",
+                    className: "w-full",
+                  })}
+                >
+                  <span>Configure Consultation</span>
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+                <Button
+                  variant="outline"
+                  size="lg"
+                  disabled={isLaunching}
+                  onClick={() => void handleSurpriseMe()}
+                  className="w-full"
+                >
+                  {isLaunching ? "Generating case…" : "Surprise Me"}
+                </Button>
+              </div>
+
+              <ViewfinderFrame className="mt-5 bg-[var(--bg-canvas)] px-3 py-3">
+                <dl className="grid grid-cols-3 divide-x divide-[var(--border-hairline)] text-center">
                   <div className="pr-2">
-                    <dt className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#646D78]">
+                    <dt className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">
                       Cases
                     </dt>
-                    <dd className="mt-0.5 font-mono text-sm font-normal tabular-nums text-[#F3F5F7]">
+                    <dd className="mt-0.5 font-mono text-sm font-normal tabular-nums text-[var(--text-primary)]">
                       {stats.completedCount}
                     </dd>
                   </div>
                   <div className="px-2">
-                    <dt className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#646D78]">
+                    <dt className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">
                       Score
                     </dt>
-                    <dd className="mt-0.5 font-mono text-sm font-normal tabular-nums text-[#F3F5F7]">
+                    <dd className="mt-0.5 font-mono text-sm font-normal tabular-nums text-[var(--text-primary)]">
                       {stats.overallScorePct}%
                     </dd>
                   </div>
                   <div className="pl-2">
-                    <dt className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#646D78]">
+                    <dt className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">
                       Practice
                     </dt>
-                    <dd className="mt-0.5 font-mono text-sm font-normal tabular-nums text-[#F3F5F7]">
+                    <dd className="mt-0.5 font-mono text-sm font-normal tabular-nums text-[var(--text-primary)]">
                       {stats.totalMinutes}m
                     </dd>
                   </div>
@@ -291,68 +207,23 @@ export function DashboardWindow() {
             </div>
           </section>
 
-          <section aria-label="Specialty selection" className="mt-7">
-            <div className="flex items-baseline justify-between border-b border-white/[0.08] pb-2">
-              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
-                01 / Specialties
+          <section aria-label="Recent session log" className="mt-7 pb-2">
+            <div className="flex items-baseline justify-between border-b border-[var(--border-hairline)] pb-2.5">
+              <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                Session Log // Recent
               </span>
-              <span className="font-mono text-[10px] tabular-nums text-[#646D78]">
-                {String(PRACTITIONER_ROLES.length).padStart(2, "0")}
-              </span>
-            </div>
-
-            <ul className="divide-y divide-white/[0.08] border-b border-white/[0.08]">
-              {PRACTITIONER_ROLES.map((role) => {
-                const isSelected = selectedRole.id === role.id;
-                return (
-                  <li key={role.id}>
-                    <button
-                      type="button"
-                      onClick={() => handleSelectRole(role)}
-                      className="group flex w-full items-center justify-between gap-3 py-3.5 text-left transition-colors hover:bg-[#11151A]"
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span
-                          className={
-                            isSelected
-                              ? "h-[5px] w-[5px] shrink-0 rounded-full bg-[#C2F038]"
-                              : "h-[5px] w-[5px] shrink-0 rounded-full bg-white/[0.16]"
-                          }
-                        />
-                        <div className="min-w-0">
-                          <div className="text-sm font-normal text-[#F3F5F7]">
-                            {role.name}
-                          </div>
-                          <p className="truncate text-xs text-[#646D78]">
-                            {role.subtitle}
-                          </p>
-                        </div>
-                      </div>
-                      <ChevronRight className="h-4 w-4 shrink-0 text-[#646D78] transition-transform group-hover:translate-x-0.5 group-hover:text-[#C2F038]" />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-
-          <section aria-label="Session log" className="mt-8 pb-2">
-            <div className="flex items-baseline justify-between border-b border-white/[0.08] pb-2">
-              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#646D78]">
-                02 / Session Log
-              </span>
-              <span className="font-mono text-[10px] tabular-nums text-[#646D78]">
+              <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
                 {unfinishedSessions.length} open
               </span>
             </div>
 
-            {unfinishedSessions.length === 0 ? (
-              <div className="border-b border-white/[0.08] py-6 text-xs text-[#646D78]">
+            {recentSessions.length === 0 ? (
+              <div className="border-b border-[var(--border-hairline)] py-6 text-[13px] leading-relaxed text-[var(--text-muted)]">
                 No in-progress consultations recorded.
               </div>
             ) : (
-              <ul className="divide-y divide-white/[0.08] border-b border-white/[0.08]">
-                {unfinishedSessions.map((session) => (
+              <ul className="divide-y divide-[var(--border-hairline)] border-b border-[var(--border-hairline)]">
+                {recentSessions.map((session) => (
                   <li
                     key={session.id}
                     className="flex items-center justify-between gap-3 py-3.5"
@@ -363,12 +234,12 @@ export function DashboardWindow() {
                       className="min-w-0 flex-1 text-left"
                     >
                       <div className="flex items-center gap-2">
-                        <span className="h-[5px] w-[5px] shrink-0 rounded-full bg-[#C2F038]" />
-                        <span className="truncate text-xs font-normal text-[#F3F5F7]">
+                        <span className="h-[5px] w-[5px] shrink-0 rounded-full bg-[var(--accent-primary)]" />
+                        <span className="truncate text-[13px] font-normal text-[var(--text-primary)]">
                           {session.patientName}
                         </span>
                       </div>
-                      <div className="mt-0.5 truncate pl-3.5 font-mono text-[10px] tabular-nums text-[#646D78]">
+                      <div className="mt-0.5 truncate pl-3.5 font-mono text-xs tabular-nums text-[var(--text-muted)]">
                         {session.roleName} · Lv.{session.difficulty} ·{" "}
                         {session.messages.length}{" "}
                         {session.messages.length === 1 ? "turn" : "turns"}
@@ -377,7 +248,7 @@ export function DashboardWindow() {
 
                     <Link
                       href={`/patient?sessionId=${encodeURIComponent(session.id)}`}
-                      className="shrink-0 rounded-full border border-white/[0.14] px-3 py-1 text-[11px] font-medium text-[#F3F5F7] transition-colors hover:border-[#C2F038] hover:text-[#C2F038]"
+                      className="shrink-0 rounded-full border border-[var(--border-input)] px-3 py-1 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
                     >
                       Resume
                     </Link>
@@ -389,50 +260,20 @@ export function DashboardWindow() {
         </div>
       )}
 
-      {/* VIEW 2: Sharp #11151A Parameter Instrument Console */}
-      {view === "difficulty" && (
-        <div className="flex-1 overflow-y-auto bg-[#11151A] px-5 py-6">
-          <div className="mb-5 border-b border-white/[0.08] pb-5">
-            <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[#9BA3AE]">
-              <span className="h-[5px] w-[5px] rounded-full bg-[#C2F038]" />
-              <span>{selectedRole.name}</span>
-            </div>
-            <h1 className="mt-2 text-lg font-light tracking-[-0.02em] text-[#F3F5F7]">
-              Configure clinical parameters.
-            </h1>
-            <p className="mt-1 text-xs text-[#646D78]">
-              {selectedRole.subtitle}
-            </p>
-          </div>
-
-          <CaseCustomizerPanel
-            idPrefix="mobile"
-            compact
-            state={customizer}
-            onChange={setCustomizer}
-            availableCases={availableCases}
-            isLaunching={isLaunching}
-            launchKind={launchKind}
-            onStartConsultation={() => void handleStartConsultation()}
-            onSurpriseMe={() => void handleSurpriseMe()}
-          />
-        </div>
-      )}
-
-      {/* VIEW 3: Inspected Session Log Detail */}
+      {/* VIEW 2: Inspected Session Log Detail */}
       {view === "session-detail" && selectedSession && (
         <>
           <div className="flex flex-1 flex-col gap-3 overflow-hidden px-5 pt-4">
-            <div className="flex items-baseline justify-between gap-3 border-b border-white/[0.08] pb-3.5">
+            <div className="flex items-baseline justify-between gap-3 border-b border-[var(--border-hairline)] pb-3.5">
               <div className="min-w-0">
-                <div className="text-sm font-normal text-[#F3F5F7]">
+                <div className="text-sm font-normal text-[var(--text-primary)]">
                   {selectedSession.patientName}
                 </div>
-                <div className="mt-0.5 truncate text-xs text-[#646D78]">
+                <div className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
                   {selectedSession.roleName} · {selectedSession.patientMeta}
                 </div>
               </div>
-              <span className="shrink-0 font-mono text-[11px] tabular-nums text-[#9BA3AE]">
+              <span className="shrink-0 font-mono text-xs tabular-nums text-[var(--text-secondary)]">
                 Lv.{selectedSession.difficulty}
               </span>
             </div>

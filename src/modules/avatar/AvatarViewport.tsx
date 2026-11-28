@@ -4,7 +4,6 @@ import { useRef } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ClinicalAvatarStage } from "@/modules/session";
-import { LeaderCallout } from "@/components/ui/LeaderCallout";
 import { LidarDotMatrix } from "@/components/ui/LidarDotMatrix";
 import { ViewfinderFrame } from "@/components/ui/ViewfinderFrame";
 import type { VoiceEmotion } from "@/modules/voice";
@@ -67,18 +66,18 @@ export function AvatarViewport({
   const fallbackBandsRef = useRef<LipSyncBands>({ ...ZERO_LIP_SYNC_BANDS });
 
   const statusText = isListening
-    ? "LISTENING"
+    ? "Listening"
     : isThinking
-      ? "PROCESSING"
+      ? "Processing"
       : isSpeaking
-        ? "SPEAKING"
-        : "STANDBY";
+        ? "Speaking"
+        : "Standby";
 
   const voiceEmotion = EMOTION_TO_VOICE[emotion] ?? "calm";
   const isLg = size === "lg";
   const findingsValue =
     typeof totalFactsCount === "number" && totalFactsCount > 0
-      ? `${discoveredFactsCount ?? 0}/${totalFactsCount} ${totalFactsCount === 1 ? "fact" : "facts"}`
+      ? `${discoveredFactsCount ?? 0}/${totalFactsCount}`
       : `${turnCount} ${turnCount === 1 ? "turn" : "turns"}`;
 
   const [baseDemographics, proxySpeaker] = (() => {
@@ -95,24 +94,119 @@ export function AvatarViewport({
   return (
     <ViewfinderFrame
       className={cn(
-        "flex flex-col overflow-hidden bg-[#0B0E11] text-[#F3F5F7]",
+        "flex flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]",
         className
       )}
     >
+      {/* Crisp Single-Row Top Telemetry Header (Leaves 3D Avatar Unobstructed) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-3.5 py-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs">
+          <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary)]">
+            <span className="text-[var(--text-muted)]">AFFECT</span>
+            <span aria-hidden="true" className="text-[var(--text-muted)]">
+              ·
+            </span>
+            <span className="text-[var(--text-primary)]">
+              {EMOTION_LABELS[emotion]}
+            </span>
+          </span>
+
+          <span
+            aria-hidden="true"
+            className="text-[var(--border-bracket)]"
+          >
+            |
+          </span>
+
+          <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary)]">
+            <span className="text-[var(--text-muted)]">VOICE</span>
+            <span aria-hidden="true" className="text-[var(--text-muted)]">
+              ·
+            </span>
+            <span
+              className={
+                isSpeaking || isListening
+                  ? "text-[var(--accent-secondary)]"
+                  : "text-[var(--text-primary)]"
+              }
+            >
+              {audioEnabled === false ? "Muted" : statusText}
+            </span>
+          </span>
+
+          <span
+            aria-hidden="true"
+            className="text-[var(--border-bracket)]"
+          >
+            |
+          </span>
+
+          {onOpenChart ? (
+            <button
+              type="button"
+              onClick={onOpenChart}
+              className={cn(
+                "inline-flex items-center gap-1.5 font-mono text-xs transition-opacity hover:opacity-80",
+                "text-[var(--accent-primary)]"
+              )}
+            >
+              {hasNewFinding && (
+                <span className="h-[5px] w-[5px] rounded-full bg-[var(--accent-primary)]" />
+              )}
+              <span>FINDINGS · {findingsValue}</span>
+            </button>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 font-mono text-xs text-[var(--accent-primary)]">
+              <span>FINDINGS · {findingsValue}</span>
+            </span>
+          )}
+        </div>
+
+        {(topActions || onToggleAudio) && (
+          <div className="flex shrink-0 items-center gap-1.5">
+            {topActions}
+            {onToggleAudio && (
+              <button
+                type="button"
+                onClick={onToggleAudio}
+                aria-label={
+                  audioEnabled ? "Mute patient voice" : "Unmute patient voice"
+                }
+                className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[var(--border-input)] bg-[var(--bg-canvas)] px-2.5 font-mono text-xs uppercase tracking-[0.08em] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-bracket)] hover:text-[var(--text-primary)]"
+              >
+                <span
+                  className={cn(
+                    "h-[5px] w-[5px] rounded-full",
+                    audioEnabled
+                      ? "bg-[var(--accent-primary)]"
+                      : "bg-[var(--text-muted)]"
+                  )}
+                />
+                <span>Audio</span>
+                {audioEnabled ? (
+                  <Volume2 className="h-3 w-3 text-[var(--text-primary)]" />
+                ) : (
+                  <VolumeX className="h-3 w-3 text-[var(--text-muted)]" />
+                )}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Unobstructed 3D Avatar Viewport */}
       <section
         aria-label="Patient avatar"
         data-renderer={renderer}
         data-preset={preset}
         className={cn(
-          "relative flex flex-1 flex-col overflow-hidden bg-[#0B0E11]",
+          "relative flex flex-1 flex-col overflow-hidden bg-[var(--bg-canvas)]",
           stageMinHeightClass ??
             (isLg ? "min-h-[320px] xl:min-h-[420px]" : "min-h-[240px]")
         )}
       >
-        {/* Subtle LiDAR Spatial Dot-Matrix Backdrop */}
         <LidarDotMatrix variant="radial" className="z-0" />
 
-        {/* 3D TalkingHead Clinical Avatar Stage */}
         <div className="absolute inset-0 z-[1]">
           <ClinicalAvatarStage
             audioBandsRef={audioBandsRef ?? fallbackBandsRef}
@@ -129,115 +223,54 @@ export function AvatarViewport({
             className="h-full w-full"
           />
         </div>
-
-        {/* Technical Leader-Line Telemetry Callouts */}
-        <div className="pointer-events-none absolute left-3 top-3 z-10 max-w-[46%] xl:left-5 xl:top-5">
-          <LeaderCallout
-            label="Affect"
-            value={EMOTION_LABELS[emotion]}
-            direction="down-right"
-            active={emotion !== "neutral"}
-            compact={!isLg}
-          />
-        </div>
-
-        <div className="pointer-events-none absolute right-3 top-3 z-10 flex max-w-[46%] justify-end xl:right-5 xl:top-5">
-          <LeaderCallout
-            label="Voice Stream"
-            value={statusText}
-            subvalue={audioEnabled === false ? "Muted" : undefined}
-            direction="down-left"
-            active={isSpeaking || isListening}
-            compact={!isLg}
-          />
-        </div>
-
-        <div className="pointer-events-none absolute bottom-3 left-3 z-10 max-w-[54%] xl:bottom-5 xl:left-5">
-          <LeaderCallout
-            label="Findings"
-            value={findingsValue}
-            direction="up-right"
-            active={Boolean(hasNewFinding)}
-            onClick={onOpenChart}
-            compact={!isLg}
-          />
-        </div>
-
-        {/* Bottom-Right Viewport Controls */}
-        {(topActions || onToggleAudio) && (
-          <div className="absolute bottom-3 right-3 z-10 flex items-center gap-1.5 xl:bottom-5 xl:right-5">
-            {topActions}
-            {onToggleAudio && (
-              <button
-                type="button"
-                onClick={onToggleAudio}
-                aria-label={
-                  audioEnabled ? "Mute patient voice" : "Unmute patient voice"
-                }
-                className="inline-flex h-7 items-center gap-1.5 rounded-full border border-white/[0.14] bg-[#0B0E11]/88 px-2.5 font-mono text-[10px] uppercase tracking-[0.1em] text-[#9BA3AE] transition-colors hover:border-white/[0.3] hover:text-[#F3F5F7]"
-              >
-                <span
-                  className={cn(
-                    "h-[5px] w-[5px] rounded-full",
-                    audioEnabled ? "bg-[#C2F038]" : "bg-[#646D78]"
-                  )}
-                />
-                <span>Audio</span>
-                {audioEnabled ? (
-                  <Volume2 className="h-3 w-3 text-[#F3F5F7]" />
-                ) : (
-                  <VolumeX className="h-3 w-3 text-[#646D78]" />
-                )}
-              </button>
-            )}
-          </div>
-        )}
       </section>
 
-      {/* Flat Bottom Spec-Bar */}
-      <div className="grid grid-cols-2 border-t border-white/[0.08] bg-[#0B0E11] xl:grid-cols-4 [&>*:nth-child(-n+2)]:border-b xl:[&>*:nth-child(-n+2)]:border-b-0 [&>*:nth-child(odd)]:border-r xl:[&>*:not(:last-child)]:border-r [&>*]:border-white/[0.08]">
+      {/* Clean 4-Column Spec-Bar */}
+      <div className="grid grid-cols-2 border-t border-[var(--border-hairline)] bg-[var(--bg-canvas)] xl:grid-cols-4 [&>*:nth-child(-n+2)]:border-b xl:[&>*:nth-child(-n+2)]:border-b-0 [&>*:nth-child(odd)]:border-r xl:[&>*:not(:last-child)]:border-r [&>*]:border-[var(--border-hairline)]">
         <div className="min-w-0 px-3.5 py-2.5">
-          <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#646D78]">
+          <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
             Patient
           </div>
           <div
             title={patientName ?? undefined}
-            className="mt-0.5 truncate text-xs font-normal text-[#F3F5F7]"
+            className="mt-0.5 truncate text-[13px] font-normal text-[var(--text-primary)]"
           >
             {patientName ?? "—"}
           </div>
         </div>
 
         <div className="min-w-0 px-3.5 py-2.5">
-          <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#646D78]">
+          <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
             Age / Sex
           </div>
           <div
             title={patientMeta ?? undefined}
-            className="mt-0.5 truncate text-xs text-[#9BA3AE]"
+            className="mt-0.5 truncate text-[13px] text-[var(--text-secondary)]"
           >
             {baseDemographics}
           </div>
         </div>
 
         <div className="min-w-0 px-3.5 py-2.5">
-          <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#646D78]">
+          <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
             Level
           </div>
-          <div className="mt-0.5 font-mono text-xs tabular-nums text-[#F3F5F7]">
+          <div className="mt-0.5 font-mono text-[13px] tabular-nums text-[var(--text-primary)]">
             Lv.{difficultyLevel ?? 5}
           </div>
         </div>
 
         <div className="min-w-0 px-3.5 py-2.5">
-          <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#646D78]">
+          <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
             Status
           </div>
-          <div className="mt-0.5 flex items-center gap-1.5 font-mono text-xs uppercase tracking-[0.06em] text-[#F3F5F7]">
+          <div className="mt-0.5 flex items-center gap-1.5 font-mono text-xs uppercase tracking-[0.06em] text-[var(--text-primary)]">
             <span
               className={cn(
                 "h-[5px] w-[5px] shrink-0 rounded-full",
-                isSpeaking || isListening ? "bg-[#C2F038]" : "bg-white/20"
+                isSpeaking || isListening
+                  ? "bg-[var(--accent-primary)]"
+                  : "bg-[var(--dot-subtle)]"
               )}
             />
             <span className="truncate">{statusText}</span>
@@ -246,12 +279,12 @@ export function AvatarViewport({
       </div>
 
       {proxySpeaker && (
-        <div className="flex items-center justify-between gap-3 border-t border-white/[0.08] bg-[#11151A] px-3.5 py-2">
-          <div className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.14em] text-[#646D78]">
-            <span className="h-[5px] w-[5px] shrink-0 rounded-full bg-[#C2F038]" />
+        <div className="flex items-center justify-between gap-3 border-t border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-3.5 py-2">
+          <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
+            <span className="h-[5px] w-[5px] shrink-0 rounded-full bg-[var(--accent-secondary)]" />
             <span>Proxy Speaker</span>
           </div>
-          <span className="text-right text-xs font-normal text-[#F3F5F7]">
+          <span className="text-right text-[13px] font-normal text-[var(--text-primary)]">
             {proxySpeaker}
           </span>
         </div>

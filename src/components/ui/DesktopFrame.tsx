@@ -22,7 +22,7 @@ export function DesktopFrame({
     <div
       aria-label={label}
       className={cn(
-        "flex min-h-dvh w-full flex-col bg-[#0B0E11] text-[#F3F5F7]",
+        "flex min-h-dvh w-full flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]",
         className
       )}
     >
@@ -52,13 +52,13 @@ export function DesktopHeader({
   center,
   right,
   showProfileButton = true,
-  showThemeToggle = false,
+  showThemeToggle = true,
   className,
 }: DesktopHeaderProps) {
   return (
     <header
       className={cn(
-        "sticky top-0 z-30 border-b border-white/[0.06] bg-[#0B0E11]/90 backdrop-blur-md",
+        "sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--bg-backdrop)] backdrop-blur-md",
         className
       )}
     >
@@ -67,7 +67,7 @@ export function DesktopHeader({
           {backHref ? (
             <Link
               href={backHref}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-white/[0.14] bg-transparent px-3 text-[13px] font-medium text-[#9BA3AE] transition-colors hover:border-white/[0.28] hover:text-[#F3F5F7] xl:px-3.5"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-input)] bg-transparent px-3 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-bracket)] hover:text-[var(--text-primary)] xl:px-3.5"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               {backLabel}
@@ -76,7 +76,7 @@ export function DesktopHeader({
             <button
               type="button"
               onClick={onBack}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-white/[0.14] bg-transparent px-3 text-[13px] font-medium text-[#9BA3AE] transition-colors hover:border-white/[0.28] hover:text-[#F3F5F7] xl:px-3.5"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-input)] bg-transparent px-3 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-bracket)] hover:text-[var(--text-primary)] xl:px-3.5"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               {backLabel}
@@ -86,7 +86,7 @@ export function DesktopHeader({
           <Link href="/" className="flex shrink-0 items-center gap-2.5">
             <ClinicoLogo variant="full" className="h-6 w-auto" />
             {subtitle && (
-              <span className="hidden text-[13px] text-[#646D78] xl:inline">
+              <span className="hidden text-[13px] text-[var(--text-muted)] xl:inline">
                 / {subtitle}
               </span>
             )}
@@ -102,9 +102,9 @@ export function DesktopHeader({
             <Link
               href="/profile"
               aria-label="Open your profile"
-              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.14] bg-transparent px-3 text-[13px] font-medium text-[#9BA3AE] transition-colors hover:border-white/[0.28] hover:text-[#F3F5F7] xl:px-3.5"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-input)] bg-transparent px-3 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-bracket)] hover:text-[var(--text-primary)] xl:px-3.5"
             >
-              <User className="h-3.5 w-3.5 text-[#9BA3AE]" />
+              <User className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
               <span>Profile</span>
             </Link>
           )}
