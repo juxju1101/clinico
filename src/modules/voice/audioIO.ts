@@ -1,3 +1,13 @@
+import {
+  AcousticEchoGuard,
+  DEFAULT_CALIBRATION_PROFILE,
+  computeRawRms,
+  computeRawSpectralBands,
+  rmsToDb,
+  type NoiseCalibrationProfile,
+  type NoiseMeterSnapshot,
+} from "./noiseCalibration";
+
 export const TARGET_INPUT_SAMPLE_RATE = 16000;
 export const TARGET_OUTPUT_SAMPLE_RATE = 24000;
 
@@ -385,6 +395,11 @@ export interface MicrophoneCaptureOptions {
   initialMuted?: boolean;
   onChunk: (pcm16: Int16Array, base64: string) => void;
   onError?: (error: Error) => void;
+  noiseProfile?: NoiseCalibrationProfile;
+  echoGuard?: AcousticEchoGuard;
+  isPatientSpeaking?: () => boolean;
+  gateBleedDuringPlayback?: boolean;
+  onMeter?: (snapshot: NoiseMeterSnapshot) => void;
 }
 
 /**
@@ -458,8 +473,56 @@ export class MicrophoneCapture {
     silentGain.gain.value = 0;
     this.muteGain = silentGain;
 
+    const echoGuard =
+      this.options.echoGuard ??
+      (this.options.noiseProfile || this.options.onMeter
+        ? new AcousticEchoGuard(
+            this.options.noiseProfile ?? DEFAULT_CALIBRATION_PROFILE
+          )
+        : null);
+
     const emitSamples = (rawSamples: Float32Array) => {
       if (this.stopped || this._muted) return;
+
+      if (echoGuard) {
+        const rawRms = computeRawRms(rawSamples);
+        const nowMs =
+          typeof performance !== "undefined" ? performance.now() : Date.now();
+        const isPatientSpeaking = this.options.isPatientSpeaking?.() ?? false;
+        const decision = echoGuard.evaluateFrame(
+          rawRms,
+          nowMs,
+          isPatientSpeaking
+        );
+
+        if (this.options.onMeter) {
+          const profile = echoGuard.getProfile();
+          this.options.onMeter({
+            rms: rawRms,
+            db: rmsToDb(rawRms),
+            noiseFloorRms: profile.baselineRms,
+            noiseFloorDb: profile.noiseFloorDb,
+            effectiveThresholdRms: decision.effectiveThresholdRms,
+            effectiveThresholdDb: decision.effectiveThresholdDb,
+            isPatientSpeaking,
+            speechDetected: decision.speechDetected,
+            bargeInAllowed: decision.bargeInAllowed,
+            echoGuardActive: decision.echoGuardActive,
+            sustainedSpeechMs: decision.sustainedSpeechMs,
+            rejectedBursts: decision.rejectedBursts,
+            bands: profile.spectralFloor,
+          });
+        }
+
+        if (
+          this.options.gateBleedDuringPlayback &&
+          isPatientSpeaking &&
+          !decision.bargeInAllowed
+        ) {
+          return;
+        }
+      }
+
       const resampled = resampleFloat32(
         rawSamples,
         ctx.sampleRate,
@@ -941,4 +1004,172 @@ function getAudioContextConstructor(): typeof AudioContext {
     throw new Error("Web Audio API AudioContext is unavailable in this browser.");
   }
   return Ctor;
+}
+
+export interface AmbientNoiseMonitorOptions {
+  stream?: MediaStream;
+  echoGuard?: AcousticEchoGuard;
+  profile?: NoiseCalibrationProfile;
+  isPatientSpeaking?: () => boolean;
+  onMeter: (snapshot: NoiseMeterSnapshot) => void;
+  onError?: (error: Error) => void;
+}
+
+/**
+ * Monitors live microphone ambient noise, spectral floor, and AcousticEchoGuard
+ * barge-in decisions without interfering with active WebRTC/WebSocket adapters.
+ */
+export class AmbientNoiseMonitor {
+  private readonly options: AmbientNoiseMonitorOptions;
+  private readonly echoGuard: AcousticEchoGuard;
+  private stream: MediaStream | null = null;
+  private ownsStream = false;
+  private audioContext: AudioContext | null = null;
+  private sourceNode: MediaStreamAudioSourceNode | null = null;
+  private analyser: AnalyserNode | null = null;
+  private timeData: Float32Array<ArrayBuffer> | null = null;
+  private freqData: Uint8Array<ArrayBuffer> | null = null;
+  private intervalId: ReturnType<typeof setInterval> | null = null;
+  private stopped = false;
+
+  constructor(options: AmbientNoiseMonitorOptions) {
+    this.options = options;
+    this.echoGuard =
+      options.echoGuard ??
+      new AcousticEchoGuard(options.profile ?? DEFAULT_CALIBRATION_PROFILE);
+  }
+
+  updateProfile(profile: NoiseCalibrationProfile): void {
+    this.echoGuard.updateProfile(profile);
+  }
+
+  getStream(): MediaStream | null {
+    return this.stream;
+  }
+
+  async start(): Promise<void> {
+    this.stopped = false;
+    try {
+      const stream =
+        this.options.stream ??
+        ((this.ownsStream = true), await acquirePreferredMicrophoneStream());
+
+      if (this.stopped) {
+        if (this.ownsStream) {
+          for (const t of stream.getTracks()) t.stop();
+        }
+        return;
+      }
+
+      this.stream = stream;
+      const AudioCtx = getAudioContextConstructor();
+      const ctx = new AudioCtx();
+      if (ctx.state === "suspended") {
+        await ctx.resume();
+      }
+
+      if (this.stopped) {
+        if (ctx.state !== "closed") await ctx.close().catch(() => {});
+        return;
+      }
+
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = ANALYSER_FFT_SIZE;
+      analyser.smoothingTimeConstant = 0.25;
+      source.connect(analyser);
+
+      this.audioContext = ctx;
+      this.sourceNode = source;
+      this.analyser = analyser;
+      this.timeData = new Float32Array(
+        new ArrayBuffer(analyser.fftSize * Float32Array.BYTES_PER_ELEMENT)
+      );
+      this.freqData = new Uint8Array(
+        new ArrayBuffer(analyser.frequencyBinCount)
+      );
+
+      this.intervalId = setInterval(() => {
+        if (
+          this.stopped ||
+          !this.analyser ||
+          !this.timeData ||
+          !this.freqData ||
+          !this.audioContext
+        ) {
+          return;
+        }
+        this.analyser.getFloatTimeDomainData(this.timeData);
+        this.analyser.getByteFrequencyData(this.freqData);
+
+        const rms = computeRawRms(this.timeData);
+        const bands = computeRawSpectralBands(
+          this.freqData,
+          this.audioContext.sampleRate,
+          this.analyser.fftSize
+        );
+        const isPatientSpeaking = this.options.isPatientSpeaking?.() ?? false;
+        const nowMs =
+          typeof performance !== "undefined" ? performance.now() : Date.now();
+        const decision = this.echoGuard.evaluateFrame(
+          rms,
+          nowMs,
+          isPatientSpeaking
+        );
+        const profile = this.echoGuard.getProfile();
+
+        this.options.onMeter({
+          rms,
+          db: rmsToDb(rms),
+          noiseFloorRms: profile.baselineRms,
+          noiseFloorDb: profile.noiseFloorDb,
+          effectiveThresholdRms: decision.effectiveThresholdRms,
+          effectiveThresholdDb: decision.effectiveThresholdDb,
+          isPatientSpeaking,
+          speechDetected: decision.speechDetected,
+          bargeInAllowed: decision.bargeInAllowed,
+          echoGuardActive: decision.echoGuardActive,
+          sustainedSpeechMs: decision.sustainedSpeechMs,
+          rejectedBursts: decision.rejectedBursts,
+          bands,
+        });
+      }, 40);
+    } catch (err) {
+      const errorObj =
+        err instanceof Error
+          ? err
+          : new Error("Failed to start ambient noise monitor.");
+      this.options.onError?.(errorObj);
+      throw errorObj;
+    }
+  }
+
+  async stop(): Promise<void> {
+    this.stopped = true;
+    if (this.intervalId !== null) {
+      clearInterval(this.intervalId);
+      this.intervalId = null;
+    }
+    if (this.sourceNode) {
+      this.sourceNode.disconnect();
+      this.sourceNode = null;
+    }
+    if (this.analyser) {
+      this.analyser.disconnect();
+      this.analyser = null;
+    }
+    this.timeData = null;
+    this.freqData = null;
+    if (this.ownsStream && this.stream) {
+      for (const t of this.stream.getTracks()) t.stop();
+    }
+    this.stream = null;
+    if (this.audioContext) {
+      const ctx = this.audioContext;
+      this.audioContext = null;
+      if (ctx.state !== "closed") {
+        await ctx.close().catch(() => {});
+      }
+    }
+  }
 }

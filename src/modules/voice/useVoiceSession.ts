@@ -4,7 +4,21 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { VipEventBus } from "@/types/events";
 import type { EmotionState } from "@/types/patient";
 import { createVoiceAdapter } from "./factory";
-import { ZERO_AUDIO_BANDS, type AudioVisemeBands } from "./audioIO";
+import {
+  AmbientNoiseMonitor,
+  ZERO_AUDIO_BANDS,
+  type AudioVisemeBands,
+} from "./audioIO";
+import {
+  AcousticEchoGuard,
+  DEFAULT_CALIBRATION_PROFILE,
+  calibrateNoiseFloor,
+  clearCalibrationProfile,
+  loadCalibrationProfile,
+  type MicInputMode,
+  type NoiseCalibrationProfile,
+  type NoiseMeterSnapshot,
+} from "./noiseCalibration";
 import {
   voiceEmotionToAvatarEmotion,
   type VoiceAdapter,
@@ -27,8 +41,11 @@ const DEFAULT_SILENCE_NUDGE_PROMPT =
 export interface UseVoiceSessionOptions {
   providerOverride?: VoiceProvider;
   initialMuted?: boolean;
+  initialMicMode?: MicInputMode;
   initialEmotion?: VoiceEmotion;
   enableSpacebarPtt?: boolean;
+  enableNoiseMeter?: boolean;
+  noiseProfile?: NoiseCalibrationProfile;
   silenceNudgeMs?: number;
   silenceNudgePrompt?: string;
   eventBus?: VipEventBus;
@@ -36,6 +53,7 @@ export interface UseVoiceSessionOptions {
   onTranscript?: (event: VoiceTranscriptEvent) => void;
   onEmotion?: (event: VoiceEmotionEvent) => void;
   onLatency?: (latencyMs: number) => void;
+  onNoiseMeter?: (snapshot: NoiseMeterSnapshot) => void;
   onError?: (error: Error) => void;
 }
 
@@ -47,6 +65,7 @@ export interface UseVoiceSessionReturn {
   isConnecting: boolean;
   isReconnecting: boolean;
   isMuted: boolean;
+  micMode: MicInputMode;
   isPttActive: boolean;
   isSpeaking: boolean;
   emotion: VoiceEmotion;
@@ -57,13 +76,38 @@ export interface UseVoiceSessionReturn {
   latencyMs: number | null;
   transcript: VoiceTranscriptEvent[];
   error: string | null;
+  calibrationProfile: NoiseCalibrationProfile;
+  isCalibrating: boolean;
+  calibrationProgress: number;
+  noiseMeter: NoiseMeterSnapshot;
+  echoGuardActive: boolean;
+  rejectedBleedBursts: number;
   connect: (config: VoiceConnectConfig) => Promise<void>;
   disconnect: () => Promise<void>;
   sendText: (text: string) => Promise<void>;
   setMuted: (muted: boolean) => void;
+  setMicMode: (mode: MicInputMode) => void;
   toggleMuted: () => void;
+  calibrateRoomNoise: (durationMs?: number) => Promise<NoiseCalibrationProfile>;
+  resetCalibration: () => void;
   clearTranscript: () => void;
 }
+
+const INITIAL_NOISE_METER: NoiseMeterSnapshot = {
+  rms: 0,
+  db: -90,
+  noiseFloorRms: DEFAULT_CALIBRATION_PROFILE.baselineRms,
+  noiseFloorDb: DEFAULT_CALIBRATION_PROFILE.noiseFloorDb,
+  effectiveThresholdRms: DEFAULT_CALIBRATION_PROFILE.vadThresholdRms,
+  effectiveThresholdDb: DEFAULT_CALIBRATION_PROFILE.vadThresholdDb,
+  isPatientSpeaking: false,
+  speechDetected: false,
+  bargeInAllowed: false,
+  echoGuardActive: false,
+  sustainedSpeechMs: 0,
+  rejectedBursts: 0,
+  bands: DEFAULT_CALIBRATION_PROFILE.spectralFloor,
+};
 
 export function useVoiceSession(
   options: UseVoiceSessionOptions = {}
@@ -71,8 +115,11 @@ export function useVoiceSession(
   const {
     providerOverride,
     initialMuted = false,
+    initialMicMode,
     initialEmotion = "calm",
     enableSpacebarPtt = false,
+    enableNoiseMeter = false,
+    noiseProfile,
     silenceNudgeMs,
     silenceNudgePrompt = DEFAULT_SILENCE_NUDGE_PROMPT,
     eventBus,
@@ -80,8 +127,15 @@ export function useVoiceSession(
     onTranscript,
     onEmotion,
     onLatency,
+    onNoiseMeter,
     onError,
   } = options;
+
+  const resolvedInitialMicMode: MicInputMode =
+    initialMicMode ??
+    (initialMuted ? "muted" : enableSpacebarPtt ? "push_to_talk" : "open_mic");
+  const resolvedInitialMuted =
+    initialMicMode !== undefined ? initialMicMode !== "open_mic" : initialMuted;
 
   const [provider, setProvider] = useState<VoiceProvider>(
     providerOverride ?? "gemini"
@@ -91,7 +145,10 @@ export function useVoiceSession(
     openai: false,
   });
   const [status, setStatus] = useState<VoiceStatus>("idle");
-  const [isMuted, setIsMuted] = useState<boolean>(initialMuted);
+  const [isMuted, setIsMuted] = useState<boolean>(resolvedInitialMuted);
+  const [micMode, setMicModeState] = useState<MicInputMode>(
+    resolvedInitialMicMode
+  );
   const [isPttActive, setIsPttActive] = useState<boolean>(false);
   const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
   const [emotion, setEmotion] = useState<VoiceEmotion>(initialEmotion);
@@ -99,6 +156,14 @@ export function useVoiceSession(
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const [transcript, setTranscript] = useState<VoiceTranscriptEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [calibrationProfile, setCalibrationProfile] =
+    useState<NoiseCalibrationProfile>(
+      () => noiseProfile ?? DEFAULT_CALIBRATION_PROFILE
+    );
+  const [isCalibrating, setIsCalibrating] = useState<boolean>(false);
+  const [calibrationProgress, setCalibrationProgress] = useState<number>(0);
+  const [noiseMeter, setNoiseMeter] =
+    useState<NoiseMeterSnapshot>(INITIAL_NOISE_METER);
 
   const audioAmplitudeRef = useRef<number>(0);
   const audioBandsRef = useRef<AudioVisemeBands>(ZERO_AUDIO_BANDS);
@@ -112,8 +177,15 @@ export function useVoiceSession(
   );
   const nudgedThisTurnRef = useRef<boolean>(false);
   const wasSpeakingRef = useRef<boolean>(false);
+  const isSpeakingRef = useRef<boolean>(false);
   const emotionRef = useRef<VoiceEmotion>(initialEmotion);
-  const isMutedRef = useRef<boolean>(initialMuted);
+  const isMutedRef = useRef<boolean>(resolvedInitialMuted);
+  const micModeRef = useRef<MicInputMode>(resolvedInitialMicMode);
+  const echoGuardRef = useRef<AcousticEchoGuard>(
+    new AcousticEchoGuard(noiseProfile ?? DEFAULT_CALIBRATION_PROFILE)
+  );
+  const noiseMonitorRef = useRef<AmbientNoiseMonitor | null>(null);
+  const calibrationAbortRef = useRef<AbortController | null>(null);
 
   // Keep latest callback props in refs to avoid recreating adapter closures
   const callbacksRef = useRef({
@@ -122,6 +194,7 @@ export function useVoiceSession(
     onTranscript,
     onEmotion,
     onLatency,
+    onNoiseMeter,
     onError,
   });
 
@@ -132,9 +205,45 @@ export function useVoiceSession(
       onTranscript,
       onEmotion,
       onLatency,
+      onNoiseMeter,
       onError,
     };
-  }, [eventBus, sessionId, onTranscript, onEmotion, onLatency, onError]);
+  }, [
+    eventBus,
+    sessionId,
+    onTranscript,
+    onEmotion,
+    onLatency,
+    onNoiseMeter,
+    onError,
+  ]);
+
+  useEffect(() => {
+    isSpeakingRef.current = isSpeaking;
+  }, [isSpeaking]);
+
+  useEffect(() => {
+    if (noiseProfile) {
+      echoGuardRef.current.updateProfile(noiseProfile);
+      noiseMonitorRef.current?.updateProfile(noiseProfile);
+      return;
+    }
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      const saved = loadCalibrationProfile();
+      if (saved) {
+        setCalibrationProfile(saved);
+        echoGuardRef.current.updateProfile(saved);
+        noiseMonitorRef.current?.updateProfile(saved);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [noiseProfile]);
+
+  const effectiveCalibrationProfile = noiseProfile ?? calibrationProfile;
 
   const effectiveProvider = providerOverride ?? provider;
 
@@ -418,17 +527,78 @@ export function useVoiceSession(
     adapterRef.current?.setMuted(muted);
   }, []);
 
+  const setMicMode = useCallback(
+    (mode: MicInputMode): void => {
+      micModeRef.current = mode;
+      setMicModeState(mode);
+      if (mode === "open_mic") {
+        setIsPttActive(false);
+        setMuted(false);
+      } else {
+        setIsPttActive(false);
+        setMuted(true);
+      }
+    },
+    [setMuted]
+  );
+
   const toggleMuted = useCallback((): void => {
-    setMuted(!isMutedRef.current);
+    const nextMuted = !isMutedRef.current;
+    setMuted(nextMuted);
+    if (micModeRef.current !== "push_to_talk") {
+      const nextMode: MicInputMode = nextMuted ? "muted" : "open_mic";
+      micModeRef.current = nextMode;
+      setMicModeState(nextMode);
+    }
   }, [setMuted]);
+
+  const calibrateRoomNoise = useCallback(
+    async (durationMs?: number): Promise<NoiseCalibrationProfile> => {
+      calibrationAbortRef.current?.abort();
+      const controller = new AbortController();
+      calibrationAbortRef.current = controller;
+      setIsCalibrating(true);
+      setCalibrationProgress(0);
+      try {
+        const profile = await calibrateNoiseFloor({
+          durationMs,
+          signal: controller.signal,
+          onProgress: (progress) => {
+            setCalibrationProgress(progress);
+          },
+        });
+        setCalibrationProfile(profile);
+        echoGuardRef.current.updateProfile(profile);
+        echoGuardRef.current.reset();
+        noiseMonitorRef.current?.updateProfile(profile);
+        return profile;
+      } finally {
+        if (calibrationAbortRef.current === controller) {
+          calibrationAbortRef.current = null;
+        }
+        setIsCalibrating(false);
+        setCalibrationProgress(0);
+      }
+    },
+    []
+  );
+
+  const resetCalibration = useCallback((): void => {
+    clearCalibrationProfile();
+    setCalibrationProfile(DEFAULT_CALIBRATION_PROFILE);
+    echoGuardRef.current.updateProfile(DEFAULT_CALIBRATION_PROFILE);
+    echoGuardRef.current.reset();
+    noiseMonitorRef.current?.updateProfile(DEFAULT_CALIBRATION_PROFILE);
+  }, []);
 
   const clearTranscript = useCallback((): void => {
     setTranscript([]);
   }, []);
 
   // Spacebar Push-to-Talk helper (unmutes on keydown, re-mutes on keyup/blur)
+  const pttEnabled = enableSpacebarPtt || micMode === "push_to_talk";
   useEffect(() => {
-    if (!enableSpacebarPtt || status !== "connected") {
+    if (!pttEnabled || status !== "connected") {
       return;
     }
 
@@ -476,7 +646,39 @@ export function useVoiceSession(
       window.removeEventListener("keyup", handleKeyUp);
       window.removeEventListener("blur", releasePtt);
     };
-  }, [enableSpacebarPtt, status, setMuted, clearSilenceNudgeTimer]);
+  }, [pttEnabled, status, setMuted, clearSilenceNudgeTimer]);
+
+  // Optional live ambient noise meter + AcousticEchoGuard monitor
+  useEffect(() => {
+    if (!enableNoiseMeter) {
+      return;
+    }
+
+    let cancelled = false;
+    const monitor = new AmbientNoiseMonitor({
+      echoGuard: echoGuardRef.current,
+      isPatientSpeaking: () => isSpeakingRef.current,
+      onMeter: (snapshot) => {
+        if (cancelled) return;
+        setNoiseMeter(snapshot);
+        callbacksRef.current.onNoiseMeter?.(snapshot);
+      },
+      onError: (err) => {
+        if (cancelled) return;
+        callbacksRef.current.onError?.(err);
+      },
+    });
+    noiseMonitorRef.current = monitor;
+    void monitor.start().catch(() => {});
+
+    return () => {
+      cancelled = true;
+      if (noiseMonitorRef.current === monitor) {
+        noiseMonitorRef.current = null;
+      }
+      void monitor.stop();
+    };
+  }, [enableNoiseMeter]);
 
   // Optional silence nudge timer: fires once after the patient finishes speaking
   useEffect(() => {
@@ -516,8 +718,13 @@ export function useVoiceSession(
 
   const teardownOnUnmount = useCallback(() => {
     connectSeqRef.current++;
+    calibrationAbortRef.current?.abort();
     clearSpeakingTimer();
     clearSilenceNudgeTimer();
+    if (noiseMonitorRef.current) {
+      void noiseMonitorRef.current.stop();
+      noiseMonitorRef.current = null;
+    }
     const adapter = adapterRef.current;
     adapterRef.current = null;
     if (adapter) {
@@ -539,6 +746,7 @@ export function useVoiceSession(
     isConnecting: status === "connecting",
     isReconnecting: status === "reconnecting",
     isMuted,
+    micMode,
     isPttActive: status === "connected" && isPttActive,
     isSpeaking,
     emotion,
@@ -549,11 +757,20 @@ export function useVoiceSession(
     latencyMs,
     transcript,
     error,
+    calibrationProfile: effectiveCalibrationProfile,
+    isCalibrating,
+    calibrationProgress,
+    noiseMeter,
+    echoGuardActive: isSpeaking || noiseMeter.echoGuardActive,
+    rejectedBleedBursts: noiseMeter.rejectedBursts,
     connect,
     disconnect,
     sendText,
     setMuted,
+    setMicMode,
     toggleMuted,
+    calibrateRoomNoise,
+    resetCalibration,
     clearTranscript,
   };
 }
