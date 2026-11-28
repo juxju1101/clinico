@@ -123,6 +123,7 @@ export interface VoiceAdapter extends VoiceAdapterCallbacks {
   readonly status: VoiceStatus;
   readonly isMuted: boolean;
   readonly lastTurnLatencyMs: number | null;
+  readonly activeVoice?: string;
   connect(config: VoiceConnectConfig): Promise<void>;
   disconnect(): Promise<void>;
   /** Chat fallback inside the active voice session */
@@ -133,6 +134,10 @@ export interface VoiceAdapter extends VoiceAdapterCallbacks {
   interruptPlayback?(source?: string): void;
   /** Push-to-Talk gate for noisy rooms */
   setMuted(muted: boolean): void;
+  /** Mute or unmute patient audio output playback */
+  setOutputMuted?(muted: boolean): void;
+  /** Resume suspended audio output playback on a user gesture */
+  resumeOutputAudio?(): void;
 }
 
 const PLACEHOLDER_TRANSCRIPT_RE = /^[.\u2026\s]+$/;
@@ -558,7 +563,8 @@ export function resolveCuratedVoiceForPersona(
   }
 
   const sex = persona?.sex?.trim().toLowerCase();
-  const gender: "female" | "male" = sex === "male" ? "male" : "female";
+  const gender: "female" | "male" =
+    sex === "male" || sex === "m" ? "male" : "female";
   const ageBracket = persona?.ageBracket ?? getVoiceAgeBracket(persona?.age);
   const isCaregiver = Boolean(
     persona?.isCaregiver ?? persona?.caregiver ?? persona?.proxy

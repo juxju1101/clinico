@@ -28,6 +28,9 @@ export function DesktopPatientSessionView() {
     setCameraView,
     voiceStatus,
     voiceProvider,
+    resolvedVoiceName,
+    voiceOverride,
+    handleVoiceOverrideChange,
     coachHint,
     difficulty,
     mode,
@@ -270,6 +273,9 @@ export function DesktopPatientSessionView() {
 
           <div className="relative shrink-0">
             <VoiceDevInspector
+              resolvedVoiceName={resolvedVoiceName}
+              voiceOverride={voiceOverride}
+              onVoiceOverrideChange={handleVoiceOverrideChange}
               connectionState={voiceStatus}
               provider={voiceProvider}
               className="absolute bottom-full right-0 z-40 mb-2"

@@ -29,8 +29,56 @@ import {
   type ClinicalPatientPayload,
 } from "@/modules/session";
 import type { VoiceEmotion } from "@/modules/voice";
+import {
+  isCuratedGeminiVoiceName,
+  resolveCuratedVoiceForPersona,
+  resolveGeminiVoiceName,
+  type CuratedGeminiVoiceName,
+  type VoiceHistoryTurn,
+  type VoiceSpeakerPersona,
+} from "@/modules/voice/types";
 import type { ChatBubbleItem, InteractionMode } from "@/components/ui";
 import type { EmotionState, FactItem } from "@/types/patient";
+
+function parsePresetDemographics(
+  patientMeta: string,
+  chartAgeSex?: string
+): { age?: number; sex?: "male" | "female" } {
+  const combined = `${patientMeta} ${chartAgeSex ?? ""}`;
+  const ageMatch = combined.match(/\b(\d{1,3})\s*y(?:rs?|ears?)?\b/i);
+  const age = ageMatch ? Number(ageMatch[1]) : undefined;
+  const sex: "male" | "female" | undefined = /\bfemale\b/i.test(combined)
+    ? "female"
+    : /\bmale\b/i.test(combined)
+      ? "male"
+      : undefined;
+  return {
+    age: typeof age === "number" && Number.isFinite(age) ? age : undefined,
+    sex,
+  };
+}
+
+function applyVoiceOverrideToPayload(
+  payload: ClinicalPatientPayload,
+  override: CuratedGeminiVoiceName | null
+): ClinicalPatientPayload {
+  if (!override) return payload;
+  if (payload.speakerMeta) {
+    return {
+      ...payload,
+      speakerMeta: {
+        ...payload.speakerMeta,
+        voiceName: override,
+      },
+    };
+  }
+  return {
+    ...payload,
+    patientMeta: payload.patientMeta
+      ? { ...payload.patientMeta, voiceName: override }
+      : { name: "Patient", voiceName: override },
+  };
+}
 
 function emotionStateToVoiceEmotion(emotion: EmotionState): VoiceEmotion {
   switch (emotion) {
@@ -341,6 +389,8 @@ export function usePatientConsultation() {
   const fallbackEmotion: EmotionState =
     localFallbackEmotion ?? storedSession?.emotion ?? profile.initialEmotion;
   const [audioEnabled, setAudioEnabled] = useState(true);
+  const [voiceOverride, setVoiceOverride] =
+    useState<CuratedGeminiVoiceName | null>(null);
   const [isCompleting, setIsCompleting] = useState(false);
 
   const [tickSeconds, setTickSeconds] = useState<number>(0);
@@ -426,6 +476,8 @@ export function usePatientConsultation() {
     sendMessage: sendClinicalMessage,
     toggleMuted: toggleClinicalMuted,
     setMuted: setClinicalMuted,
+    setOutputMuted: setClinicalOutputMuted,
+    resumeOutputAudio: resumeClinicalOutputAudio,
   } = clinicalSession;
 
   const resolvedPayload = useMemo<ClinicalPatientPayload>(() => {
@@ -449,6 +501,12 @@ export function usePatientConsultation() {
           }
         : activeCase.payload;
     }
+
+    const parsed = parsePresetDemographics(
+      profile.patientMeta,
+      profile.chart?.ageSex
+    );
+
     return {
       systemPrompt: [
         `You are ${profile.patientName} (${profile.patientMeta}), a simulated patient consulting a ${profile.roleName}.`,
@@ -462,12 +520,53 @@ export function usePatientConsultation() {
       difficultyLevel: difficulty,
       patientMeta: {
         name: profile.patientName,
+        age: parsed.age,
+        sex: parsed.sex,
         department: profile.roleName,
         chiefComplaint: profile.summary,
         baselineEmotion: emotionStateToVoiceEmotion(profile.initialEmotion),
       },
     };
   }, [activeCase, difficulty, profile, storedSession]);
+
+  const resolvedVoiceName = useMemo<CuratedGeminiVoiceName>(() => {
+    const explicitVoice =
+      resolvedPayload.speakerMeta?.voiceName ??
+      resolvedPayload.patientMeta?.voiceName;
+    if (
+      explicitVoice &&
+      explicitVoice.trim().toLowerCase() !== "auto" &&
+      isCuratedGeminiVoiceName(explicitVoice)
+    ) {
+      return resolveGeminiVoiceName(explicitVoice);
+    }
+    const speaker = resolvedPayload.speakerMeta;
+    const rawSex = speaker ? speaker.sex : resolvedPayload.patientMeta?.sex;
+    const persona: VoiceSpeakerPersona = {
+      sex:
+        rawSex === "M" || rawSex === "male"
+          ? "male"
+          : rawSex === "F" || rawSex === "female"
+            ? "female"
+            : rawSex,
+      age: speaker ? speaker.age : resolvedPayload.patientMeta?.age,
+      isCaregiver: Boolean(
+        speaker?.relationship && speaker.relationship.toLowerCase() !== "self"
+      ),
+      affect:
+        speaker?.emotionalBaseline ??
+        speaker?.baselineEmotion ??
+        resolvedPayload.patientMeta?.baselineEmotion,
+    };
+    return resolveCuratedVoiceForPersona(persona).name;
+  }, [resolvedPayload]);
+
+  // Reset auto-connect guard on unmount so React StrictMode remounts reconnect cleanly
+  useEffect(() => {
+    return () => {
+      startedPayloadKeyRef.current = null;
+    };
+  }, []);
 
   // Auto-connect the realtime voice session once storage hydration and case payload are ready
   useEffect(() => {
@@ -553,9 +652,14 @@ export function usePatientConsultation() {
   const isSpeaking = clinicalSession.isConnected
     ? clinicalSession.isSpeaking
     : fallbackIsSpeaking;
+  const isLiveSessionActive =
+    clinicalSession.isConnected ||
+    clinicalSession.isConnecting ||
+    clinicalSession.voiceStatus === "connecting" ||
+    clinicalSession.isReconnecting;
   const isLiveThinking =
     pendingLiveTurnCount !== null &&
-    clinicalSession.isConnected &&
+    isLiveSessionActive &&
     !clinicalSession.error &&
     finalizedPatientTurnCount <= pendingLiveTurnCount;
   const isThinking = isLiveThinking || fallbackIsThinking;
@@ -572,13 +676,13 @@ export function usePatientConsultation() {
 
   useEffect(() => {
     if (pendingLiveTurnCount === null) return;
-    if (!clinicalSession.isConnected || clinicalSession.error) {
+    if (!isLiveSessionActive || clinicalSession.error) {
       const timer = setTimeout(() => setPendingLiveTurnCount(null), 0);
       return () => clearTimeout(timer);
     }
     const timer = setTimeout(() => setPendingLiveTurnCount(null), 15000);
     return () => clearTimeout(timer);
-  }, [clinicalSession.error, clinicalSession.isConnected, pendingLiveTurnCount]);
+  }, [clinicalSession.error, isLiveSessionActive, pendingLiveTurnCount]);
 
   const activeCaseKey = activeCase?.key;
 
@@ -672,9 +776,6 @@ export function usePatientConsultation() {
       clearTimeout(speakTimerRef.current);
       speakTimerRef.current = null;
     }
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
 
     revealedFactIdsRef.current = storedSession?.revealedFactIds ?? [];
     statusRef.current = storedSession?.status ?? "in_progress";
@@ -708,6 +809,7 @@ export function usePatientConsultation() {
       setFallbackIsThinking(false);
       setFallbackIsSpeaking(false);
       setLocalFallbackEmotion(null);
+      setVoiceOverride(null);
       setIsCompleting(false);
       setTickSeconds(0);
       setDefaultStartedAt(new Date().toISOString().slice(0, 10));
@@ -791,52 +893,23 @@ export function usePatientConsultation() {
   useEffect(() => {
     return () => {
       if (speakTimerRef.current) clearTimeout(speakTimerRef.current);
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
     };
   }, []);
 
-  const speakFallbackReply = useCallback(
-    (text: string) => {
-      if (speakTimerRef.current) {
-        clearTimeout(speakTimerRef.current);
-      }
-      setFallbackIsSpeaking(true);
-      const fallbackDuration = Math.min(
-        5500,
-        Math.max(1600, text.length * 42)
-      );
-
-      if (
-        audioEnabled &&
-        typeof window !== "undefined" &&
-        "speechSynthesis" in window
-      ) {
-        try {
-          window.speechSynthesis.cancel();
-          const utterance = new SpeechSynthesisUtterance(text);
-          utterance.rate = 1;
-          utterance.onend = () => setFallbackIsSpeaking(false);
-          utterance.onerror = () => setFallbackIsSpeaking(false);
-          window.speechSynthesis.speak(utterance);
-          speakTimerRef.current = setTimeout(
-            () => setFallbackIsSpeaking(false),
-            fallbackDuration + 2500
-          );
-          return;
-        } catch {
-          // Fall through to visual lip-sync timer
-        }
-      }
-
-      speakTimerRef.current = setTimeout(
-        () => setFallbackIsSpeaking(false),
-        fallbackDuration
-      );
-    },
-    [audioEnabled]
-  );
+  const speakFallbackReply = useCallback((text: string) => {
+    if (speakTimerRef.current) {
+      clearTimeout(speakTimerRef.current);
+    }
+    setFallbackIsSpeaking(true);
+    const fallbackDuration = Math.min(
+      5500,
+      Math.max(1600, text.length * 42)
+    );
+    speakTimerRef.current = setTimeout(
+      () => setFallbackIsSpeaking(false),
+      fallbackDuration
+    );
+  }, []);
 
   const sendMessage = useCallback(
     async (rawText: string, via: InteractionMode) => {
@@ -845,9 +918,10 @@ export function usePatientConsultation() {
 
       if (via === "write") setDraftText("");
       setLocalStatus("in_progress");
+      resumeClinicalOutputAudio();
 
-      // Prefer the live realtime voice session when connected
-      if (clinicalSession.isConnected) {
+      // Prefer the live realtime voice session when connected or still connecting
+      if (isLiveSessionActive) {
         setPendingLiveTurnCount(finalizedPatientTurnCount);
         try {
           await sendClinicalMessage(trimmed);
@@ -1000,12 +1074,13 @@ export function usePatientConsultation() {
     },
     [
       activeCase,
-      clinicalSession.isConnected,
       difficulty,
       finalizedPatientTurnCount,
+      isLiveSessionActive,
       isThinking,
       messages,
       profile,
+      resumeClinicalOutputAudio,
       runFactExtraction,
       sendClinicalMessage,
       speakFallbackReply,
@@ -1013,19 +1088,24 @@ export function usePatientConsultation() {
   );
 
   const toggleVoiceRecording = useCallback(() => {
+    resumeClinicalOutputAudio();
     if (clinicalSession.isConnected) {
       toggleClinicalMuted();
       return;
     }
     if (!clinicalSession.isConnecting) {
-      void startClinicalSession(resolvedPayload);
+      void startClinicalSession(
+        applyVoiceOverrideToPayload(resolvedPayload, voiceOverride)
+      );
     }
   }, [
     clinicalSession.isConnected,
     clinicalSession.isConnecting,
     resolvedPayload,
+    resumeClinicalOutputAudio,
     startClinicalSession,
     toggleClinicalMuted,
+    voiceOverride,
   ]);
 
   const handleModeChange = useCallback(
@@ -1039,19 +1119,34 @@ export function usePatientConsultation() {
   );
 
   const handleToggleAudio = useCallback(() => {
-    setAudioEnabled((prev) => {
-      const next = !prev;
-      if (
-        !next &&
-        typeof window !== "undefined" &&
-        "speechSynthesis" in window
-      ) {
-        window.speechSynthesis.cancel();
-        setFallbackIsSpeaking(false);
-      }
-      return next;
-    });
-  }, []);
+    const next = !audioEnabled;
+    setAudioEnabled(next);
+    setClinicalOutputMuted(!next);
+    if (next) {
+      resumeClinicalOutputAudio();
+    }
+  }, [audioEnabled, resumeClinicalOutputAudio, setClinicalOutputMuted]);
+
+  const handleVoiceOverrideChange = useCallback(
+    (nextVoice: CuratedGeminiVoiceName | null) => {
+      setVoiceOverride(nextVoice);
+      const historyTurns: VoiceHistoryTurn[] = messages
+        .filter((m) => m.text.trim().length > 0)
+        .map((m) => ({
+          speaker: m.speaker === "doctor" ? "student" : "patient",
+          text: m.text.trim(),
+        }));
+      const nextPayload = applyVoiceOverrideToPayload(
+        resolvedPayload,
+        nextVoice
+      );
+      void startClinicalSession(nextPayload, {
+        historyTurns: historyTurns.length > 0 ? historyTurns : undefined,
+        preserveTranscript: true,
+      });
+    },
+    [messages, resolvedPayload, startClinicalSession]
+  );
 
   const handleCompleteSession = useCallback(async () => {
     if (isCompletingRef.current) return;
@@ -1189,6 +1284,9 @@ export function usePatientConsultation() {
     setCameraView: clinicalSession.setCameraView,
     voiceStatus: clinicalSession.voiceStatus,
     voiceProvider: clinicalSession.provider,
+    resolvedVoiceName,
+    voiceOverride,
+    handleVoiceOverrideChange,
     isVoiceConnected: clinicalSession.isConnected,
     isVoiceConnecting: clinicalSession.isConnecting,
     coachHint,

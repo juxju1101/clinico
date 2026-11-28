@@ -101,6 +101,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
 
   private _status: VoiceStatus = "idle";
   private _isMuted = false;
+  private _isOutputMuted = false;
   private _lastTurnLatencyMs: number | null = null;
   private _activeModel: string = DEFAULT_GEMINI_LIVE_MODEL;
   private _activeVoice: string = resolveGeminiVoiceName();
@@ -278,6 +279,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
             this.onAudioBands?.(bands);
           }
         );
+        player.setMuted(this._isOutputMuted);
         this.audioPlayer = player;
         await player.ensureReady();
       }
@@ -474,17 +476,6 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       this.session = session;
       this.reconnectAttempts = 0;
 
-      if (!this._isMuted) {
-        await this.ensureMicrophoneStarted(seq);
-
-        if (seq !== this.connectSeq || this.manualDisconnect) {
-          if (seq === this.connectSeq) {
-            await this.cleanupResources();
-          }
-          return;
-        }
-      }
-
       this.setStatus("connected");
       const nowMs = performance.now();
       if (options.isReconnect && this.reconnectStartedAtMs !== null) {
@@ -505,6 +496,23 @@ export class GeminiLiveAdapter implements VoiceAdapter {
           provider: this.provider,
           durationMs: connectMs,
           message: "Gemini Live connected",
+        });
+      }
+
+      if (!this._isMuted) {
+        void this.ensureMicrophoneStarted(seq).catch((micErr) => {
+          if (seq !== this.connectSeq || this.manualDisconnect) return;
+          this._isMuted = true;
+          const message =
+            micErr instanceof Error
+              ? micErr.message
+              : "Microphone permission unavailable.";
+          this.onTelemetryEvent?.({
+            type: "session_error",
+            provider: this.provider,
+            message: `Microphone unavailable (keeping Gemini Live connected for audio playback and text): ${message}`,
+            meta: { nonFatal: true, source: "microphone" },
+          });
         });
       }
     } catch (err) {
@@ -633,6 +641,8 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     const trimmed = text.trim();
     if (!trimmed) return;
 
+    this.audioPlayer?.resumePlayback();
+
     if (
       (this._status === "connecting" || this._status === "reconnecting") &&
       this.pendingConnectPromise
@@ -745,10 +755,17 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       const seq = this.connectSeq;
       void this.ensureMicrophoneStarted(seq).catch((err) => {
         if (seq !== this.connectSeq) return;
+        this._isMuted = true;
         const error =
           err instanceof Error
             ? err
             : new Error("Failed to start microphone capture.");
+        this.onTelemetryEvent?.({
+          type: "session_error",
+          provider: this.provider,
+          message: `Microphone unavailable: ${error.message}`,
+          meta: { nonFatal: true, source: "microphone" },
+        });
         this.onError?.(error);
       });
     }
@@ -764,6 +781,18 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         // Ignore if socket is already closing
       }
     }
+  }
+
+  setOutputMuted(muted: boolean): void {
+    this._isOutputMuted = muted;
+    this.audioPlayer?.setMuted(muted);
+    if (!muted) {
+      this.audioPlayer?.resumePlayback();
+    }
+  }
+
+  resumeOutputAudio(): void {
+    this.audioPlayer?.resumePlayback();
   }
 
   private async ensureMicrophoneStarted(seq: number): Promise<void> {

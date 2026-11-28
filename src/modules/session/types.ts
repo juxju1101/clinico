@@ -9,6 +9,7 @@ import type {
   AudioVisemeBands,
   VoiceEmotion,
   VoiceEmotionEvent,
+  VoiceHistoryTurn,
   VoiceProvider,
   VoiceStatus,
   VoiceTranscriptEvent,
@@ -121,6 +122,13 @@ export interface UseClinicalSessionOptions {
   onError?: (error: Error) => void;
 }
 
+export interface StartSessionOptions {
+  /** Prior conversation turns to preserve context across reconnects or voice overrides. */
+  historyTurns?: VoiceHistoryTurn[];
+  /** When true, keep the existing UI transcript, emotion history, and elapsed timer. */
+  preserveTranscript?: boolean;
+}
+
 export interface SwapPatientOptions {
   /** Automatically connect the new patient payload immediately after teardown. Defaults to false. */
   autoStart?: boolean;
@@ -130,6 +138,7 @@ export interface UseClinicalSessionReturn {
   phase: ClinicalSessionPhase;
   voiceStatus: VoiceStatus;
   provider: VoiceProvider;
+  activeVoice: string | null;
   availableProviders: { gemini: boolean; openai: boolean };
   activePayload: ClinicalPatientPayload | null;
   sessionGeneration: number;
@@ -139,6 +148,7 @@ export interface UseClinicalSessionReturn {
   isSwapping: boolean;
   isSpeaking: boolean;
   isMuted: boolean;
+  isOutputMuted: boolean;
   isPttActive: boolean;
   emotion: VoiceEmotion;
   avatarEmotion: EmotionState;
@@ -157,7 +167,10 @@ export interface UseClinicalSessionReturn {
   audioBandsRef: React.RefObject<AudioVisemeBands>;
   latestPatientTextRef: React.RefObject<string>;
   avatarStageProps: ClinicalAvatarStageProps;
-  startSession: (payload: ClinicalPatientPayload) => Promise<void>;
+  startSession: (
+    payload: ClinicalPatientPayload,
+    options?: StartSessionOptions
+  ) => Promise<void>;
   endSession: () => Promise<void>;
   resetSession: () => Promise<void>;
   swapPatient: (
@@ -166,6 +179,8 @@ export interface UseClinicalSessionReturn {
   ) => Promise<void>;
   sendMessage: (text: string) => Promise<void>;
   setMuted: (muted: boolean) => void;
+  setOutputMuted: (muted: boolean) => void;
+  resumeOutputAudio: () => void;
   toggleMuted: () => void;
   setCameraView: (view: AvatarCameraView) => void;
   triggerGesture: (gesture: AvatarGesture) => void;

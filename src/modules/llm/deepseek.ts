@@ -16,8 +16,8 @@ import { toGeminiSchema } from "./schema";
 
 export const DEFAULT_DEEPSEEK_MODEL = "deepseek-flash";
 export const DEFAULT_DEEPSEEK_TIMEOUT_MS = 120_000;
-/** Accepted by the API for deepseek-flash (checked with a live call). */
-export const DEEPSEEK_MAX_OUTPUT_TOKENS = 65_536;
+/** Default output token cap for JSON generation (keeps responses bounded and fast). */
+export const DEEPSEEK_MAX_OUTPUT_TOKENS = 4_096;
 export const DEEPSEEK_THINKING_LEVELS = ["none", "low", "medium", "high"] as const;
 export type DeepSeekThinking = (typeof DEEPSEEK_THINKING_LEVELS)[number];
 
@@ -57,7 +57,7 @@ export interface DeepSeekClientOptions {
 
 /** The system message actually sent: task instructions, then the response schema. */
 export function deepSeekSystemMessage(request: LlmRequest): string {
-  return `${request.system}\n\nReturn one JSON object that follows this JSON Schema:\n${JSON.stringify(toGeminiSchema(request.jsonSchema))}`;
+  return `${request.system}\n\nReturn one compact, minified single-line JSON object (no indentation, newlines, or extra whitespace) that follows this JSON Schema:\n${JSON.stringify(toGeminiSchema(request.jsonSchema))}`;
 }
 
 export function createDeepSeekClient(config: DeepSeekConfig, options: DeepSeekClientOptions = {}): LlmClient {
