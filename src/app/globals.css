@@ -1,26 +1,96 @@
 @import "tailwindcss";
-
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@import "../styles/theme.css";
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-inter), var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@theme {
+  --color-vip-navy: var(--bg-canvas);
+  --color-vip-glow: var(--bg-surface-elevated);
+  --color-vip-surface: var(--bg-surface-elevated);
+  --color-vip-surface-dark: var(--bg-canvas);
+  --color-vip-primary: var(--accent-primary);
+  --color-vip-accent: var(--accent-secondary);
+  --color-vip-muted: var(--text-secondary);
+  --color-vip-border: var(--border-hairline);
+  --radius-vip: 2px;
+}
+
+/* Sleek 4px custom scrollbars & zero white edges on media/canvases */
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-thumb-hover);
+  }
+
+  img,
+  svg,
+  canvas {
+    border: 0;
+    outline: none;
+  }
+
+  h1,
+  h2 {
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+/* Scoped Avelios Health / KIS Dev Harness Tokens (/dev/session-harness, /dev/voice, etc.) */
+@layer base {
+  .avelios-theme[data-theme="dark"],
+  .avelios-theme[data-theme="light"] {
+    --av-bg: #0b0e11;
+    --av-surface: #11151a;
+    --av-surface-subtle: #11151a;
+    --av-border: rgba(255, 255, 255, 0.08);
+    --av-text: #f3f5f7;
+    --av-text-muted: #b4bcc6;
+    --av-label: #8b94a0;
+    --av-mint: #69fadb;
+    --av-mint-soft: rgba(105, 250, 219, 0.1);
+    --av-mint-border: rgba(105, 250, 219, 0.3);
+    --av-blue: #69d1fa;
+    --av-blue-hover: #8cfce5;
+    --av-blue-soft: rgba(105, 209, 250, 0.1);
+    --av-blue-border: rgba(105, 209, 250, 0.3);
+    --av-danger: #f43f5e;
+    --av-danger-soft: rgba(244, 63, 94, 0.1);
+    --av-danger-border: rgba(244, 63, 94, 0.28);
+    --av-warning: #f59e0b;
+    --av-warning-soft: rgba(245, 158, 11, 0.1);
+    --av-warning-border: rgba(245, 158, 11, 0.28);
+    --av-grid-line: rgba(255, 255, 255, 0.06);
+    color-scheme: dark;
+  }
 }

@@ -1,0 +1,668 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:avelios:vip:patient-case:1.0.0",
+  "title": "VIP Patient Case (schema 1.0.0)",
+  "description": "One document = one medical scenario plus the personality variants that can portray it. Medical ground truth lives under `medical` and is never duplicated; personalities reference facts by id. Cross-field rules that JSON Schema cannot express (unique ids, reference integrity, cycle detection, review consistency) are enforced by src/modules/patient-case/validate.ts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "metadata",
+    "profile",
+    "difficulty",
+    "studentBrief",
+    "learningObjectives",
+    "medical",
+    "personalities",
+    "defaultPersonalityId"
+  ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "const": "1.0.0" },
+    "metadata": { "$ref": "#/$defs/metadata" },
+    "profile": { "$ref": "#/$defs/profile" },
+    "difficulty": { "$ref": "#/$defs/difficulty" },
+    "studentBrief": { "$ref": "#/$defs/studentBrief" },
+    "learningObjectives": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/learningObjective" }
+    },
+    "interviewee": {
+      "$ref": "#/$defs/interviewee",
+      "description": "Who is answering the student's questions. Omit for a patient describing their own symptoms."
+    },
+    "medical": { "$ref": "#/$defs/medical" },
+    "personalities": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/personality" }
+    },
+    "defaultPersonalityId": { "$ref": "#/$defs/id" },
+    "extensions": {
+      "type": "object",
+      "description": "Team-specific data that the core schema does not model. Consumers must ignore unknown keys here."
+    }
+  },
+  "$defs": {
+    "ageGroup": {
+      "enum": ["infant", "child", "adolescent", "adult", "older_adult"],
+      "description": "infant 0-1, child 2-11, adolescent 12-17, adult 18-64, older_adult 65+. Used by generation requests; the validator checks profile.age against the group when generation provenance is present."
+    },
+    "intervieweeRelationship": {
+      "enum": ["self", "parent", "caregiver", "guardian", "spouse_partner", "sibling", "other"]
+    },
+    "intervieweeKnowledge": {
+      "enum": ["direct", "observed", "unknown"],
+      "description": "direct = the interviewee experienced it. observed = they saw it from outside (e.g. a parent seeing night coughing). unknown = they cannot report it; their answer is unknownAnswer."
+    },
+    "interviewee": {
+      "type": "object",
+      "description": "The person answering questions when that is not the patient. Has their own communication behaviour, demographics and voice: they, not the patient, are heard and seen. Never assumes the interviewee knows everything the patient experiences.",
+      "additionalProperties": false,
+      "required": ["relationship", "behaviour"],
+      "properties": {
+        "relationship": { "$ref": "#/$defs/intervieweeRelationship" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "age": { "type": "integer", "minimum": 0, "maximum": 120 },
+        "sex": { "$ref": "#/$defs/sex" },
+        "behaviour": { "$ref": "#/$defs/personality/properties/behaviour" },
+        "voice": {
+          "$ref": "#/$defs/personality/properties/voice",
+          "description": "The interviewee's own provider-neutral voice. The same structure as a personality's voice."
+        },
+        "note": { "type": "string", "minLength": 1 }
+      },
+      "if": { "properties": { "relationship": { "not": { "const": "self" } } } },
+      "then": {
+        "required": ["age", "sex", "voice"],
+        "properties": { "age": true, "sex": true, "voice": true }
+      }
+    },
+    "sex": {
+      "enum": ["female", "male", "intersex", "unspecified"],
+      "description": "Generated cases never use unspecified (enforced by validate.ts when metadata.generation is present)."
+    },
+    "generationRequest": {
+      "type": "object",
+      "description": "The inputs a student or teacher gave to the generator. Stored as provenance. Every field is optional in the schema; the generator's request validator decides which are required.",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "enum": ["student", "teacher"] },
+        "department": { "enum": ["ER", "GP", "specialist"] },
+        "difficulty": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "ageGroup": { "$ref": "#/$defs/ageGroup" },
+        "age": { "type": "integer", "minimum": 0, "maximum": 120 },
+        "sex": { "enum": ["female", "male", "intersex"] },
+        "personalityType": { "$ref": "#/$defs/personalityType" },
+        "behaviours": {
+          "type": "array",
+          "maxItems": 5,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 2, "maxLength": 40 }
+        },
+        "condition": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "symptoms": {
+          "type": "array",
+          "maxItems": 8,
+          "items": { "type": "string", "minLength": 1, "maxLength": 120 }
+        },
+        "history": {
+          "type": "array",
+          "maxItems": 8,
+          "items": { "type": "string", "minLength": 1, "maxLength": 120 }
+        },
+        "learningObjectives": {
+          "type": "array",
+          "maxItems": 6,
+          "items": { "type": "string", "minLength": 1, "maxLength": 240 }
+        },
+        "intervieweeRelationship": { "$ref": "#/$defs/intervieweeRelationship" },
+        "additionalInstructions": { "type": "string", "minLength": 1, "maxLength": 1000 }
+      }
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{1,79}$",
+      "description": "Lowercase slug. Unique within its own list (facts, personalities, learning objectives)."
+    },
+    "tag": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,59}$",
+      "description": "Snake_case tag used for topics and skills."
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
+      "description": "ISO 8601 date-time with an explicit timezone."
+    },
+    "languageTag": {
+      "type": "string",
+      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{1,8})*$",
+      "description": "BCP 47 language tag, e.g. en, en-GB."
+    },
+    "reviewStatus": {
+      "enum": ["illustrative", "pending_review", "approved"],
+      "description": "illustrative = example content, not medically validated. pending_review = awaiting Avelios mentor review. approved = mentor-approved."
+    },
+    "emotion": {
+      "enum": [
+        "neutral",
+        "anxious",
+        "in_pain",
+        "defensive",
+        "cooperative",
+        "confused",
+        "relieved",
+        "distressed"
+      ],
+      "description": "Matches EmotionStateSchema in src/types/patient.ts so events stay compatible."
+    },
+    "freeTag": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{1,39}$"
+    },
+    "personalityType": {
+      "$ref": "#/$defs/freeTag",
+      "description": "Free-form personality label, e.g. anxious, sarcastic, overly_polite. Advisory suggestions live in docs; nothing may branch on a specific value. Behaviour comes from the behaviour block."
+    },
+    "reactionTrigger": {
+      "$ref": "#/$defs/freeTag",
+      "description": "Free-form trigger label, e.g. empathy_shown, interrupts_student. Behaviour comes from the typicalReactions description."
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "creationSource", "department", "createdAt", "revision", "medicalReview"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "creationSource": {
+          "enum": ["predefined", "teacher", "student"],
+          "description": "predefined = team-authored and medically validated; teacher = teacher-defined; student = generated or selected from student preferences."
+        },
+        "department": {
+          "enum": ["ER", "GP", "specialist"]
+        },
+        "specialty": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Required when department is specialist, e.g. cardiology."
+        },
+        "createdAt": { "$ref": "#/$defs/timestamp" },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Opaque identifier or role. Never a personal name or email."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Incremented on every change to the medical content. A session should record the revision it ran against so facts stay consistent for its whole interview."
+        },
+        "medicalReview": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status"],
+          "properties": {
+            "status": { "$ref": "#/$defs/reviewStatus" },
+            "reviewedBy": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Opaque reviewer identifier or role, e.g. avelios-mentor."
+            },
+            "reviewedAt": { "$ref": "#/$defs/timestamp" }
+          }
+        },
+        "generation": {
+          "type": "object",
+          "description": "Provenance for a case produced from student preferences. Data only: the generator writes it, the validator checks its shape.",
+          "additionalProperties": false,
+          "properties": {
+            "requested": { "$ref": "#/$defs/generationRequest" },
+            "generator": { "type": "string", "minLength": 1, "maxLength": 80 },
+            "generatedAt": { "$ref": "#/$defs/timestamp" },
+            "seed": { "type": "string", "minLength": 1, "maxLength": 80 }
+          }
+        }
+      },
+      "if": {
+        "required": ["department"],
+        "properties": { "department": { "const": "specialist" } }
+      },
+      "then": {
+        "required": ["specialty"],
+        "properties": {
+          "specialty": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "profile": {
+      "type": "object",
+      "description": "Who the patient is. name, age, sex and occupation are student-visible; personalBackground is revealed only through the interview.",
+      "additionalProperties": false,
+      "required": ["name", "age", "sex", "occupation", "personalBackground", "preferredLanguage"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "age": { "type": "integer", "minimum": 0, "maximum": 120 },
+        "sex": { "$ref": "#/$defs/sex" },
+        "occupation": { "type": "string", "minLength": 1 },
+        "personalBackground": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Relevant non-medical background (living situation, family, routines). Agent-facing."
+        },
+        "preferredLanguage": { "$ref": "#/$defs/languageTag" }
+      }
+    },
+    "difficulty": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10,
+      "description": "1 = cooperative, forthcoming patient; 10 = highly guarded, tangential patient. Interpreted by the runtime."
+    },
+    "studentBrief": {
+      "type": "object",
+      "description": "Student-facing information available before the interview starts. Contains no hidden medical facts.",
+      "additionalProperties": false,
+      "required": ["setting", "referralReason"],
+      "properties": {
+        "setting": { "type": "string", "minLength": 1 },
+        "referralReason": { "type": "string", "minLength": 1 },
+        "vitals": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "bp": { "type": "string", "pattern": "^\\d{2,3}/\\d{2,3}$" },
+            "hr": { "type": "integer", "minimum": 20, "maximum": 250 },
+            "rr": { "type": "integer", "minimum": 4, "maximum": 80 },
+            "tempC": { "type": "number", "minimum": 30, "maximum": 43 },
+            "spo2": { "type": "integer", "minimum": 50, "maximum": 100 }
+          }
+        }
+      }
+    },
+    "learningObjective": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "area", "skill", "description"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "area": {
+          "enum": ["information_gathering", "communication", "clinical_reasoning"]
+        },
+        "skill": { "$ref": "#/$defs/tag" },
+        "description": { "type": "string", "minLength": 1 }
+      }
+    },
+    "medical": {
+      "type": "object",
+      "description": "HIDDEN ground truth. Immutable for the duration of a session. Never sent to the student before feedback.",
+      "additionalProperties": false,
+      "required": ["facts", "clinicalAssessment"],
+      "properties": {
+        "facts": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/fact" },
+          "contains": {
+            "type": "object",
+            "required": ["category"],
+            "properties": { "category": { "const": "chief_complaint" } }
+          },
+          "minContains": 1
+        },
+        "clinicalAssessment": { "$ref": "#/$defs/clinicalAssessment" }
+      }
+    },
+    "fact": {
+      "type": "object",
+      "description": "One atomic, disclosable piece of medical truth. Background items (symptoms, onset, severity, history, medication, allergies, family history, lifestyle) are facts with the matching category.",
+      "additionalProperties": false,
+      "required": ["id", "category", "topics", "groundTruth", "awareness", "layPhrasing", "disclosure", "reviewStatus"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "category": {
+          "enum": [
+            "chief_complaint",
+            "symptom",
+            "onset",
+            "severity",
+            "timing",
+            "aggravating_factor",
+            "relieving_factor",
+            "associated_symptom",
+            "past_medical_history",
+            "surgical_history",
+            "medication",
+            "allergy",
+            "family_history",
+            "social_history",
+            "lifestyle",
+            "review_of_systems"
+          ]
+        },
+        "topics": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/tag" },
+          "description": "Tags describing what the fact is about. Used for matching student questions and for feedback grouping."
+        },
+        "groundTruth": {
+          "type": "object",
+          "description": "What is medically true. Clinician-facing.",
+          "additionalProperties": false,
+          "required": ["finding", "description"],
+          "properties": {
+            "finding": {
+              "enum": ["present", "absent"],
+              "description": "present = positive finding. absent = explicitly negative finding (e.g. denies fever). Absent facts must still be listed so the patient answers 'no' consistently rather than inventing a value."
+            },
+            "description": { "type": "string", "minLength": 1 },
+            "value": {
+              "type": ["string", "number", "boolean"],
+              "description": "Optional structured value, e.g. severity 7 on a 0-10 scale."
+            },
+            "unit": { "type": "string", "minLength": 1 }
+          }
+        },
+        "awareness": {
+          "enum": ["knows", "unknown_to_patient"],
+          "description": "knows = the patient can answer. unknown_to_patient = the patient cannot answer this, so they must say they don't know. This is NOT the same as finding: absent."
+        },
+        "layPhrasing": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Lay-language words the patient uses.",
+          "properties": {
+            "answer": {
+              "type": "string",
+              "minLength": 1,
+              "description": "What the patient says when asked. For absent facts this is the denial."
+            },
+            "unknownAnswer": {
+              "type": "string",
+              "minLength": 1,
+              "description": "What the patient says when they do not know. Required when awareness is unknown_to_patient."
+            }
+          }
+        },
+        "disclosure": { "$ref": "#/$defs/disclosure" },
+        "intervieweeKnowledge": {
+          "$ref": "#/$defs/intervieweeKnowledge",
+          "description": "Required when the interviewee is not the patient. Says whether the interviewee can report this fact."
+        },
+        "reviewStatus": { "$ref": "#/$defs/reviewStatus" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["awareness"],
+            "properties": { "awareness": { "const": "knows" } }
+          },
+          "then": {
+            "required": ["layPhrasing"],
+            "properties": {
+              "layPhrasing": {
+                "type": "object",
+                "required": ["answer"],
+                "properties": { "answer": { "type": "string", "minLength": 1 } }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["awareness"],
+            "properties": { "awareness": { "const": "unknown_to_patient" } }
+          },
+          "then": {
+            "required": ["layPhrasing"],
+            "properties": {
+              "layPhrasing": {
+                "type": "object",
+                "required": ["unknownAnswer"],
+                "properties": { "unknownAnswer": { "type": "string", "minLength": 1 } }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "disclosure": {
+      "type": "object",
+      "description": "When the patient reveals a fact. Facts are immutable; only this gate and the runtime's revealed-state change.",
+      "additionalProperties": false,
+      "required": ["strategy"],
+      "properties": {
+        "strategy": {
+          "enum": ["volunteer", "when_asked", "when_pressed", "explicit_only"],
+          "description": "volunteer = said unprompted when relevant. when_asked = revealed when a student question matches topics. when_pressed = only after minProbes follow-ups on the topic. explicit_only = only when the student names the topic directly, never on a vague question."
+        },
+        "topics": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/tag" },
+          "description": "Student-question topics that unlock the fact. Required unless strategy is volunteer."
+        },
+        "minProbes": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Follow-up probes needed. Required for when_pressed, forbidden otherwise."
+        },
+        "afterFactIds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/id" },
+          "description": "Facts that must be revealed first."
+        },
+        "minTrust": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Rapport level the runtime must reach before disclosure."
+        },
+        "requiresEmpathy": {
+          "type": "boolean",
+          "description": "Whether the student must have shown empathy first."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Authoring note for the patient agent, e.g. reluctance cues. Not shown to the student."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["strategy"],
+            "properties": { "strategy": { "not": { "const": "volunteer" } } }
+          },
+          "then": {
+            "required": ["topics"],
+            "properties": { "topics": { "type": "array", "minItems": 1 } }
+          }
+        },
+        {
+          "if": {
+            "required": ["strategy"],
+            "properties": { "strategy": { "const": "when_pressed" } }
+          },
+          "then": {
+            "required": ["minProbes"],
+            "properties": { "minProbes": { "type": "integer", "minimum": 1 } }
+          },
+          "else": { "not": { "required": ["minProbes"] } }
+        }
+      ]
+    },
+    "clinicalAssessment": {
+      "type": "object",
+      "description": "HIDDEN expected clinical reasoning. Used by the feedback engine, never shown to the student during the session.",
+      "additionalProperties": false,
+      "required": ["expectedDiagnosis", "differentialDiagnoses", "correctNextStep", "essentialFactIds", "redFlags", "reviewStatus"],
+      "properties": {
+        "expectedDiagnosis": { "type": "string", "minLength": 1 },
+        "differentialDiagnoses": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "correctNextStep": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["description", "urgency"],
+          "properties": {
+            "description": { "type": "string", "minLength": 1 },
+            "urgency": { "enum": ["immediate", "urgent", "routine"] }
+          }
+        },
+        "essentialFactIds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/id" },
+          "description": "Fact ids the student must uncover. Must exist in medical.facts."
+        },
+        "redFlags": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["factId", "rationale"],
+            "properties": {
+              "factId": { "$ref": "#/$defs/id" },
+              "rationale": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "clinicalPearls": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "reviewStatus": { "$ref": "#/$defs/reviewStatus" }
+      }
+    },
+    "personality": {
+      "type": "object",
+      "description": "One way to portray the scenario. Changes behaviour and voice only; medical truth is referenced, never copied.",
+      "additionalProperties": false,
+      "required": ["id", "type", "label", "openingLine", "behaviour", "voice"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "$ref": "#/$defs/personalityType" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "openingLine": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The patient's first words."
+        },
+        "behaviour": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["speakingStyle", "emotionalBaseline", "disclosureWillingness", "typicalReactions"],
+          "properties": {
+            "speakingStyle": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["verbosity", "register"],
+              "properties": {
+                "verbosity": { "enum": ["terse", "moderate", "verbose"] },
+                "register": { "enum": ["plain", "colloquial", "formal"] },
+                "description": { "type": "string", "minLength": 1 }
+              }
+            },
+            "emotionalBaseline": { "$ref": "#/$defs/emotion" },
+            "disclosureWillingness": {
+              "enum": ["guarded", "neutral", "forthcoming"],
+              "description": "General willingness to share. Per-fact exceptions go in disclosureOverrides."
+            },
+            "typicalReactions": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["trigger", "emotion", "description"],
+                "properties": {
+                  "trigger": { "$ref": "#/$defs/reactionTrigger" },
+                  "emotion": { "$ref": "#/$defs/emotion" },
+                  "description": { "type": "string", "minLength": 1 }
+                }
+              }
+            }
+          }
+        },
+        "disclosureOverrides": {
+          "type": "array",
+          "description": "Per-personality replacement disclosure rules. Each replaces the fact's disclosure entirely for this personality. Ground truth is never overridden.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["factId", "disclosure"],
+            "properties": {
+              "factId": { "$ref": "#/$defs/id" },
+              "disclosure": { "$ref": "#/$defs/disclosure" }
+            }
+          }
+        },
+        "voice": {
+          "type": "object",
+          "description": "Provider-neutral voice configuration. Map to a concrete TTS voice in the voice module, not here.",
+          "additionalProperties": false,
+          "required": ["profile", "emotionalExpression"],
+          "properties": {
+            "profile": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["timbre", "speakingRate", "locale", "ageImpression"],
+              "properties": {
+                "timbre": { "enum": ["low", "medium", "high"] },
+                "speakingRate": { "type": "number", "minimum": 0.5, "maximum": 1.5 },
+                "locale": { "$ref": "#/$defs/languageTag" },
+                "ageImpression": {
+                  "enum": ["child", "adolescent", "young_adult", "adult", "middle_aged", "older_adult"]
+                }
+              }
+            },
+            "emotionalExpression": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["intensity"],
+              "properties": {
+                "intensity": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "description": "How strongly emotion colours the voice."
+                },
+                "audibleCues": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": {
+                    "enum": [
+                      "sighing",
+                      "breathlessness",
+                      "voice_tremor",
+                      "coughing",
+                      "hesitation",
+                      "laughter",
+                      "sniffling",
+                      "tearfulness"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

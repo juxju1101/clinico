@@ -1,0 +1,213 @@
+/* ==========================================================================
+   Avelios Precision Instrument & LiDAR Minimalism Design System
+   Dual-Accent System (Dark: #69D1FA Signal Sky-Blue + #9BE25A Lime-Sage;
+   Light: #0C856E Deep Mint + #0E6BA8 Deep Sky)
+   with Obsidian Dark Mode (#0B0E11) and Warm Alabaster Light Mode (#F2F3EF).
+   ========================================================================== */
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+
+  /* Warm Alabaster Light Mode (Zero pure #FFFFFF flashbang) */
+  --bg-canvas: #f2f3ef;
+  --bg-surface-elevated: #e4e6df;
+  --bg-surface-hover: rgba(231, 233, 227, 0.72);
+  --bg-backdrop: rgba(242, 243, 239, 0.9);
+
+  /* Dual-Accent System (WCAG-accessible deep-mint & deep-sky in light mode) */
+  --accent-primary: #0c856e;
+  --accent-primary-hover: #096b58;
+  --accent-primary-soft: rgba(12, 133, 110, 0.12);
+  --text-on-accent: #f2f3ef;
+
+  --accent-secondary: #0e6ba8;
+  --accent-secondary-soft: rgba(14, 107, 168, 0.12);
+
+  /* Legacy alias */
+  --accent-laser: var(--accent-primary);
+  --accent-laser-hover: var(--accent-primary-hover);
+
+  --text-primary: #0b0e11;
+  --text-secondary: #2d343e;
+  --text-muted: #4b5461;
+
+  --border-hairline: rgba(11, 14, 17, 0.16);
+  --border-bracket: rgba(11, 14, 17, 0.28);
+  --border-input: rgba(11, 14, 17, 0.24);
+  --dot-subtle: rgba(17, 21, 26, 0.18);
+  --dot-matrix-color: rgba(17, 21, 26, 0.55);
+  --scrollbar-thumb: rgba(17, 21, 26, 0.22);
+  --scrollbar-thumb-hover: rgba(17, 21, 26, 0.38);
+
+  /* Mapped Semantic Tokens */
+  --background: var(--bg-canvas);
+  --surface: var(--bg-canvas);
+  --surface-elevated: var(--bg-surface-elevated);
+  --surface-muted: #e2e4dd;
+
+  --foreground: var(--text-primary);
+  --muted: var(--text-muted);
+  --secondary-text: var(--text-secondary);
+
+  --navy: #f2f3ef;
+  --deep-blue: #e7e9e3;
+
+  --primary: var(--accent-primary);
+  --primary-hover: var(--accent-primary-hover);
+  --primary-foreground: var(--text-on-accent);
+
+  --secondary: var(--text-secondary);
+  --secondary-hover: var(--text-primary);
+  --secondary-foreground: #f2f3ef;
+
+  --border: var(--border-hairline);
+  --border-strong: var(--border-bracket);
+  --ring: rgba(12, 133, 110, 0.45);
+
+  --shadow-subtle: none;
+  --shadow-panel: none;
+
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 0px;
+}
+
+:root.dark {
+  color-scheme: dark;
+
+  /* Precision Instrument & LiDAR Obsidian Dark Mode */
+  --bg-canvas: #0b0e11;
+  --bg-surface-elevated: #11151a;
+  --bg-surface-hover: rgba(17, 21, 26, 0.58);
+  --bg-backdrop: rgba(11, 14, 17, 0.9);
+
+  /* Dual-Accent System */
+  --accent-primary: #69d1fa;
+  --accent-primary-hover: #8cdcfc;
+  --accent-primary-soft: rgba(105, 209, 250, 0.14);
+  --text-on-accent: #0b0e11;
+
+  --accent-secondary: #9be25a;
+  --accent-secondary-soft: rgba(155, 226, 90, 0.15);
+
+  /* Legacy alias */
+  --accent-laser: var(--accent-primary);
+  --accent-laser-hover: var(--accent-primary-hover);
+
+  --text-primary: #f3f5f7;
+  --text-secondary: #c2c9d2;
+  --text-muted: #939ca8;
+
+  --border-hairline: rgba(255, 255, 255, 0.08);
+  --border-bracket: rgba(255, 255, 255, 0.18);
+  --border-input: rgba(255, 255, 255, 0.14);
+  --dot-subtle: rgba(255, 255, 255, 0.18);
+  --dot-matrix-color: rgba(243, 245, 247, 0.92);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.16);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.28);
+
+  /* Mapped Semantic Tokens */
+  --background: var(--bg-canvas);
+  --surface: var(--bg-canvas);
+  --surface-elevated: var(--bg-surface-elevated);
+  --surface-muted: #0e1217;
+
+  --foreground: var(--text-primary);
+  --muted: var(--text-muted);
+  --secondary-text: var(--text-secondary);
+
+  --navy: #0b0e11;
+  --deep-blue: #11151a;
+
+  --primary: var(--accent-primary);
+  --primary-hover: var(--accent-primary-hover);
+  --primary-foreground: var(--text-on-accent);
+
+  --secondary: var(--text-secondary);
+  --secondary-hover: var(--text-primary);
+  --secondary-foreground: #0b0e11;
+
+  --border: var(--border-hairline);
+  --border-strong: var(--border-bracket);
+  --ring: rgba(105, 209, 250, 0.5);
+}
+
+:where(:root) {
+  --font-geist-sans: ui-sans-serif;
+  --font-geist-mono: ui-monospace;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-surface-muted: var(--surface-muted);
+
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--text-secondary);
+
+  --color-navy: var(--navy);
+  --color-deep-blue: var(--deep-blue);
+
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+
+  --color-secondary: var(--secondary);
+  --color-secondary-hover: var(--secondary-hover);
+  --color-secondary-foreground: var(--secondary-foreground);
+
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-ring: var(--ring);
+
+  --shadow-subtle: none;
+  --shadow-panel: none;
+
+  --font-sans: var(--font-inter), var(--font-plus-jakarta), var(--font-geist-sans),
+    ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo,
+    monospace;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-weight: 400;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background-color: var(--accent-primary-soft);
+    color: var(--text-primary);
+  }
+
+  :focus-visible {
+    outline: 1px solid var(--accent-primary);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .panel {
+    background-color: var(--bg-surface-elevated);
+    color: var(--text-primary);
+    border: 1px solid var(--border-hairline);
+    border-radius: 0px;
+  }
+
+  .panel-elevated {
+    background-color: var(--bg-surface-elevated);
+    color: var(--text-primary);
+    border: 1px solid var(--border-bracket);
+    border-radius: 0px;
+  }
+}

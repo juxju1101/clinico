@@ -70,6 +70,8 @@ export const FactItemSchema = z.object({
   isCritical: z.boolean().default(false),
   points: z.number().int().min(0).default(1),
   disclosure: DisclosureRulesSchema,
+  onFile: z.boolean().optional(),
+  tags: z.array(z.string()).optional(),
 });
 
 export type FactItem = z.infer<typeof FactItemSchema>;

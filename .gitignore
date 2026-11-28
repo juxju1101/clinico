@@ -32,6 +32,7 @@ yarn-error.log*
 # OS & Editor
 .DS_Store
 *.pem
+.idea/
 
 # Vercel
 .vercel
@@ -39,3 +40,9 @@ yarn-error.log*
 # TypeScript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local patient-generator debug output (complete medical cases, never commit)
+/.vip-debug/
+
+# Local avatar assets (tracked assets such as brunette.glb stay tracked; add new ones with git add -f)
+/public/avatars/*.glb

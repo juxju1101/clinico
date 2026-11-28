@@ -1,0 +1,270 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { CheckCircle2, FileText, Lightbulb, X } from "lucide-react";
+import { usePatientConsultation } from "@/hooks/usePatientConsultation";
+import { AvatarViewport } from "@/modules/avatar";
+import {
+  Button,
+  ChatTranscript,
+  InteractionDock,
+  MobileFrame,
+  MobileFrameFooter,
+  MobileFrameHeader,
+  PatientChartModal,
+  TimerBadge,
+} from "@/components/ui";
+
+export function PatientSessionView() {
+  const {
+    sessionId,
+    profile,
+    facts,
+    revealedFactIds,
+    avatarMode,
+    avatarUrl,
+    avatarStageProps,
+    coachHint,
+    difficulty,
+    mode,
+    messages,
+    emotion,
+    draftText,
+    setDraftText,
+    interimVoiceText,
+    isListening,
+    isThinking,
+    isSpeaking,
+    audioEnabled,
+    voiceError,
+    elapsedSeconds,
+    isCompleting,
+    recoveryNotice,
+    dismissRecoveryNotice,
+    sendMessage,
+    toggleVoiceRecording,
+    handleModeChange,
+    handleToggleAudio,
+    handleCompleteSession,
+  } = usePatientConsultation();
+
+  const [chartSessionId, setChartSessionId] = useState<string | null>(null);
+  const isChartOpen = chartSessionId === sessionId;
+  const isHintOpen = Boolean(coachHint.hint || coachHint.error);
+
+  const anamnesisFacts = useMemo(
+    () => facts.filter((f) => !f.onFile),
+    [facts]
+  );
+
+  const discoveredFactsCount = useMemo(() => {
+    const revealedSet = new Set(revealedFactIds);
+    return anamnesisFacts.filter((f) => revealedSet.has(f.id)).length;
+  }, [anamnesisFacts, revealedFactIds]);
+
+  const [acknowledgedFinding, setAcknowledgedFinding] = useState<{
+    sessionId: string;
+    count: number;
+  }>({ sessionId, count: 0 });
+
+  const currentAcknowledged =
+    acknowledgedFinding.sessionId === sessionId ? acknowledgedFinding.count : 0;
+  const hasNewFinding =
+    discoveredFactsCount > 0 && discoveredFactsCount > currentAcknowledged;
+
+  useEffect(() => {
+    if (!hasNewFinding) return;
+    const timer = setTimeout(() => {
+      setAcknowledgedFinding({ sessionId, count: discoveredFactsCount });
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [discoveredFactsCount, hasNewFinding, sessionId]);
+
+  return (
+    <MobileFrame label="Patient consultation screen">
+      <MobileFrameHeader
+        backLabel="Configure"
+        backHref="/configure"
+        center={
+          <div className="flex items-center gap-1.5 font-mono text-xs tabular-nums text-[var(--text-secondary)]">
+            <span className="max-w-[96px] truncate">{profile.roleName}</span>
+            <span className="text-[var(--text-muted)]">/</span>
+            <span className="text-[var(--text-primary)]">Lv.{difficulty}</span>
+          </div>
+        }
+        right={
+          <div className="flex items-center gap-1.5">
+            <TimerBadge seconds={elapsedSeconds} showLiveDot />
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={isCompleting}
+              onClick={() => void handleCompleteSession()}
+              title="Finish consultation"
+              className="h-7 px-2.5 text-xs"
+            >
+              <CheckCircle2 className="h-3 w-3" />
+              {isCompleting ? "Saving…" : "Done"}
+            </Button>
+          </div>
+        }
+      />
+
+      <div
+        className={
+          mode === "talk"
+            ? "flex flex-1 flex-col gap-3 overflow-hidden px-4 py-3"
+            : "flex flex-1 flex-col gap-3 overflow-hidden px-4 pt-3"
+        }
+      >
+        <AvatarViewport
+          patientName={profile.patientName}
+          patientMeta={profile.patientMeta}
+          emotion={emotion}
+          isSpeaking={isSpeaking}
+          isListening={isListening}
+          isThinking={isThinking}
+          audioEnabled={audioEnabled}
+          onToggleAudio={handleToggleAudio}
+          audioBandsRef={avatarStageProps.audioBandsRef}
+          latestPatientText={avatarStageProps.latestPatientText}
+          difficultyIntensity={avatarStageProps.difficultyIntensity}
+          personaPresentation={avatarStageProps.personaPresentation}
+          onControllerReady={avatarStageProps.onControllerReady}
+          avatarMode={avatarMode}
+          avatarUrl={avatarUrl}
+          difficultyLevel={difficulty}
+          discoveredFactsCount={discoveredFactsCount}
+          totalFactsCount={anamnesisFacts.length}
+          hasNewFinding={hasNewFinding}
+          onOpenChart={() => setChartSessionId(sessionId)}
+          turnCount={messages.length}
+          stageMinHeightClass={
+            mode === "write" ? "min-h-[210px]" : undefined
+          }
+          className={mode === "talk" ? "flex-1" : undefined}
+        />
+
+        {/* Slim Hairline Utility Bar */}
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5">
+          <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
+            {anamnesisFacts.length > 0
+              ? `${discoveredFactsCount}/${anamnesisFacts.length} findings`
+              : `${messages.length} ${messages.length === 1 ? "turn" : "turns"}`}
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                if (isHintOpen) {
+                  coachHint.clearHint();
+                } else {
+                  void coachHint.requestHint();
+                }
+              }}
+              disabled={coachHint.isLoading}
+              aria-pressed={isHintOpen}
+              aria-label={
+                isHintOpen
+                  ? "Hide Socratic coach hint"
+                  : "Get Socratic coach hint"
+              }
+              className={
+                isHintOpen
+                  ? "inline-flex h-7 items-center gap-1 rounded-full border border-[var(--accent-primary)]/60 bg-transparent px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] disabled:opacity-45"
+                  : "inline-flex h-7 items-center gap-1 rounded-full border border-[var(--border-input)] bg-transparent px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] disabled:opacity-45"
+              }
+            >
+              <Lightbulb className="h-3 w-3 text-[var(--accent-primary)]" />
+              <span>{coachHint.isLoading ? "…" : "Hint"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setChartSessionId(sessionId)}
+              aria-label="View patient chart"
+              className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[var(--border-input)] bg-transparent px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-bracket)]"
+            >
+              <FileText className="h-3 w-3 text-[var(--text-secondary)]" />
+              <span>Chart</span>
+            </button>
+          </div>
+        </div>
+
+        {recoveryNotice && (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] border-l-2 border-l-amber-500/75 bg-[var(--bg-surface-elevated)] px-3 py-2 text-xs leading-relaxed text-[var(--text-secondary)]"
+          >
+            <span>{recoveryNotice}</span>
+            <button
+              type="button"
+              onClick={dismissRecoveryNotice}
+              aria-label="Dismiss recovery notice"
+              className="shrink-0 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {(coachHint.hint || coachHint.error) && (
+          <div className="mt-2 flex items-start justify-between gap-2 border-b border-[var(--border-hairline)] border-l-2 border-l-[var(--accent-primary)] bg-[var(--bg-surface-elevated)] px-3 py-2 text-xs text-[var(--text-primary)]">
+            <div className="flex items-start gap-2">
+              <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+              <div>
+                {coachHint.targetTopic && (
+                  <span className="mr-1.5 font-mono text-xs uppercase tracking-[0.1em] text-[var(--accent-primary)]">
+                    {coachHint.targetTopic}:
+                  </span>
+                )}
+                <span className="leading-relaxed">
+                  {coachHint.hint ?? coachHint.error}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={coachHint.clearHint}
+              aria-label="Dismiss coach hint"
+              className="shrink-0 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {mode === "write" && (
+          <ChatTranscript
+            messages={messages}
+            interimText={interimVoiceText}
+            isThinking={isThinking}
+          />
+        )}
+      </div>
+
+      <MobileFrameFooter>
+        <InteractionDock
+          mode={mode}
+          onModeChange={handleModeChange}
+          draftText={draftText}
+          onDraftChange={setDraftText}
+          onSendText={() => void sendMessage(draftText, "write")}
+          isListening={isListening}
+          onToggleListening={toggleVoiceRecording}
+          isBusy={isThinking}
+          voiceHint={voiceError}
+        />
+      </MobileFrameFooter>
+
+      <PatientChartModal
+        key={sessionId}
+        open={isChartOpen}
+        onClose={() => setChartSessionId(null)}
+        profile={profile}
+        difficulty={difficulty}
+        facts={facts}
+        revealedFactIds={revealedFactIds}
+      />
+    </MobileFrame>
+  );
+}

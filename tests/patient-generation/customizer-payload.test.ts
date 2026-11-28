@@ -1,0 +1,93 @@
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { normalizeGeneratePayload } from "../../src/lib/patient-engine-server";
+import { buildSurpriseMeOptions, PERSONALITY_OPTIONS } from "../../src/lib/patient-engine-client";
+import { validateGenerationRequest } from "../../src/modules/patient-generation/request";
+import { buildGenerationPrompt } from "../../src/modules/patient-generation/prompt";
+
+describe("normalizeGeneratePayload", () => {
+  test("omits blank, null, and 'Any' optional fields so generator chooses freely", () => {
+    const normalized = normalizeGeneratePayload({
+      department: "GP",
+      difficulty: null,
+      age: "",
+      sex: "Any",
+      personality: "Any",
+      chiefComplaint: "   ",
+    });
+
+    assert.deepEqual(normalized, { department: "GP" });
+
+    const validated = validateGenerationRequest({ mode: "student", ...(normalized as object) });
+    assert.ok(validated.ok);
+    assert.equal(validated.request.difficulty, undefined);
+    assert.equal(validated.request.age, undefined);
+    assert.equal(validated.request.sex, undefined);
+    assert.equal(validated.request.behaviours, undefined);
+    assert.equal(validated.request.promptHint, undefined);
+  });
+
+  test("maps age, sex, personality, difficulty, specialty, and chiefComplaint into GenerationRequest", () => {
+    const normalized = normalizeGeneratePayload({
+      department: "specialist",
+      specialty: "Cardiology",
+      difficulty: "7",
+      age: "62",
+      sex: "Female",
+      personality: "Guarded",
+      chiefComplaint: "Exertional chest tightness",
+    });
+
+    assert.deepEqual(normalized, {
+      department: "specialist",
+      specialty: "Cardiology",
+      difficulty: 7,
+      age: 62,
+      sex: "female",
+      behaviours: ["guarded"],
+      promptHint: "Exertional chest tightness",
+    });
+
+    const validated = validateGenerationRequest({ mode: "student", ...(normalized as object) });
+    assert.ok(validated.ok);
+    assert.equal(validated.request.department, "specialist");
+    assert.equal(validated.request.specialty, "Cardiology");
+    assert.equal(validated.request.difficulty, 7);
+    assert.equal(validated.request.age, 62);
+    assert.equal(validated.request.sex, "female");
+    assert.deepEqual(validated.request.behaviours, ["guarded"]);
+    assert.equal(validated.request.promptHint, "Exertional chest tightness");
+
+    const prompt = buildGenerationPrompt(validated.request);
+    assert.match(prompt.user, /Specialty \(required\): Cardiology\./);
+    assert.match(prompt.user, /Clinical focus \/ chief complaint hint: Exertional chest tightness\./);
+  });
+
+  test("preserves invalid values so validateGenerationRequest rejects them", () => {
+    const normalized = normalizeGeneratePayload({
+      age: 150,
+      difficulty: 12,
+      sex: "unknown",
+    });
+    const validated = validateGenerationRequest({ mode: "student", ...(normalized as object) });
+    assert.ok(!validated.ok);
+    const paths = validated.issues.map((i) => i.path).sort();
+    assert.deepEqual(paths, ["/age", "/difficulty", "/sex"]);
+  });
+});
+
+describe("buildSurpriseMeOptions", () => {
+  test("produces valid randomized parameters within specialty bounds", () => {
+    const allowedPersonalities = new Set<string>(PERSONALITY_OPTIONS.filter((p) => p !== "Any"));
+    for (let i = 0; i < 20; i += 1) {
+      const adult = buildSurpriseMeOptions("cardiologist");
+      assert.ok(typeof adult.difficulty === "number" && adult.difficulty >= 1 && adult.difficulty <= 10);
+      assert.ok(typeof adult.age === "number" && adult.age >= 18 && adult.age <= 85);
+      assert.ok(adult.sex === "female" || adult.sex === "male");
+      assert.ok(adult.personality && allowedPersonalities.has(adult.personality));
+
+      const peds = buildSurpriseMeOptions("pediatrician");
+      assert.ok(typeof peds.age === "number" && peds.age >= 2 && peds.age <= 17);
+    }
+  });
+});

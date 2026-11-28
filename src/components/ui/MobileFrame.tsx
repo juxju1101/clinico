@@ -1,0 +1,129 @@
+"use client";
+
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { ArrowLeft, User } from "lucide-react";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { ClinicoLogo } from "@/components/ui/ClinicoLogo";
+import { cn } from "@/lib/utils";
+
+export interface MobileFrameProps {
+  children: ReactNode;
+  label?: string;
+  className?: string;
+}
+
+export function MobileFrame({
+  children,
+  label = "Application screen",
+  className,
+}: MobileFrameProps) {
+  return (
+    <div className="flex min-h-dvh w-full items-center justify-center bg-[var(--bg-canvas)] sm:p-6">
+      <main
+        aria-label={label}
+        className={cn(
+          "flex min-h-dvh w-full flex-col overflow-hidden border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-primary)] sm:h-[780px] sm:min-h-0 sm:max-w-[390px] sm:rounded-none sm:border",
+          className
+        )}
+      >
+        {children}
+      </main>
+    </div>
+  );
+}
+
+export interface MobileFrameHeaderProps {
+  brand?: string;
+  backLabel?: string;
+  backHref?: string;
+  onBack?: () => void;
+  center?: ReactNode;
+  right?: ReactNode;
+  showProfileButton?: boolean;
+  showThemeToggle?: boolean;
+  className?: string;
+}
+
+export function MobileFrameHeader({
+  backLabel = "Back",
+  backHref,
+  onBack,
+  center,
+  right,
+  showProfileButton = true,
+  showThemeToggle = true,
+  className,
+}: MobileFrameHeaderProps) {
+  return (
+    <header
+      className={cn(
+        "flex h-16 shrink-0 items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-backdrop)] px-4 backdrop-blur-md",
+        className
+      )}
+    >
+      <div className="flex items-center">
+        {backHref ? (
+          <Link
+            href={backHref}
+            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            {backLabel}
+          </Link>
+        ) : onBack ? (
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            {backLabel}
+          </button>
+        ) : (
+          <Link href="/" className="flex items-center">
+            <ClinicoLogo variant="full" className="h-5 w-auto" />
+          </Link>
+        )}
+      </div>
+
+      {center && <div className="flex items-center">{center}</div>}
+
+      <div className="flex items-center gap-1.5">
+        {right}
+        {showThemeToggle && <ThemeToggle />}
+        {showProfileButton && (
+          <Link
+            href="/profile"
+            aria-label="Open your profile"
+            title="Profile"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-input)] bg-transparent text-[var(--text-secondary)] transition-colors hover:border-[var(--border-bracket)] hover:text-[var(--text-primary)]"
+          >
+            <User className="h-3.5 w-3.5" />
+          </Link>
+        )}
+      </div>
+    </header>
+  );
+}
+
+export interface MobileFrameFooterProps {
+  children: ReactNode;
+  className?: string;
+}
+
+export function MobileFrameFooter({
+  children,
+  className,
+}: MobileFrameFooterProps) {
+  return (
+    <footer
+      className={cn(
+        "border-t border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-4 pb-5 pt-3",
+        className
+      )}
+    >
+      {children}
+    </footer>
+  );
+}
