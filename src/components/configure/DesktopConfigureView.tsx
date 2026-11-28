@@ -218,12 +218,13 @@ export function DesktopConfigureView() {
                         )}
                       >
                         <div className="flex min-w-0 items-center gap-3.5">
-                          <span
+                          <role.icon
+                            aria-hidden="true"
                             className={cn(
-                              "h-[5px] w-[5px] shrink-0 rounded-full transition-colors",
+                              "size-5 shrink-0 transition-colors",
                               isSelected
-                                ? "bg-[var(--accent-primary)]"
-                                : "bg-[var(--dot-subtle)] group-hover:bg-[var(--text-muted)]"
+                                ? "text-[var(--accent-primary)]"
+                                : "text-[var(--text-muted)] group-hover:text-[var(--accent-primary)]"
                             )}
                           />
                           <div className="min-w-0">

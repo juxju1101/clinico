@@ -230,11 +230,12 @@ export function MobileConfigureView() {
                     className="group flex w-full items-center justify-between gap-3 py-3.5 text-left transition-colors hover:bg-[var(--bg-surface-hover)]"
                   >
                     <div className="flex min-w-0 items-center gap-3">
-                      <span
+                      <role.icon
+                        aria-hidden="true"
                         className={
                           isSelected
-                            ? "h-[5px] w-[5px] shrink-0 rounded-full bg-[var(--accent-primary)]"
-                            : "h-[5px] w-[5px] shrink-0 rounded-full bg-[var(--dot-subtle)]"
+                            ? "size-5 shrink-0 text-[var(--accent-primary)]"
+                            : "size-5 shrink-0 text-[var(--text-muted)] group-hover:text-[var(--accent-primary)]"
                         }
                       />
                       <div className="min-w-0">
