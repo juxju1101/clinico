@@ -25,12 +25,27 @@ export interface DayActivityItem {
   active: boolean;
 }
 
+export interface AggregatedStrengthItem {
+  skill: string;
+  count: number;
+  latestEvidence?: string;
+}
+
+export interface AggregatedFocusAreaItem {
+  skill: string;
+  count: number;
+  recommendation?: string;
+  priority?: "high" | "medium" | "low";
+}
+
 export interface ProfileStatsOverview {
   totalSessions: number;
   completedCount: number;
   inProgressCount: number;
   completionRatePct: number;
   overallScorePct: number;
+  redFlagDetectionRatePct: number;
+  evaluatedCount: number;
   totalMinutes: number;
   currentStreakDays: number;
   longestStreakDays: number;
@@ -39,6 +54,8 @@ export interface ProfileStatsOverview {
   weeklyActivity: DayActivityItem[];
   skillAverages: SkillAverageItem[];
   specialtyStats: SpecialtyStatItem[];
+  topStrengths: AggregatedStrengthItem[];
+  topFocusAreas: AggregatedFocusAreaItem[];
   completedSessions: Array<
     StoredChatSession & { resolvedMetrics: SessionPerformanceMetrics }
   >;
@@ -97,6 +114,20 @@ function clampPct(n: number): number {
 export function resolveSessionMetrics(
   session: StoredChatSession
 ): SessionPerformanceMetrics {
+  if (session.evaluation) {
+    const { overallScore, domainScores } = session.evaluation;
+    return {
+      overallPct: clampPct(overallScore),
+      historyCompletenessPct: clampPct(domainScores.historyTaking),
+      rapportEmpathyPct: clampPct(domainScores.communication),
+      questionStructurePct: clampPct(
+        (domainScores.historyTaking + domainScores.clinicalReasoning) / 2
+      ),
+      redFlagRecognitionPct: clampPct(domainScores.redFlagScreening),
+      nextStepManagementPct: clampPct(domainScores.clinicalReasoning),
+    };
+  }
+
   if (session.metrics) {
     return session.metrics;
   }
@@ -219,6 +250,169 @@ function computeStreaks(
   return { current, longest: Math.max(longest, current) };
 }
 
+function normalizeSkillKey(skill: string): string {
+  return skill.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+const PRIORITY_RANK: Record<"high" | "medium" | "low", number> = {
+  high: 3,
+  medium: 2,
+  low: 1,
+};
+
+function computeRedFlagDetectionRate(
+  completedSessions: Array<
+    StoredChatSession & { resolvedMetrics: SessionPerformanceMetrics }
+  >
+): number {
+  if (completedSessions.length === 0) return 0;
+
+  let elicitedSum = 0;
+  let totalSum = 0;
+
+  for (const session of completedSessions) {
+    const fc = session.evaluation?.factCoverage;
+    if (fc && fc.redFlagsTotal > 0) {
+      elicitedSum += Math.min(fc.redFlagsElicited, fc.redFlagsTotal);
+      totalSum += fc.redFlagsTotal;
+    } else if (
+      typeof session.criticalFactsTotalCount === "number" &&
+      session.criticalFactsTotalCount > 0
+    ) {
+      elicitedSum += Math.min(
+        session.revealedCriticalFactsCount ?? 0,
+        session.criticalFactsTotalCount
+      );
+      totalSum += session.criticalFactsTotalCount;
+    }
+  }
+
+  if (totalSum > 0) {
+    return clampPct((elicitedSum / totalSum) * 100);
+  }
+
+  return clampPct(
+    completedSessions.reduce(
+      (sum, s) =>
+        sum +
+        (s.evaluation?.domainScores.redFlagScreening ??
+          s.resolvedMetrics.redFlagRecognitionPct),
+      0
+    ) / completedSessions.length
+  );
+}
+
+function aggregateStrengths(
+  completedSessions: StoredChatSession[]
+): AggregatedStrengthItem[] {
+  const map = new Map<
+    string,
+    { skill: string; count: number; latestEvidence?: string }
+  >();
+
+  for (const session of completedSessions) {
+    if (session.evaluation?.skillsDemonstrated.length) {
+      for (const item of session.evaluation.skillsDemonstrated) {
+        const key = normalizeSkillKey(item.skill);
+        if (!key) continue;
+        const existing = map.get(key);
+        if (existing) {
+          existing.count += 1;
+          if (!existing.latestEvidence && item.evidence) {
+            existing.latestEvidence = item.evidence;
+          }
+        } else {
+          map.set(key, {
+            skill: item.skill.trim(),
+            count: 1,
+            latestEvidence: item.evidence,
+          });
+        }
+      }
+    } else if (session.strengths?.length) {
+      for (const label of session.strengths) {
+        const key = normalizeSkillKey(label);
+        if (!key) continue;
+        const existing = map.get(key);
+        if (existing) {
+          existing.count += 1;
+        } else {
+          map.set(key, { skill: label.trim(), count: 1 });
+        }
+      }
+    }
+  }
+
+  return Array.from(map.values())
+    .sort((a, b) => b.count - a.count || a.skill.localeCompare(b.skill))
+    .slice(0, 6);
+}
+
+function aggregateFocusAreas(
+  completedSessions: StoredChatSession[]
+): AggregatedFocusAreaItem[] {
+  const map = new Map<
+    string,
+    {
+      skill: string;
+      count: number;
+      recommendation?: string;
+      priority?: "high" | "medium" | "low";
+    }
+  >();
+
+  for (const session of completedSessions) {
+    if (session.evaluation?.skillsToWorkOn.length) {
+      for (const item of session.evaluation.skillsToWorkOn) {
+        const key = normalizeSkillKey(item.skill);
+        if (!key) continue;
+        const existing = map.get(key);
+        if (existing) {
+          existing.count += 1;
+          if (!existing.recommendation && item.recommendation) {
+            existing.recommendation = item.recommendation;
+          }
+          if (
+            item.priority &&
+            (!existing.priority ||
+              PRIORITY_RANK[item.priority] > PRIORITY_RANK[existing.priority])
+          ) {
+            existing.priority = item.priority;
+          }
+        } else {
+          map.set(key, {
+            skill: item.skill.trim(),
+            count: 1,
+            recommendation: item.recommendation,
+            priority: item.priority,
+          });
+        }
+      }
+    } else if (session.improvements?.length) {
+      for (const label of session.improvements) {
+        const key = normalizeSkillKey(label);
+        if (!key) continue;
+        const existing = map.get(key);
+        if (existing) {
+          existing.count += 1;
+        } else {
+          map.set(key, { skill: label.trim(), count: 1 });
+        }
+      }
+    }
+  }
+
+  return Array.from(map.values())
+    .sort((a, b) => {
+      if (b.count !== a.count) return b.count - a.count;
+      const aRank = a.priority ? PRIORITY_RANK[a.priority] : 0;
+      const bRank = b.priority ? PRIORITY_RANK[b.priority] : 0;
+      if (bRank !== aRank) return bRank - aRank;
+      return a.skill.localeCompare(b.skill);
+    })
+    .slice(0, 6);
+}
+
 export function computeProfileStats(
   sessions: StoredChatSession[],
   referenceIsoDate: string
@@ -229,6 +423,7 @@ export function computeProfileStats(
   ).length;
   const totalSessions = sessions.length;
   const completedCount = completedRaw.length;
+  const evaluatedCount = completedRaw.filter((s) => Boolean(s.evaluation)).length;
   const completionRatePct =
     totalSessions > 0 ? clampPct((completedCount / totalSessions) * 100) : 0;
 
@@ -248,6 +443,9 @@ export function computeProfileStats(
       : 0;
 
   const overallScorePct = avg((m) => m.overallPct);
+  const redFlagDetectionRatePct = computeRedFlagDetectionRate(completedSessions);
+  const topStrengths = aggregateStrengths(completedRaw);
+  const topFocusAreas = aggregateFocusAreas(completedRaw);
 
   const skillAverages: SkillAverageItem[] = [
     {
@@ -341,6 +539,8 @@ export function computeProfileStats(
     inProgressCount,
     completionRatePct,
     overallScorePct,
+    redFlagDetectionRatePct,
+    evaluatedCount,
     totalMinutes,
     currentStreakDays,
     longestStreakDays,
@@ -349,6 +549,8 @@ export function computeProfileStats(
     weeklyActivity,
     skillAverages,
     specialtyStats,
+    topStrengths,
+    topFocusAreas,
     completedSessions,
   };
 }

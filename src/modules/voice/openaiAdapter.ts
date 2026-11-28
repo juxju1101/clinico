@@ -12,6 +12,8 @@ import {
   ZERO_AUDIO_BANDS,
   acquirePreferredMicrophoneStream,
 } from "./audioIO";
+import { sanitizePatientOutput } from "./outputSanitizer";
+import { filterUserTranscript } from "./transcriptFilter";
 import {
   SET_EMOTION_TOOL_DESCRIPTION,
   SET_EMOTION_TOOL_NAME,
@@ -363,8 +365,8 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
         ? Math.min(0.92, Math.max(0.55, Number((0.65 + config.noiseProfile.vadThresholdRms * 1.5).toFixed(2))))
         : 0.75;
       const vadSilenceMs = config.noiseProfile
-        ? Math.max(850, Math.round(config.noiseProfile.vadHoldTimeMs * 3))
-        : 1000;
+        ? Math.min(1900, Math.max(1500, Math.round(config.noiseProfile.vadHoldTimeMs * 4.2)))
+        : 1650;
 
       const session = new RealtimeSession(agent, {
         transport,
@@ -375,6 +377,7 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
             input: {
               transcription: {
                 model: "whisper-1",
+                language: "en",
               },
               turnDetection: {
                 type: "server_vad",
@@ -620,11 +623,31 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
       if (item.type !== "message") continue;
       if (item.role !== "user" && item.role !== "assistant") continue;
 
-      const { text, hasInputText } = extractMessageText(item);
-      if (!text) continue;
+      const { text: rawText, hasInputText } = extractMessageText(item);
+      if (!rawText) continue;
 
       const speaker = item.role === "user" ? "student" : "patient";
       const isFinal = item.status === "completed";
+
+      let text = rawText;
+      if (speaker === "student" && !hasInputText) {
+        const filtered = filterUserTranscript(rawText);
+        if (!filtered.accepted) {
+          if (isFinal) {
+            this.onTelemetryEvent?.({
+              type: "vad_false_trigger",
+              provider: this.provider,
+              message: rawText,
+              meta: { reason: filtered.reason ?? "filtered" },
+            });
+          }
+          continue;
+        }
+        text = filtered.text;
+      } else if (speaker === "patient") {
+        text = sanitizePatientOutput(rawText);
+        if (!text) continue;
+      }
 
       if (speaker === "patient") {
         this.recordFirstOutputLatency();

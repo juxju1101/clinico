@@ -1,8 +1,10 @@
 import type { ChatBubbleItem } from "@/components/ui/ChatTranscript";
 import type { LoadedProductionCase } from "@/lib/patient-engine-server";
+import type { SessionEvaluationResult } from "@/lib/session-evaluation";
 import type { EmotionState } from "@/types/patient";
 
 export type ChatSessionStatus = "in_progress" | "active" | "completed";
+export type SessionEvaluationStatus = "pending" | "completed" | "failed";
 
 export function isUnfinishedSessionStatus(status: ChatSessionStatus): boolean {
   return status === "in_progress" || status === "active";
@@ -46,6 +48,8 @@ export interface StoredChatSession {
   strengths?: string[];
   improvements?: string[];
   missedCriticalFacts?: string[];
+  evaluation?: SessionEvaluationResult;
+  evaluationStatus?: SessionEvaluationStatus;
 }
 
 const STORAGE_KEY = "avelios-chat-sessions-v1";
@@ -138,6 +142,94 @@ export const DEFAULT_CHAT_SESSIONS: StoredChatSession[] = [
       redFlagRecognitionPct: 94,
       nextStepManagementPct: 85,
     },
+    evaluationStatus: "completed",
+    evaluationSummary:
+      "Rapidly recognized acute coronary syndrome red flags including shoulder radiation and diaphoresis, and initiated immediate ECG and biomarker workup.",
+    strengths: [
+      "Targeted Red-Flag Screening",
+      "Clear Diagnostic & Management Next Steps",
+    ],
+    improvements: [
+      "Medication & Allergy Verification",
+      "Family Cardiovascular History",
+    ],
+    evaluation: {
+      overallScore: 88,
+      domainScores: {
+        historyTaking: 86,
+        redFlagScreening: 94,
+        clinicalReasoning: 85,
+        communication: 91,
+      },
+      summary:
+        "Rapidly recognized acute coronary syndrome red flags including shoulder radiation and diaphoresis, and initiated immediate ECG and biomarker workup.",
+      skillsDemonstrated: [
+        {
+          skill: "Targeted Red-Flag Screening",
+          evidence:
+            'Asked directly about radiation and cardiovascular risk factors: "Does the tightness spread to your arm or jaw, and do you smoke or take blood pressure medication?"',
+          domain: "redFlagScreening",
+        },
+        {
+          skill: "Clear Diagnostic & Management Next Steps",
+          evidence:
+            'Escalated promptly with a reassuring safety plan: "We are going to get an immediate ECG and blood tests to check your heart safely."',
+          domain: "clinicalReasoning",
+        },
+        {
+          skill: "Empathetic Patient Communication",
+          evidence:
+            'Acknowledged the patient\'s candor ("Thank you for telling me") while addressing his minimization calmly.',
+          domain: "communication",
+        },
+      ],
+      skillsToWorkOn: [
+        {
+          skill: "Medication & Allergy Verification",
+          recommendation:
+            "Confirm current prescription medications, aspirin tolerance, and drug allergies before administering acute therapy.",
+          priority: "medium",
+          domain: "historyTaking",
+        },
+        {
+          skill: "Symptom Onset & Exertional Characterization",
+          recommendation:
+            "Quantify exact onset time, pain severity (1–10), and whether symptoms worsen with exertion.",
+          priority: "low",
+          domain: "historyTaking",
+        },
+      ],
+      factCoverage: {
+        elicited: [
+          {
+            id: "seed-frank-rf-1",
+            label: "Left shoulder radiation with diaphoresis",
+            isRedFlag: true,
+          },
+          {
+            id: "seed-frank-rf-2",
+            label: "Substernal chest tightness",
+            isRedFlag: true,
+          },
+          {
+            id: "seed-frank-hx-1",
+            label: "Active 1 pack/day smoking history",
+            isRedFlag: false,
+          },
+        ],
+        missed: [
+          {
+            id: "seed-frank-med-1",
+            label: "Antihypertensive adherence and allergies",
+            isRedFlag: false,
+          },
+        ],
+        redFlagsElicited: 2,
+        redFlagsTotal: 2,
+      },
+      evaluatorModel: "gemini-3.5-flash-lite",
+      evaluatedAt: "2026-11-27T14:20:00.000Z",
+    },
     messages: [
       {
         id: "f1",
@@ -182,6 +274,83 @@ export const DEFAULT_CHAT_SESSIONS: StoredChatSession[] = [
       redFlagRecognitionPct: 84,
       nextStepManagementPct: 78,
     },
+    evaluationStatus: "completed",
+    evaluationSummary:
+      "Uncovered presyncope and weekend alcohol intake linked to palpitations; closing management and anticoagulation/stroke-risk screening could be expanded.",
+    strengths: [
+      "Targeted Red-Flag Screening",
+      "Social & Lifestyle History Elicitation",
+    ],
+    improvements: [
+      "Closing Summary & Management Plan",
+      "Medication & Allergy Verification",
+    ],
+    evaluation: {
+      overallScore: 82,
+      domainScores: {
+        historyTaking: 80,
+        redFlagScreening: 84,
+        clinicalReasoning: 78,
+        communication: 87,
+      },
+      summary:
+        "Uncovered presyncope and weekend alcohol intake linked to palpitations; closing management and anticoagulation/stroke-risk screening could be expanded.",
+      skillsDemonstrated: [
+        {
+          skill: "Targeted Red-Flag Screening",
+          evidence:
+            'Screened directly for hemodynamic instability: "Do you feel lightheaded during those episodes?"',
+          domain: "redFlagScreening",
+        },
+        {
+          skill: "Social & Lifestyle History Elicitation",
+          evidence:
+            'Identified holiday-heart trigger by asking about caffeine and alcohol intake ("how much coffee or wine do you typically have?").',
+          domain: "historyTaking",
+        },
+      ],
+      skillsToWorkOn: [
+        {
+          skill: "Closing Summary & Management Plan",
+          recommendation:
+            "Outline 12-lead ECG, ambulatory rhythm monitoring, and explicit return precautions for syncope or chest pain.",
+          priority: "high",
+          domain: "clinicalReasoning",
+        },
+        {
+          skill: "Medication & Allergy Verification",
+          recommendation:
+            "Review current medications, thyroid history, and stroke-risk factors before concluding.",
+          priority: "medium",
+          domain: "historyTaking",
+        },
+      ],
+      factCoverage: {
+        elicited: [
+          {
+            id: "seed-arthur-rf-1",
+            label: "Near-syncope on standing during palpitations",
+            isRedFlag: true,
+          },
+          {
+            id: "seed-arthur-hx-1",
+            label: "Weekend heavy wine intake (trigger)",
+            isRedFlag: false,
+          },
+        ],
+        missed: [
+          {
+            id: "seed-arthur-rf-2",
+            label: "Associated chest pain or dyspnea during episodes",
+            isRedFlag: true,
+          },
+        ],
+        redFlagsElicited: 1,
+        redFlagsTotal: 2,
+      },
+      evaluatorModel: "gemini-3.5-flash-lite",
+      evaluatedAt: "2026-11-26T16:45:00.000Z",
+    },
     messages: [
       {
         id: "a1",
@@ -220,6 +389,75 @@ export const DEFAULT_CHAT_SESSIONS: StoredChatSession[] = [
       questionStructurePct: 90,
       redFlagRecognitionPct: 88,
       nextStepManagementPct: 92,
+    },
+    evaluationStatus: "completed",
+    evaluationSummary:
+      "Warm, empathetic psychiatric interview using open-ended questioning to connect chronic insomnia, cognitive hyperarousal, and daytime fatigue.",
+    strengths: [
+      "Empathetic Patient Communication",
+      "Structured History Taking",
+    ],
+    improvements: [
+      "Explicit Safety & Suicidality Screening",
+      "Closing Summary & Management Plan",
+    ],
+    evaluation: {
+      overallScore: 91,
+      domainScores: {
+        historyTaking: 89,
+        redFlagScreening: 88,
+        clinicalReasoning: 92,
+        communication: 95,
+      },
+      summary:
+        "Warm, empathetic psychiatric interview using open-ended questioning to connect chronic insomnia, cognitive hyperarousal, and daytime fatigue.",
+      skillsDemonstrated: [
+        {
+          skill: "Empathetic Patient Communication",
+          evidence:
+            'Validated emotional burden immediately: "That sounds exhausting."',
+          domain: "communication",
+        },
+        {
+          skill: "Structured History Taking",
+          evidence:
+            'Explored both nocturnal rumination and functional daytime impact in an open-ended manner: "What tends to go through your mind at night, and how has this affected your energy or mood during the day?"',
+          domain: "historyTaking",
+        },
+      ],
+      skillsToWorkOn: [
+        {
+          skill: "Explicit Safety & Suicidality Screening",
+          recommendation:
+            "Document explicit screening for self-harm or suicidal ideation in patients presenting with persistent insomnia and mood strain.",
+          priority: "high",
+          domain: "redFlagScreening",
+        },
+      ],
+      factCoverage: {
+        elicited: [
+          {
+            id: "seed-clara-hx-1",
+            label: "Chronic sleep-onset/maintenance insomnia (3–4 hrs/night)",
+            isRedFlag: false,
+          },
+          {
+            id: "seed-clara-hx-2",
+            label: "Work-related rumination and daytime fatigue",
+            isRedFlag: false,
+          },
+          {
+            id: "seed-clara-rf-1",
+            label: "Maintained occupational functioning / no acute crisis",
+            isRedFlag: true,
+          },
+        ],
+        missed: [],
+        redFlagsElicited: 1,
+        redFlagsTotal: 1,
+      },
+      evaluatorModel: "gemini-3.5-flash-lite",
+      evaluatedAt: "2026-11-25T11:10:00.000Z",
     },
     messages: [
       {
@@ -322,6 +560,27 @@ function cloneSession(session: StoredChatSession): StoredChatSession {
     improvements: session.improvements ? [...session.improvements] : undefined,
     missedCriticalFacts: session.missedCriticalFacts
       ? [...session.missedCriticalFacts]
+      : undefined,
+    evaluation: session.evaluation
+      ? {
+          ...session.evaluation,
+          domainScores: { ...session.evaluation.domainScores },
+          skillsDemonstrated: session.evaluation.skillsDemonstrated.map((s) => ({
+            ...s,
+          })),
+          skillsToWorkOn: session.evaluation.skillsToWorkOn.map((s) => ({
+            ...s,
+          })),
+          factCoverage: {
+            ...session.evaluation.factCoverage,
+            elicited: session.evaluation.factCoverage.elicited.map((f) => ({
+              ...f,
+            })),
+            missed: session.evaluation.factCoverage.missed.map((f) => ({
+              ...f,
+            })),
+          },
+        }
       : undefined,
   };
 }
@@ -474,6 +733,8 @@ export function resetChatSession(id: string): StoredChatSession | undefined {
     strengths: undefined,
     improvements: undefined,
     missedCriticalFacts: undefined,
+    evaluation: undefined,
+    evaluationStatus: undefined,
   });
 
   const next = [reset, ...current.filter((s) => s.id !== id)];

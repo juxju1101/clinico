@@ -9,6 +9,7 @@ import {
   Clock,
   Flame,
   RotateCcw,
+  ShieldAlert,
   Target,
   Trash2,
   TrendingUp,
@@ -176,10 +177,10 @@ export function DesktopProfileView() {
           </ViewfinderFrame>
         </section>
 
-        {/* Row 2: 4 Fixed StatCards in a single unified row (details open in right drawer) */}
+        {/* Row 2: 5 Fixed StatCards in a single unified row (details open in right drawer) */}
         <section
           aria-label="Clinical performance metrics"
-          className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
+          className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
         >
           <StatCard
             label="Overall Clinical Score"
@@ -191,6 +192,15 @@ export function DesktopProfileView() {
               setActiveDrawer((prev) => (prev === "score" ? null : "score"))
             }
             actionLabel="Open overall clinical score breakdown"
+          />
+
+          <StatCard
+            label="Red-Flag Detection"
+            value={stats.redFlagDetectionRatePct}
+            unit="%"
+            icon={
+              <ShieldAlert className="h-4 w-4 text-[var(--accent-primary)]" />
+            }
           />
 
           <StatCard
@@ -222,6 +232,109 @@ export function DesktopProfileView() {
             unit="min"
             icon={<Clock className="h-4 w-4 text-[var(--accent-secondary)]" />}
           />
+        </section>
+
+        {/* Row 2b: Aggregated Strengths (Skills You Have) vs Focus Areas (Skills to Work On) */}
+        <section
+          aria-label="Recurring clinical strengths and focus areas"
+          className="grid grid-cols-1 gap-4 lg:grid-cols-2"
+        >
+          <ViewfinderFrame className="flex flex-col border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+            <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 className="h-4 w-4 text-[var(--accent-primary)]" />
+                <h2 className="text-base font-semibold tracking-[-0.03em] text-[var(--text-primary)]">
+                  Strengths — Skills You Have
+                </h2>
+              </div>
+              <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-2.5 py-0.5 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+                {stats.topStrengths.length} recurring
+              </span>
+            </div>
+
+            <div className="flex-1 divide-y divide-[var(--border-hairline)] px-5 py-2">
+              {stats.topStrengths.length === 0 ? (
+                <p className="py-4 text-xs text-[var(--text-muted)]">
+                  Complete consultations to track recurring clinical strengths.
+                </p>
+              ) : (
+                stats.topStrengths.map((item) => (
+                  <div key={item.skill} className="space-y-1 py-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[13px] font-medium text-[var(--text-primary)]">
+                        {item.skill}
+                      </span>
+                      <span className="rounded-none border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-2 py-0.5 font-mono text-[10px] tabular-nums text-[var(--accent-primary)]">
+                        ×{item.count}
+                      </span>
+                    </div>
+                    {item.latestEvidence && (
+                      <p className="line-clamp-2 text-xs leading-relaxed text-[var(--text-secondary)]">
+                        {item.latestEvidence}
+                      </p>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </ViewfinderFrame>
+
+          <ViewfinderFrame className="flex flex-col border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+            <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
+              <div className="flex items-center gap-2.5">
+                <ShieldAlert className="h-4 w-4 text-[var(--accent-secondary)]" />
+                <h2 className="text-base font-semibold tracking-[-0.03em] text-[var(--text-primary)]">
+                  Focus Areas — Skills to Work On
+                </h2>
+              </div>
+              <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-2.5 py-0.5 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+                {stats.topFocusAreas.length} active
+              </span>
+            </div>
+
+            <div className="flex-1 divide-y divide-[var(--border-hairline)] px-5 py-2">
+              {stats.topFocusAreas.length === 0 ? (
+                <p className="py-4 text-xs text-[var(--text-muted)]">
+                  Complete consultations to surface targeted areas for
+                  improvement.
+                </p>
+              ) : (
+                stats.topFocusAreas.map((item) => (
+                  <div key={item.skill} className="space-y-1 py-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[13px] font-medium text-[var(--text-primary)]">
+                        {item.skill}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {item.priority && (
+                          <span
+                            className={cn(
+                              "rounded-none border px-1.5 py-0.5 font-mono text-[10px] uppercase",
+                              item.priority === "high"
+                                ? "border-rose-500/50 text-rose-400"
+                                : item.priority === "medium"
+                                  ? "border-[var(--accent-secondary)]/50 text-[var(--accent-secondary)]"
+                                  : "border-[var(--border-hairline)] text-[var(--text-muted)]"
+                            )}
+                          >
+                            {item.priority}
+                          </span>
+                        )}
+                        <span className="rounded-none border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-2 py-0.5 font-mono text-[10px] tabular-nums text-[var(--text-muted)]">
+                          ×{item.count}
+                        </span>
+                      </div>
+                    </div>
+                    {item.recommendation && (
+                      <p className="line-clamp-2 text-xs leading-relaxed text-[var(--text-secondary)]">
+                        {item.recommendation}
+                      </p>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </ViewfinderFrame>
         </section>
 
         {/* Row 3: Specialty Breakdown (Left 5/12) + Activity Calendar (Right 7/12) */}

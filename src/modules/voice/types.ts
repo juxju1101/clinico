@@ -5,6 +5,7 @@ import type {
   NoiseCalibrationProfile,
 } from "./noiseCalibration";
 import type { VoiceTelemetryEvent } from "./telemetry";
+import { STRICT_PATIENT_VOICE_DIRECTIVES } from "./outputSanitizer";
 
 export type VoiceProvider = "gemini" | "openai";
 export type VoiceProviderPreference = VoiceProvider | "auto";
@@ -185,14 +186,25 @@ export function voiceEmotionToAvatarEmotion(emotion: VoiceEmotion): EmotionState
   return emotion;
 }
 
-export function enrichSystemPromptWithEmotionTool(systemPrompt: string): string {
+export function enrichSystemPromptWithVoiceDirectives(
+  systemPrompt: string
+): string {
   const trimmed = systemPrompt.trim();
-  if (trimmed.includes(SET_EMOTION_TOOL_NAME)) {
+  if (trimmed.includes("Strict language rule:")) {
     return trimmed;
   }
 
+  return [trimmed, "", STRICT_PATIENT_VOICE_DIRECTIVES].join("\n");
+}
+
+export function enrichSystemPromptWithEmotionTool(systemPrompt: string): string {
+  const withDirectives = enrichSystemPromptWithVoiceDirectives(systemPrompt);
+  if (withDirectives.includes(SET_EMOTION_TOOL_NAME)) {
+    return withDirectives;
+  }
+
   return [
-    trimmed,
+    withDirectives,
     "",
     `Emotional expression tool: whenever your emotional state shifts during the conversation, call the \`${SET_EMOTION_TOOL_NAME}\` function at most once per turn with one of (${VOICE_EMOTIONS.join(", ")}) and a brief reason, then continue speaking in character naturally.`,
   ].join("\n");

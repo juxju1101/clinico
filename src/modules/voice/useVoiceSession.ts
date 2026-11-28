@@ -11,6 +11,7 @@ import {
 } from "./audioIO";
 import {
   AcousticEchoGuard,
+  CALIBRATION_UPDATED_EVENT,
   DEFAULT_CALIBRATION_PROFILE,
   calibrateNoiseFloor,
   clearCalibrationProfile,
@@ -19,6 +20,8 @@ import {
   type NoiseCalibrationProfile,
   type NoiseMeterSnapshot,
 } from "./noiseCalibration";
+import { sanitizePatientOutput } from "./outputSanitizer";
+import { filterUserTranscript } from "./transcriptFilter";
 import {
   VoiceTelemetryCollector,
   type VoiceTelemetryEvent,
@@ -748,8 +751,31 @@ export function useVoiceSession(
         noiseMonitorRef.current?.updateProfile(saved);
       }
     });
+    const handleCalibrationUpdated = (event: Event) => {
+      const updated = (event as CustomEvent<NoiseCalibrationProfile>).detail;
+      if (updated && typeof updated.vadThresholdRms === "number") {
+        setCalibrationProfile(updated);
+        echoGuardRef.current.updateProfile(updated);
+        echoGuardRef.current.reset();
+        noiseMonitorRef.current?.updateProfile(updated);
+      }
+    };
+
+    if (typeof window !== "undefined") {
+      window.addEventListener(
+        CALIBRATION_UPDATED_EVENT,
+        handleCalibrationUpdated
+      );
+    }
+
     return () => {
       cancelled = true;
+      if (typeof window !== "undefined") {
+        window.removeEventListener(
+          CALIBRATION_UPDATED_EVENT,
+          handleCalibrationUpdated
+        );
+      }
     };
   }, [noiseProfile]);
 
@@ -876,37 +902,57 @@ export function useVoiceSession(
           callbacksRef.current.onFailover?.(nextProvider, reason);
         },
         onTranscript: (evt) => {
-          if (isPlaceholderTranscriptText(evt.text)) {
+          let normalizedText = evt.text;
+          if (evt.speaker === "student" && evt.source === "voice") {
+            const filtered = filterUserTranscript(evt.text);
+            if (!filtered.accepted) {
+              if (evt.isFinal) {
+                setTranscript((prev) => prev.filter((item) => item.id !== evt.id));
+              }
+              return;
+            }
+            normalizedText = filtered.text;
+          } else if (evt.speaker === "patient") {
+            normalizedText = sanitizePatientOutput(evt.text);
+          }
+
+          if (isPlaceholderTranscriptText(normalizedText)) {
             if (evt.isFinal) {
               setTranscript((prev) => prev.filter((item) => item.id !== evt.id));
             }
             return;
           }
-          if (evt.speaker === "student") {
+
+          const normalizedEvent: VoiceTranscriptEvent =
+            normalizedText === evt.text
+              ? evt
+              : { ...evt, text: normalizedText };
+
+          if (normalizedEvent.speaker === "student") {
             clearSilenceNudgeTimer();
             nudgedThisTurnRef.current = false;
           }
           setTranscript((prev) => {
-            const idx = prev.findIndex((item) => item.id === evt.id);
+            const idx = prev.findIndex((item) => item.id === normalizedEvent.id);
             if (idx === -1) {
-              return [...prev, evt];
+              return [...prev, normalizedEvent];
             }
             const next = [...prev];
-            next[idx] = evt;
+            next[idx] = normalizedEvent;
             return next;
           });
 
-          callbacksRef.current.onTranscript?.(evt);
+          callbacksRef.current.onTranscript?.(normalizedEvent);
           callbacksRef.current.eventBus?.emit({
             type: "TRANSCRIPT_UPDATE",
             sessionId: callbacksRef.current.sessionId,
-            timestamp: evt.timestamp,
+            timestamp: normalizedEvent.timestamp,
             payload: {
-              id: evt.id,
-              speaker: evt.speaker,
-              text: evt.text,
-              isFinal: evt.isFinal,
-              source: evt.source,
+              id: normalizedEvent.id,
+              speaker: normalizedEvent.speaker,
+              text: normalizedEvent.text,
+              isFinal: normalizedEvent.isFinal,
+              source: normalizedEvent.source,
             },
           });
         },

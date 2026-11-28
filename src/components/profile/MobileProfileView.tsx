@@ -11,6 +11,7 @@ import {
   Clock,
   Flame,
   RotateCcw,
+  ShieldAlert,
   Target,
   Trash2,
   X,
@@ -181,6 +182,96 @@ export function MobileProfileView() {
             }
           />
         </div>
+
+        <StatCard
+          label="Red-Flag Detection Rate"
+          value={stats.redFlagDetectionRatePct}
+          unit="%"
+          icon={
+            <ShieldAlert className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+          }
+        />
+
+        {/* Strengths & Focus Areas */}
+        <CollapsiblePanel
+          defaultOpen
+          eyebrow="Skills Telemetry"
+          title="Strengths — Skills You Have"
+          badge={
+            <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
+              {stats.topStrengths.length}
+            </span>
+          }
+        >
+          {stats.topStrengths.length === 0 ? (
+            <p className="text-xs text-[var(--text-muted)]">
+              Complete consultations to track recurring clinical strengths.
+            </p>
+          ) : (
+            <div className="divide-y divide-[var(--border-hairline)]">
+              {stats.topStrengths.map((item) => (
+                <div
+                  key={item.skill}
+                  className="space-y-1 py-2.5 first:pt-0 last:pb-0"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-[var(--text-primary)]">
+                      {item.skill}
+                    </span>
+                    <span className="font-mono text-[10px] tabular-nums text-[var(--accent-primary)]">
+                      ×{item.count}
+                    </span>
+                  </div>
+                  {item.latestEvidence && (
+                    <p className="line-clamp-2 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                      {item.latestEvidence}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </CollapsiblePanel>
+
+        <CollapsiblePanel
+          defaultOpen
+          eyebrow="Skills Telemetry"
+          title="Focus Areas — Skills to Work On"
+          badge={
+            <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
+              {stats.topFocusAreas.length}
+            </span>
+          }
+        >
+          {stats.topFocusAreas.length === 0 ? (
+            <p className="text-xs text-[var(--text-muted)]">
+              Complete consultations to surface targeted focus areas.
+            </p>
+          ) : (
+            <div className="divide-y divide-[var(--border-hairline)]">
+              {stats.topFocusAreas.map((item) => (
+                <div
+                  key={item.skill}
+                  className="space-y-1 py-2.5 first:pt-0 last:pb-0"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-[var(--text-primary)]">
+                      {item.skill}
+                    </span>
+                    <span className="font-mono text-[10px] tabular-nums text-[var(--text-muted)]">
+                      ×{item.count}
+                    </span>
+                  </div>
+                  {item.recommendation && (
+                    <p className="line-clamp-2 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                      {item.recommendation}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </CollapsiblePanel>
 
         {/* Specialty Breakdown */}
         <CollapsiblePanel
