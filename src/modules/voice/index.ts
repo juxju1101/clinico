@@ -23,10 +23,13 @@ export {
 export {
   AcousticEchoGuard,
   CALIBRATION_STORAGE_KEY,
+  CALIBRATION_UPDATED_EVENT,
   DEFAULT_CALIBRATION_PROFILE,
   DEFAULT_CALIBRATION_DURATION_MS,
   DEFAULT_ECHO_GUARD_SUSTAIN_MS,
+  DEFAULT_TRANSIENT_SPIKE_SUSTAIN_MS,
   buildCalibrationProfileFromSamples,
+  calibrateAmbientMic,
   calibrateNoiseFloor,
   classifyNoiseEnvironment,
   clearCalibrationProfile,
@@ -45,6 +48,17 @@ export {
   type NoiseSampleFrame,
   type SpectralFloorBands,
 } from "./noiseCalibration";
+export {
+  STRICT_PATIENT_VOICE_DIRECTIVES,
+  containsDisallowedDisclaimer,
+  sanitizePatientOutput,
+} from "./outputSanitizer";
+export {
+  filterUserTranscript,
+  isValidEnglishUserTranscript,
+  type TranscriptFilterResult,
+  type TranscriptRejectionReason,
+} from "./transcriptFilter";
 export { createVoiceAdapter } from "./factory";
 export { GeminiLiveAdapter } from "./geminiAdapter";
 export { OpenAIRealtimeAdapter } from "./openaiAdapter";
@@ -57,6 +71,7 @@ export {
   VOICE_EMOTIONS,
   enrichSystemPromptWithEmotionTool,
   enrichSystemPromptWithHistory,
+  enrichSystemPromptWithVoiceDirectives,
   isPlaceholderTranscriptText,
   isVoiceEmotion,
   resolveGeminiVoiceName,

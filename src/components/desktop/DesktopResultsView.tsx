@@ -2,10 +2,19 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, RotateCcw } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  Cpu,
+  RefreshCw,
+  RotateCcw,
+  ShieldAlert,
+} from "lucide-react";
 import { useResultSession } from "@/hooks/useResultSession";
 import { cn } from "@/lib/utils";
 import {
+  Button,
   ChatTranscript,
   DesktopFrame,
   DesktopHeader,
@@ -17,8 +26,32 @@ import {
   buttonVariants,
 } from "@/components/ui";
 
+function formatDomainLabel(domain?: string): string | null {
+  switch (domain) {
+    case "historyTaking":
+      return "History";
+    case "redFlagScreening":
+      return "Red Flags";
+    case "clinicalReasoning":
+      return "Reasoning";
+    case "communication":
+      return "Communication";
+    default:
+      return domain ?? null;
+  }
+}
+
 export function DesktopResultsView() {
-  const { session, metrics, tier, redoHref } = useResultSession();
+  const {
+    session,
+    metrics,
+    tier,
+    redoHref,
+    evaluation,
+    isEvaluating,
+    evaluationError,
+    reEvaluate,
+  } = useResultSession();
 
   const anamnesisFacts = useMemo(
     () => (session?.patientCase?.facts ?? []).filter((f) => !f.onFile),
@@ -76,6 +109,8 @@ export function DesktopResultsView() {
   const durationMinutes = Math.floor(session.elapsedSeconds / 60);
   const durationSeconds = session.elapsedSeconds % 60;
   const formattedDuration = `${String(durationMinutes).padStart(2, "0")}:${String(durationSeconds).padStart(2, "0")}`;
+  const overallScore = evaluation?.overallScore ?? metrics.overallPct;
+  const factCoverage = evaluation?.factCoverage;
 
   return (
     <DesktopFrame label="Consultation results summary">
@@ -87,7 +122,7 @@ export function DesktopResultsView() {
         right={<TimerBadge seconds={session.elapsedSeconds} />}
       />
 
-      <main className="flex w-full flex-1 flex-col gap-14 px-6 py-12 sm:px-8 lg:px-12 lg:py-16">
+      <main className="flex w-full flex-1 flex-col gap-12 px-6 py-10 sm:px-8 lg:px-12 lg:py-14">
         {/* Editorial Header */}
         <header className="flex flex-col justify-between gap-6 border-b border-[var(--border-hairline)] pb-8 lg:flex-row lg:items-end">
           <div className="space-y-3">
@@ -99,6 +134,15 @@ export function DesktopResultsView() {
               <span className="text-[var(--text-muted)]">
                 {session.roleName} · Lv.{session.difficulty}
               </span>
+              {evaluation && (
+                <span
+                  title="Semantic evaluation engine"
+                  className="inline-flex items-center gap-1.5 rounded-none border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-2 py-0.5 font-mono text-[10px] tracking-[0.08em] text-[var(--text-muted)]"
+                >
+                  <Cpu className="h-3 w-3 text-[var(--accent-secondary)]" />
+                  {evaluation.evaluatorModel}
+                </span>
+              )}
             </div>
 
             <h1 className="text-4xl font-semibold leading-[1.05] tracking-[-0.03em] text-[var(--text-primary)] lg:text-5xl">
@@ -106,11 +150,25 @@ export function DesktopResultsView() {
             </h1>
 
             <p className="max-w-2xl text-sm leading-relaxed text-[var(--text-secondary)]">
-              {tier.subtitle}
+              {evaluation?.summary ?? session.evaluationSummary ?? tier.subtitle}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 lg:shrink-0">
+            <Button
+              variant="outline"
+              size="lg"
+              disabled={isEvaluating}
+              onClick={() => void reEvaluate()}
+            >
+              <RefreshCw
+                className={cn(
+                  "h-4 w-4 text-[var(--text-secondary)]",
+                  isEvaluating && "animate-spin"
+                )}
+              />
+              {isEvaluating ? "Evaluating…" : "Re-evaluate"}
+            </Button>
             <Link
               href={redoHref}
               className={buttonVariants({
@@ -134,6 +192,46 @@ export function DesktopResultsView() {
           </div>
         </header>
 
+        {/* LiDAR Semantic Evaluation Loading / Error State */}
+        {isEvaluating && (
+          <ViewfinderFrame className="relative overflow-hidden border border-[var(--accent-primary)]/40 bg-[var(--bg-surface-elevated)] px-6 py-4">
+            <LidarDotMatrix variant="grid" />
+            <div className="relative z-10 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <RefreshCw className="h-4 w-4 animate-spin text-[var(--accent-primary)]" />
+                <div>
+                  <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--accent-primary)]">
+                    Semantic Evaluation Active
+                  </div>
+                  <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                    Scoring consultation transcript against ground-truth clinical
+                    findings, red flags, and communication rubric…
+                  </p>
+                </div>
+              </div>
+              <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                Scanning
+              </span>
+            </div>
+          </ViewfinderFrame>
+        )}
+
+        {evaluationError && !isEvaluating && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-none border border-rose-500/40 bg-[var(--bg-surface-elevated)] px-5 py-3.5 text-xs text-[var(--text-secondary)]">
+            <div className="flex items-center gap-2.5">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
+              <span>Semantic evaluation note: {evaluationError}</span>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void reEvaluate()}
+            >
+              Retry evaluation
+            </Button>
+          </div>
+        )}
+
         {/* Hero Telemetry Strip */}
         <section aria-label="Consultation telemetry summary">
           <ViewfinderFrame className="relative overflow-hidden bg-[var(--bg-canvas)] px-8 py-8 lg:px-10 lg:py-10">
@@ -146,7 +244,7 @@ export function DesktopResultsView() {
                 </div>
                 <div className="mt-3 flex items-baseline gap-1.5">
                   <span className="text-[52px] font-semibold leading-[1.05] tracking-[-0.03em] tabular-nums text-[var(--text-primary)] xl:text-[64px]">
-                    {metrics.overallPct}
+                    {overallScore}
                   </span>
                   <span className="text-base font-normal text-[var(--text-muted)]">
                     %
@@ -170,20 +268,41 @@ export function DesktopResultsView() {
 
               <div className="pr-6 pt-6 lg:pl-6 lg:pt-0">
                 <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                  Difficulty
+                  Red Flags
                 </div>
                 <div className="mt-3 flex items-baseline gap-1.5">
                   <span className="text-[52px] font-semibold leading-[1.05] tracking-[-0.03em] tabular-nums text-[var(--text-primary)] xl:text-[64px]">
-                    Lv.{session.difficulty}
+                    {factCoverage && factCoverage.redFlagsTotal > 0
+                      ? `${factCoverage.redFlagsElicited}/${factCoverage.redFlagsTotal}`
+                      : `${evaluation?.domainScores.redFlagScreening ?? metrics.redFlagRecognitionPct}%`}
                   </span>
                   <span className="text-base font-normal text-[var(--text-muted)]">
-                    /10
+                    {factCoverage && factCoverage.redFlagsTotal > 0
+                      ? "caught"
+                      : "score"}
                   </span>
                 </div>
               </div>
 
               <div className="pl-6 pt-6 lg:pt-0">
-                {anamnesisFacts.length > 0 ? (
+                {factCoverage &&
+                factCoverage.elicited.length + factCoverage.missed.length > 0 ? (
+                  <>
+                    <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                      Fact Coverage
+                    </div>
+                    <div className="mt-3 flex items-baseline gap-1.5">
+                      <span className="text-[52px] font-semibold leading-[1.05] tracking-[-0.03em] tabular-nums text-[var(--text-primary)] xl:text-[64px]">
+                        {factCoverage.elicited.length}/
+                        {factCoverage.elicited.length +
+                          factCoverage.missed.length}
+                      </span>
+                      <span className="text-base font-normal text-[var(--text-muted)]">
+                        facts
+                      </span>
+                    </div>
+                  </>
+                ) : anamnesisFacts.length > 0 ? (
                   <>
                     <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
                       Findings
@@ -217,17 +336,121 @@ export function DesktopResultsView() {
           </ViewfinderFrame>
         </section>
 
-        {/* Asymmetric 40% / 60% Split: Competency Spec-Rows (Left) + Sharp Session Review Readout (Right) */}
+        {/* Demonstrated Skills vs Skills to Work On (2 Scannable LiDAR Cards) */}
+        {evaluation && (
+          <section
+            aria-label="Semantic skills feedback"
+            className="grid grid-cols-1 gap-5 lg:grid-cols-2"
+          >
+            {/* Card 1: Demonstrated Skills */}
+            <ViewfinderFrame className="flex flex-col border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+              <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-6 py-4">
+                <div className="flex items-center gap-2.5">
+                  <CheckCircle2 className="h-4 w-4 text-[var(--accent-primary)]" />
+                  <h2 className="text-base font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+                    Demonstrated Skills
+                  </h2>
+                </div>
+                <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
+                  {evaluation.skillsDemonstrated.length} observed
+                </span>
+              </div>
+
+              <div className="flex-1 divide-y divide-[var(--border-hairline)] px-6 py-2">
+                {evaluation.skillsDemonstrated.length === 0 ? (
+                  <p className="py-5 text-[13px] leading-relaxed text-[var(--text-muted)]">
+                    No concrete clinical skills were demonstrated in this
+                    transcript yet. Try asking structured HPI and red-flag
+                    questions.
+                  </p>
+                ) : (
+                  evaluation.skillsDemonstrated.map((item, idx) => {
+                    const domainTag = formatDomainLabel(item.domain);
+                    return (
+                      <div key={`${item.skill}-${idx}`} className="space-y-1.5 py-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[13px] font-medium text-[var(--text-primary)]">
+                            {item.skill}
+                          </span>
+                          {domainTag && (
+                            <span className="rounded-none border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--accent-primary)]">
+                              {domainTag}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                          {item.evidence}
+                        </p>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </ViewfinderFrame>
+
+            {/* Card 2: Skills to Work On */}
+            <ViewfinderFrame className="flex flex-col border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+              <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-6 py-4">
+                <div className="flex items-center gap-2.5">
+                  <ShieldAlert className="h-4 w-4 text-[var(--accent-secondary)]" />
+                  <h2 className="text-base font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+                    Skills to Work On
+                  </h2>
+                </div>
+                <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
+                  {evaluation.skillsToWorkOn.length} focus
+                </span>
+              </div>
+
+              <div className="flex-1 divide-y divide-[var(--border-hairline)] px-6 py-2">
+                {evaluation.skillsToWorkOn.length === 0 ? (
+                  <p className="py-5 text-[13px] leading-relaxed text-[var(--text-muted)]">
+                    No major clinical gaps identified in this consultation.
+                  </p>
+                ) : (
+                  evaluation.skillsToWorkOn.map((item, idx) => (
+                    <div key={`${item.skill}-${idx}`} className="space-y-1.5 py-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[13px] font-medium text-[var(--text-primary)]">
+                          {item.skill}
+                        </span>
+                        {item.priority && (
+                          <span
+                            className={cn(
+                              "rounded-none border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em]",
+                              item.priority === "high"
+                                ? "border-rose-500/50 text-rose-400"
+                                : item.priority === "medium"
+                                  ? "border-[var(--accent-secondary)]/50 text-[var(--accent-secondary)]"
+                                  : "border-[var(--border-hairline)] text-[var(--text-muted)]"
+                            )}
+                          >
+                            {item.priority}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                        {item.recommendation}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </div>
+            </ViewfinderFrame>
+          </section>
+        )}
+
+        {/* Asymmetric 40% / 60% Split: 4-Domain Competencies & Coverage (Left) + Sharp Session Review Readout (Right) */}
         <section
           aria-label="Clinical competency breakdown and session review"
           className="grid grid-cols-1 gap-12 lg:grid-cols-12"
         >
-          {/* Left (40%): Frameless 5-Dimension Clinical Competency Spec-Rows */}
+          {/* Left (40%): Domain Scores + Fact & Red-Flag Coverage */}
           <div className="space-y-8 lg:col-span-5">
             <div>
               <div className="flex items-baseline justify-between border-b border-[var(--border-hairline)] pb-3">
                 <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                  01 / Clinical Competencies
+                  01 / Clinical Domains
                 </span>
                 <Link
                   href="/profile"
@@ -240,87 +463,118 @@ export function DesktopResultsView() {
               <div className="divide-y divide-[var(--border-hairline)] border-b border-[var(--border-hairline)]">
                 <div className="py-4">
                   <ProgressBar
-                    label="History Completeness"
-                    percentage={metrics.historyCompletenessPct}
+                    label="History Taking"
+                    percentage={
+                      evaluation?.domainScores.historyTaking ??
+                      metrics.historyCompletenessPct
+                    }
                   />
                 </div>
                 <div className="py-4">
                   <ProgressBar
-                    label="Rapport & Empathy"
-                    percentage={metrics.rapportEmpathyPct}
+                    label="Red-Flag Screening"
+                    percentage={
+                      evaluation?.domainScores.redFlagScreening ??
+                      metrics.redFlagRecognitionPct
+                    }
                   />
                 </div>
                 <div className="py-4">
                   <ProgressBar
-                    label="Question Structure"
-                    percentage={metrics.questionStructurePct}
+                    label="Clinical Reasoning"
+                    percentage={
+                      evaluation?.domainScores.clinicalReasoning ??
+                      metrics.nextStepManagementPct
+                    }
                     tone="secondary"
                   />
                 </div>
                 <div className="py-4">
                   <ProgressBar
-                    label="Red Flag Recognition"
-                    percentage={metrics.redFlagRecognitionPct}
-                  />
-                </div>
-                <div className="py-4">
-                  <ProgressBar
-                    label="Next-Step Management"
-                    percentage={metrics.nextStepManagementPct}
-                    tone="secondary"
+                    label="Communication"
+                    percentage={
+                      evaluation?.domainScores.communication ??
+                      metrics.rapportEmpathyPct
+                    }
                   />
                 </div>
               </div>
             </div>
 
-            {session.evaluationSummary && (
-              <div className="space-y-3 border-b border-[var(--border-hairline)] pb-6">
-                <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                  02 / Assessment Note
-                </div>
-                <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                  {session.evaluationSummary}
-                </p>
-              </div>
-            )}
+            {factCoverage &&
+              (factCoverage.elicited.length > 0 ||
+                factCoverage.missed.length > 0) && (
+                <div className="space-y-4 border-b border-[var(--border-hairline)] pb-6">
+                  <div className="flex items-baseline justify-between">
+                    <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                      02 / Fact & Red-Flag Coverage
+                    </span>
+                    <span className="font-mono text-xs tabular-nums text-[var(--text-secondary)]">
+                      {factCoverage.redFlagsElicited}/
+                      {factCoverage.redFlagsTotal} red flags
+                    </span>
+                  </div>
 
-            {session.strengths && session.strengths.length > 0 && (
-              <div className="space-y-2.5 border-b border-[var(--border-hairline)] pb-6">
-                <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                  Observed Strengths
-                </div>
-                <ul className="space-y-1.5">
-                  {session.strengths.map((item) => (
-                    <li
-                      key={item}
-                      className="flex items-start gap-2.5 text-[13px] leading-relaxed text-[var(--text-secondary)]"
-                    >
-                      <span className="mt-2 h-[4px] w-[4px] shrink-0 rounded-full bg-[var(--accent-primary)]" />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+                  {factCoverage.elicited.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="font-mono text-[11px] uppercase tracking-[0.1em] text-[var(--accent-primary)]">
+                        Elicited ({factCoverage.elicited.length})
+                      </div>
+                      <ul className="space-y-1.5">
+                        {factCoverage.elicited.map((item, idx) => (
+                          <li
+                            key={`${item.id ?? item.label}-${idx}`}
+                            className="flex items-start gap-2 text-xs leading-relaxed text-[var(--text-secondary)]"
+                          >
+                            <span className="mt-1.5 h-[4px] w-[4px] shrink-0 rounded-full bg-[var(--accent-primary)]" />
+                            <span>
+                              {item.label}
+                              {item.isRedFlag && (
+                                <span className="ml-1.5 font-mono text-[10px] uppercase text-[var(--accent-primary)]">
+                                  [Red Flag]
+                                </span>
+                              )}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
 
-            {session.improvements && session.improvements.length > 0 && (
-              <div className="space-y-2.5 border-b border-[var(--border-hairline)] pb-6">
-                <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                  Focus Areas
+                  {factCoverage.missed.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="font-mono text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                        Missed ({factCoverage.missed.length})
+                      </div>
+                      <ul className="space-y-1.5">
+                        {factCoverage.missed.map((item, idx) => (
+                          <li
+                            key={`${item.id ?? item.label}-${idx}`}
+                            className="flex items-start gap-2 text-xs leading-relaxed text-[var(--text-secondary)]"
+                          >
+                            <span
+                              className={cn(
+                                "mt-1.5 h-[4px] w-[4px] shrink-0 rounded-full",
+                                item.isRedFlag
+                                  ? "bg-rose-400"
+                                  : "bg-[var(--dot-subtle)]"
+                              )}
+                            />
+                            <span>
+                              {item.label}
+                              {item.isRedFlag && (
+                                <span className="ml-1.5 font-mono text-[10px] uppercase text-rose-400">
+                                  [Red Flag]
+                                </span>
+                              )}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </div>
-                <ul className="space-y-1.5">
-                  {session.improvements.map((item) => (
-                    <li
-                      key={item}
-                      className="flex items-start gap-2.5 text-[13px] leading-relaxed text-[var(--text-secondary)]"
-                    >
-                      <span className="mt-2 h-[4px] w-[4px] shrink-0 rounded-full bg-[var(--dot-subtle)]" />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+              )}
           </div>
 
           {/* Right (60%): Sharp 0px Session Review Readout */}

@@ -120,50 +120,6 @@ function voiceEmotionToEmotionState(
   }
 }
 
-interface EvaluateApiResponse {
-  feedback?: {
-    overallScore?: number;
-    summary?: string;
-    strengths?: string[];
-    improvements?: string[];
-    missedCriticalFacts?: string[];
-    skillBreakdown?: Array<{
-      dimension:
-        | "rapport_empathy"
-        | "history_completeness"
-        | "question_structure"
-        | "red_flag_recognition"
-        | "next_step_management";
-      score: number;
-    }>;
-  };
-}
-
-function mapEvaluateFeedbackToMetrics(
-  feedback: NonNullable<EvaluateApiResponse["feedback"]>,
-  fallback: SessionPerformanceMetrics
-): SessionPerformanceMetrics {
-  const byDim = new Map(
-    (feedback.skillBreakdown ?? []).map((item) => [item.dimension, item.score])
-  );
-  return {
-    overallPct:
-      typeof feedback.overallScore === "number"
-        ? feedback.overallScore
-        : fallback.overallPct,
-    historyCompletenessPct:
-      byDim.get("history_completeness") ?? fallback.historyCompletenessPct,
-    rapportEmpathyPct:
-      byDim.get("rapport_empathy") ?? fallback.rapportEmpathyPct,
-    questionStructurePct:
-      byDim.get("question_structure") ?? fallback.questionStructurePct,
-    redFlagRecognitionPct:
-      byDim.get("red_flag_recognition") ?? fallback.redFlagRecognitionPct,
-    nextStepManagementPct:
-      byDim.get("next_step_management") ?? fallback.nextStepManagementPct,
-  };
-}
-
 const emptySubscribe = () => () => {};
 
 export function usePatientConsultation() {
@@ -416,13 +372,20 @@ export function usePatientConsultation() {
   const evaluationExtrasRef = useRef<
     Pick<
       StoredChatSession,
-      "evaluationSummary" | "strengths" | "improvements" | "missedCriticalFacts"
+      | "evaluationSummary"
+      | "strengths"
+      | "improvements"
+      | "missedCriticalFacts"
+      | "evaluation"
+      | "evaluationStatus"
     >
   >({
     evaluationSummary: storedSession?.evaluationSummary,
     strengths: storedSession?.strengths,
     improvements: storedSession?.improvements,
     missedCriticalFacts: storedSession?.missedCriticalFacts,
+    evaluation: storedSession?.evaluation,
+    evaluationStatus: storedSession?.evaluationStatus,
   });
   const processedTurnIdsRef = useRef<Set<string>>(new Set());
   const wasSpeakingRef = useRef(false);
@@ -438,18 +401,23 @@ export function usePatientConsultation() {
       metricsRef.current = storedSession.metrics;
     }
     if (
-      storedSession?.evaluationSummary &&
-      !evaluationExtrasRef.current.evaluationSummary
+      (storedSession?.evaluationSummary || storedSession?.evaluation) &&
+      !evaluationExtrasRef.current.evaluationSummary &&
+      !evaluationExtrasRef.current.evaluation
     ) {
       evaluationExtrasRef.current = {
         evaluationSummary: storedSession.evaluationSummary,
         strengths: storedSession.strengths,
         improvements: storedSession.improvements,
         missedCriticalFacts: storedSession.missedCriticalFacts,
+        evaluation: storedSession.evaluation,
+        evaluationStatus: storedSession.evaluationStatus,
       };
     }
   }, [
     storedSession?.completedAt,
+    storedSession?.evaluation,
+    storedSession?.evaluationStatus,
     storedSession?.evaluationSummary,
     storedSession?.improvements,
     storedSession?.metrics,
@@ -1206,45 +1174,19 @@ export function usePatientConsultation() {
       avgLatencyMs: clinicalSession.latencyMs ?? undefined,
     };
 
-    let metrics = resolveSessionMetrics(baseSession);
-    let evaluationExtras: Pick<
+    const metrics = resolveSessionMetrics(baseSession);
+    const evaluationExtras: Pick<
       StoredChatSession,
-      "evaluationSummary" | "strengths" | "improvements" | "missedCriticalFacts"
-    > = {};
-
-    const evalCaseId = activeCase?.caseId ?? storedSession?.caseId;
-    if (evalCaseId && messages.length > 0) {
-      try {
-        const res = await fetch("/api/sessions/evaluate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: AbortSignal.timeout(6000),
-          body: JSON.stringify({
-            caseId: evalCaseId,
-            durationSec: elapsedSecondsRef.current,
-            revealedFactIds: revealedFactIdsRef.current,
-            transcript: messages.map((m) => ({
-              speaker: m.speaker === "doctor" ? "student" : "patient",
-              text: m.text,
-            })),
-          }),
-        });
-        if (res.ok) {
-          const data = (await res.json()) as EvaluateApiResponse;
-          if (data.feedback) {
-            metrics = mapEvaluateFeedbackToMetrics(data.feedback, metrics);
-            evaluationExtras = {
-              evaluationSummary: data.feedback.summary,
-              strengths: data.feedback.strengths,
-              improvements: data.feedback.improvements,
-              missedCriticalFacts: data.feedback.missedCriticalFacts,
-            };
-          }
-        }
-      } catch {
-        // Fallback to deterministic fact-sheet metrics when evaluate API/DB is unavailable
-      }
-    }
+      | "evaluationSummary"
+      | "strengths"
+      | "improvements"
+      | "missedCriticalFacts"
+      | "evaluation"
+      | "evaluationStatus"
+    > = {
+      evaluation: undefined,
+      evaluationStatus: "pending",
+    };
 
     statusRef.current = "completed";
     completedAtRef.current = completedAt;

@@ -1,0 +1,97 @@
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  filterUserTranscript,
+  isValidEnglishUserTranscript,
+} from "../../src/modules/voice/index";
+
+describe("transcriptFilter — English-only & noise filtering", () => {
+  test("rejects empty, whitespace-only, and punctuation-only transcripts", () => {
+    for (const raw of ["", "   ", "\n\t", "...", "…", "?!.,—"]) {
+      const res = filterUserTranscript(raw);
+      assert.equal(res.accepted, false, `Expected reject for ${JSON.stringify(raw)}`);
+      assert.equal(res.text, "");
+    }
+  });
+
+  test("rejects pure noise and non-speech ASR markers", () => {
+    const markers = [
+      "[noise]",
+      "(cough)",
+      "<noise>",
+      "[inaudible]",
+      "[music]",
+      "♪",
+      "♫ ♪",
+      "[background noise] (sigh)",
+      "<crosstalk>",
+    ];
+
+    for (const raw of markers) {
+      const res = filterUserTranscript(raw);
+      assert.equal(res.accepted, false, `Expected reject for ${raw}`);
+      assert.equal(res.reason, "noise_marker");
+    }
+  });
+
+  test("rejects standalone hesitation/noise fillers", () => {
+    for (const raw of ["uh", "umm", "hmm...", "hm", "ah!", "uhh"]) {
+      const res = filterUserTranscript(raw);
+      assert.equal(res.accepted, false, `Expected reject for ${raw}`);
+      assert.equal(res.reason, "filler_only");
+    }
+  });
+
+  test("rejects non-Latin / foreign-script fragments and low-Latin-ratio chatter", () => {
+    const foreignFragments = [
+      "こんにちは、お元気ですか",
+      "你好，请问哪里不舒服",
+      "Здравствуйте, как вы себя чувствуете",
+      "مرحبا كيف حالك",
+      "नमस्ते आप कैसे हैं",
+      "안녕하세요",
+      "สวัสดีครับ",
+      "ok こんにちは世界",
+    ];
+
+    for (const raw of foreignFragments) {
+      const res = filterUserTranscript(raw);
+      assert.equal(res.accepted, false, `Expected reject for ${raw}`);
+      assert.ok(
+        res.reason === "non_english_script" || res.reason === "low_latin_ratio",
+        `Unexpected reason ${res.reason} for ${raw}`
+      );
+    }
+  });
+
+  test("preserves valid English clinical questions, numbers, contractions, and short answers", () => {
+    const validTurns = [
+      "When did the chest pain start?",
+      "Can you rate the pain from 1 to 10?",
+      "Yes",
+      "No",
+      "Okay",
+      "Pain?",
+      "Don't you take lisinopril 10mg daily?",
+      "8/10",
+      "Does it radiate to your left arm or jaw?",
+      "[noise] How long has the shortness of breath lasted?",
+    ];
+
+    for (const raw of validTurns) {
+      const res = filterUserTranscript(raw);
+      assert.equal(res.accepted, true, `Expected accept for ${raw}`);
+      assert.equal(isValidEnglishUserTranscript(raw), true);
+      assert.ok(res.text.length > 0);
+    }
+
+    // Inline noise marker should be stripped cleanly while preserving the English question
+    const cleaned = filterUserTranscript(
+      "[noise] How long has the shortness of breath lasted?"
+    );
+    assert.equal(
+      cleaned.text,
+      "How long has the shortness of breath lasted?"
+    );
+  });
+});

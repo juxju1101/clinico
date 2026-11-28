@@ -1,5 +1,6 @@
 import {
   AcousticEchoGuard,
+  CALIBRATION_UPDATED_EVENT,
   DEFAULT_CALIBRATION_PROFILE,
   computeRawRms,
   computeRawSpectralBands,
@@ -416,6 +417,7 @@ export class MicrophoneCapture {
   private scriptProcessor: ScriptProcessorNode | null = null;
   private muteGain: GainNode | null = null;
   private workletUrl: string | null = null;
+  private calibrationListenerCleanup: (() => void) | null = null;
   private _muted: boolean;
   private stopped = false;
 
@@ -478,6 +480,7 @@ export class MicrophoneCapture {
     silentGain.gain.value = 0;
     this.muteGain = silentGain;
 
+    const ownsEchoGuard = !this.options.echoGuard;
     const echoGuard =
       this.options.echoGuard ??
       (this.options.noiseProfile ||
@@ -489,10 +492,37 @@ export class MicrophoneCapture {
           )
         : null);
 
+    if (
+      echoGuard &&
+      ownsEchoGuard &&
+      typeof window !== "undefined" &&
+      typeof window.addEventListener === "function"
+    ) {
+      const handleCalibrationUpdate = (event: Event) => {
+        const detail = (event as CustomEvent<NoiseCalibrationProfile>).detail;
+        if (detail && typeof detail.vadThresholdRms === "number") {
+          echoGuard.updateProfile(detail);
+          echoGuard.reset();
+        }
+      };
+      window.addEventListener(
+        CALIBRATION_UPDATED_EVENT,
+        handleCalibrationUpdate
+      );
+      this.calibrationListenerCleanup = () => {
+        window.removeEventListener(
+          CALIBRATION_UPDATED_EVENT,
+          handleCalibrationUpdate
+        );
+      };
+    }
+
     let wasBargeInAllowed = false;
 
     const emitSamples = (rawSamples: Float32Array) => {
       if (this.stopped || this._muted) return;
+
+      let samplesToSend = rawSamples;
 
       if (echoGuard) {
         const rawRms = computeRawRms(rawSamples);
@@ -540,10 +570,21 @@ export class MicrophoneCapture {
         ) {
           return;
         }
+
+        // Soft ambient noise gate when idle: attenuate sub-threshold room hum and
+        // unconfirmed transient spikes while keeping continuous 16kHz silence flowing
+        // for reliable server-side end-of-speech detection.
+        if (!isPatientSpeaking && !decision.speechDetected) {
+          const attenuated = new Float32Array(rawSamples.length);
+          for (let i = 0; i < rawSamples.length; i++) {
+            attenuated[i] = rawSamples[i] * 0.05;
+          }
+          samplesToSend = attenuated;
+        }
       }
 
       const resampled = resampleFloat32(
-        rawSamples,
+        samplesToSend,
         ctx.sampleRate,
         TARGET_INPUT_SAMPLE_RATE
       );
@@ -613,6 +654,11 @@ export class MicrophoneCapture {
 
   async stop(): Promise<void> {
     this.stopped = true;
+
+    if (this.calibrationListenerCleanup) {
+      this.calibrationListenerCleanup();
+      this.calibrationListenerCleanup = null;
+    }
 
     if (this.workletNode) {
       this.workletNode.port.onmessage = null;

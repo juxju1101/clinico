@@ -1,15 +1,21 @@
 "use client";
 
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Loader2,
   MessageSquare,
   Mic,
   MicOff,
   Send,
+  SlidersHorizontal,
   Volume2,
   VolumeX,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  calibrateAmbientMic,
+  type NoiseCalibrationProfile,
+} from "@/modules/voice/noiseCalibration";
 import { Button } from "./Button";
 
 export type InteractionMode = "talk" | "write";
@@ -26,6 +32,7 @@ export interface InteractionDockProps {
   isConnecting?: boolean;
   audioEnabled?: boolean;
   onToggleAudio?: () => void;
+  onCalibrateMic?: () => Promise<NoiseCalibrationProfile | void> | void;
   isBusy?: boolean;
   voiceHint?: string | null;
   placeholder?: string;
@@ -45,6 +52,7 @@ export function InteractionDock({
   isConnecting = false,
   audioEnabled = true,
   onToggleAudio,
+  onCalibrateMic,
   isBusy = false,
   voiceHint,
   placeholder = "Ask the patient a question…",
@@ -54,19 +62,70 @@ export function InteractionDock({
   const isLg = size === "lg";
   const micMuted = isMuted ?? !isListening;
 
-  const statusLabel = isConnecting
-    ? "Connecting"
-    : micMuted
-      ? "Mic muted"
-      : "Mic live";
+  const [isCalibrating, setIsCalibrating] = useState(false);
+  const [calibrationStatus, setCalibrationStatus] = useState<string | null>(
+    null
+  );
+  const statusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const statusDetail = voiceHint
-    ? voiceHint
+  useEffect(() => {
+    return () => {
+      if (statusTimerRef.current !== null) {
+        clearTimeout(statusTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCalibrate = useCallback(async () => {
+    if (isCalibrating) return;
+    if (statusTimerRef.current !== null) {
+      clearTimeout(statusTimerRef.current);
+      statusTimerRef.current = null;
+    }
+    setIsCalibrating(true);
+    setCalibrationStatus(null);
+    try {
+      const profile = onCalibrateMic
+        ? await onCalibrateMic()
+        : await calibrateAmbientMic();
+
+      if (profile && typeof profile.noiseFloorDb === "number") {
+        setCalibrationStatus(
+          `Calibrated · ${Math.round(profile.noiseFloorDb)} dB floor`
+        );
+      } else {
+        setCalibrationStatus("Mic calibrated");
+      }
+    } catch {
+      setCalibrationStatus("Mic unavailable");
+    } finally {
+      setIsCalibrating(false);
+      statusTimerRef.current = setTimeout(() => {
+        statusTimerRef.current = null;
+        setCalibrationStatus(null);
+      }, 4500);
+    }
+  }, [isCalibrating, onCalibrateMic]);
+
+  const statusLabel = isCalibrating
+    ? "Calibrating"
     : isConnecting
-      ? "Connecting voice…"
+      ? "Connecting"
       : micMuted
-        ? "Mic muted · Tap Unmute or hold Space"
-        : "Mic live · Speak naturally";
+        ? "Mic muted"
+        : "Mic live";
+
+  const statusDetail = isCalibrating
+    ? "Hold quiet for 2.5s to measure room noise…"
+    : calibrationStatus
+      ? calibrationStatus
+      : voiceHint
+        ? voiceHint
+        : isConnecting
+          ? "Connecting voice…"
+          : micMuted
+            ? "Mic muted · Tap Unmute or hold Space"
+            : "Mic live · Speak naturally";
 
   return (
     <div className={cn("flex flex-col", isLg ? "gap-4" : "gap-3", className)}>
@@ -189,6 +248,37 @@ export function InteractionDock({
                 )}
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => void handleCalibrate()}
+              disabled={isCalibrating}
+              aria-label={
+                isCalibrating
+                  ? "Calibrating ambient microphone"
+                  : "Calibrate ambient microphone"
+              }
+              title="Measure 2.5s room noise floor for adaptive mic gating"
+              className={cn(
+                "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border font-medium transition-colors disabled:opacity-60",
+                isLg ? "h-10 px-3.5 text-xs" : "h-9 px-3 text-xs",
+                isCalibrating
+                  ? "border-[var(--accent-primary)]/60 bg-[var(--accent-primary)]/10 text-[var(--accent-primary)]"
+                  : "border-[var(--border-input)] bg-[var(--bg-surface-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-bracket)] hover:text-[var(--text-primary)]"
+              )}
+            >
+              {isCalibrating ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>Calibrating…</span>
+                </>
+              ) : (
+                <>
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  <span>Calibrate</span>
+                </>
+              )}
+            </button>
           </div>
 
           <div className="min-w-0 sm:text-right">

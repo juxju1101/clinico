@@ -1,6 +1,8 @@
 export const CALIBRATION_STORAGE_KEY = "avelios.voice.noiseCalibration.v1";
-export const DEFAULT_CALIBRATION_DURATION_MS = 3000;
-export const DEFAULT_ECHO_GUARD_SUSTAIN_MS = 65;
+export const CALIBRATION_UPDATED_EVENT = "avelios:voice-calibration-updated";
+export const DEFAULT_CALIBRATION_DURATION_MS = 2500;
+export const DEFAULT_ECHO_GUARD_SUSTAIN_MS = 85;
+export const DEFAULT_TRANSIENT_SPIKE_SUSTAIN_MS = 85;
 export const MIN_ECHO_GUARD_THRESHOLD_MULTIPLIER = 1.55;
 export const MIN_DB_FLOOR = -90;
 
@@ -30,6 +32,7 @@ export interface NoiseCalibrationProfile {
   vadThresholdRms: number;
   vadThresholdDb: number;
   vadHoldTimeMs: number;
+  transientSustainMs?: number;
   echoGuardThresholdMultiplier: number;
   echoGuardSustainMs: number;
   environmentLabel: NoiseEnvironmentLabel;
@@ -90,7 +93,8 @@ export const DEFAULT_CALIBRATION_PROFILE: NoiseCalibrationProfile = {
   },
   vadThresholdRms: 0.028,
   vadThresholdDb: -31.1,
-  vadHoldTimeMs: 260,
+  vadHoldTimeMs: 380,
+  transientSustainMs: DEFAULT_TRANSIENT_SPIKE_SUSTAIN_MS,
   echoGuardThresholdMultiplier: MIN_ECHO_GUARD_THRESHOLD_MULTIPLIER,
   echoGuardSustainMs: DEFAULT_ECHO_GUARD_SUSTAIN_MS,
   environmentLabel: "quiet",
@@ -233,14 +237,22 @@ export function buildCalibrationProfileFromSamples(
   );
   const vadThresholdDb = rmsToDb(vadThresholdRms);
 
-  // Hold-time scales with noise floor so mid-word dips don't chop speech in loud halls
+  // Hold-time scales with noise floor so mid-word dips and thinking pauses don't chop speech
   const environmentLabel = classifyNoiseEnvironment(baselineRms);
   const vadHoldTimeMs = Math.round(
-    clamp(220 + baselineRms * 2200, 220, 440)
+    clamp(320 + baselineRms * 2600, 320, 560)
   );
+  const transientSustainMs =
+    environmentLabel === "loud_stage"
+      ? 110
+      : environmentLabel === "hackathon_hall"
+        ? 100
+        : environmentLabel === "office"
+          ? 90
+          : DEFAULT_TRANSIENT_SPIKE_SUSTAIN_MS;
 
   // Echo guard raises barge-in threshold above the playback bleed envelope
-  // (>= 1.55x dynamic floor, >= 65ms sustained) so laptop speakers don't self-interrupt
+  // (>= 1.55x dynamic floor, >= 85ms sustained) so laptop speakers don't self-interrupt
   const echoGuardThresholdMultiplier =
     environmentLabel === "loud_stage"
       ? 1.75
@@ -262,14 +274,30 @@ export function buildCalibrationProfileFromSamples(
     vadThresholdRms: Math.round(vadThresholdRms * 10000) / 10000,
     vadThresholdDb,
     vadHoldTimeMs,
+    transientSustainMs,
     echoGuardThresholdMultiplier,
     echoGuardSustainMs: DEFAULT_ECHO_GUARD_SUSTAIN_MS,
     environmentLabel,
   };
 }
 
+function dispatchCalibrationUpdated(profile: NoiseCalibrationProfile): void {
+  if (typeof window === "undefined" || typeof window.dispatchEvent !== "function") {
+    return;
+  }
+  try {
+    window.dispatchEvent(
+      new CustomEvent<NoiseCalibrationProfile>(CALIBRATION_UPDATED_EVENT, {
+        detail: profile,
+      })
+    );
+  } catch {
+    // Ignore environments without CustomEvent support
+  }
+}
+
 /**
- * Persists a NoiseCalibrationProfile to localStorage (no-op in SSR/Node).
+ * Persists a NoiseCalibrationProfile to localStorage and notifies active voice sessions.
  */
 export function saveCalibrationProfile(profile: NoiseCalibrationProfile): void {
   if (typeof window === "undefined" || !window.localStorage) return;
@@ -281,6 +309,7 @@ export function saveCalibrationProfile(profile: NoiseCalibrationProfile): void {
   } catch {
     // Ignore storage quota or private-mode failures
   }
+  dispatchCalibrationUpdated(profile);
 }
 
 /**
@@ -317,6 +346,13 @@ export function loadCalibrationProfile(): NoiseCalibrationProfile | null {
         DEFAULT_ECHO_GUARD_SUSTAIN_MS,
         250
       ),
+      transientSustainMs: clamp(
+        typeof parsed.transientSustainMs === "number"
+          ? parsed.transientSustainMs
+          : DEFAULT_TRANSIENT_SPIKE_SUSTAIN_MS,
+        40,
+        250
+      ),
       spectralFloor: {
         ...DEFAULT_CALIBRATION_PROFILE.spectralFloor,
         ...(parsed.spectralFloor ?? {}),
@@ -328,7 +364,7 @@ export function loadCalibrationProfile(): NoiseCalibrationProfile | null {
 }
 
 /**
- * Clears the persisted NoiseCalibrationProfile from localStorage.
+ * Clears the persisted NoiseCalibrationProfile from localStorage and notifies active sessions.
  */
 export function clearCalibrationProfile(): void {
   if (typeof window === "undefined" || !window.localStorage) return;
@@ -337,6 +373,7 @@ export function clearCalibrationProfile(): void {
   } catch {
     // Ignore
   }
+  dispatchCalibrationUpdated(DEFAULT_CALIBRATION_PROFILE);
 }
 
 /**
@@ -352,6 +389,8 @@ export class AcousticEchoGuard {
   private profile: NoiseCalibrationProfile;
   private sustainedStartMs: number | null = null;
   private lastAboveThresholdMs: number | null = null;
+  private idleSustainedStartMs: number | null = null;
+  private idleLastAboveMs: number | null = null;
   private holdUntilMs = 0;
   private rejectedBursts = 0;
   private bargeInLatched = false;
@@ -371,6 +410,8 @@ export class AcousticEchoGuard {
   reset(): void {
     this.sustainedStartMs = null;
     this.lastAboveThresholdMs = null;
+    this.idleSustainedStartMs = null;
+    this.idleLastAboveMs = null;
     this.holdUntilMs = 0;
     this.rejectedBursts = 0;
     this.bargeInLatched = false;
@@ -393,25 +434,97 @@ export class AcousticEchoGuard {
       this.lastAboveThresholdMs = null;
 
       const effectiveThresholdRms = this.profile.vadThresholdRms;
+      const effectiveThresholdDb = rmsToDb(effectiveThresholdRms);
+      const transientSustainMs = Math.max(
+        0,
+        this.profile.transientSustainMs ?? DEFAULT_TRANSIENT_SPIKE_SUSTAIN_MS
+      );
       const above = cleanRms >= effectiveThresholdRms;
+      const inHoldWindow = nowMs <= this.holdUntilMs;
+      let burstRejectedNow = false;
+
       if (above) {
-        this.holdUntilMs = nowMs + this.profile.vadHoldTimeMs;
+        if (this.idleSustainedStartMs === null) {
+          this.idleSustainedStartMs = nowMs;
+        }
+        this.idleLastAboveMs = nowMs;
+        const sustainedSpeechMs = Math.max(
+          0,
+          nowMs - this.idleSustainedStartMs
+        );
+
+        if (inHoldWindow || sustainedSpeechMs >= transientSustainMs) {
+          this.holdUntilMs = nowMs + this.profile.vadHoldTimeMs;
+          return {
+            speechDetected: true,
+            bargeInAllowed: true,
+            echoGuardActive: false,
+            effectiveThresholdRms,
+            effectiveThresholdDb,
+            sustainedSpeechMs,
+            rejectedBursts: this.rejectedBursts,
+            burstRejectedNow: false,
+          };
+        }
+
+        // Still accumulating sustained energy; wait before committing speech
+        return {
+          speechDetected: false,
+          bargeInAllowed: false,
+          echoGuardActive: false,
+          effectiveThresholdRms,
+          effectiveThresholdDb,
+          sustainedSpeechMs,
+          rejectedBursts: this.rejectedBursts,
+          burstRejectedNow: false,
+        };
       }
-      const speechDetected = above || nowMs <= this.holdUntilMs;
+
+      // Allow tiny micro-dips (<= 35ms) inside speech onset without resetting
+      const idleGapMs =
+        this.idleLastAboveMs !== null ? nowMs - this.idleLastAboveMs : Infinity;
+      if (this.idleSustainedStartMs !== null && idleGapMs <= 35) {
+        const sustainedSpeechMs = Math.max(
+          0,
+          nowMs - this.idleSustainedStartMs
+        );
+        return {
+          speechDetected: inHoldWindow,
+          bargeInAllowed: inHoldWindow,
+          echoGuardActive: false,
+          effectiveThresholdRms,
+          effectiveThresholdDb,
+          sustainedSpeechMs,
+          rejectedBursts: this.rejectedBursts,
+          burstRejectedNow: false,
+        };
+      }
+
+      // Brief transient spike (keyboard click, desk bump, sharp cough) ended before
+      // crossing transientSustainMs -> reject and count it.
+      if (this.idleSustainedStartMs !== null && !inHoldWindow) {
+        this.rejectedBursts += 1;
+        burstRejectedNow = true;
+      }
+
+      this.idleSustainedStartMs = null;
+      this.idleLastAboveMs = null;
 
       return {
-        speechDetected,
-        bargeInAllowed: speechDetected,
+        speechDetected: inHoldWindow,
+        bargeInAllowed: inHoldWindow,
         echoGuardActive: false,
         effectiveThresholdRms,
-        effectiveThresholdDb: rmsToDb(effectiveThresholdRms),
+        effectiveThresholdDb,
         sustainedSpeechMs: 0,
         rejectedBursts: this.rejectedBursts,
-        burstRejectedNow: false,
+        burstRejectedNow,
       };
     }
 
     // Patient is actively speaking -> Echo Guard engaged
+    this.idleSustainedStartMs = null;
+    this.idleLastAboveMs = null;
     const effectiveMultiplier = Math.max(
       MIN_ECHO_GUARD_THRESHOLD_MULTIPLIER,
       this.profile.echoGuardThresholdMultiplier
@@ -623,4 +736,20 @@ export async function calibrateNoiseFloor(
     saveCalibrationProfile(profile);
   }
   return profile;
+}
+
+/**
+ * Dedicated 2.5-second Ambient Mic Calibration helper.
+ * Measures the ambient noise floor, computes a dynamic RMS speech threshold,
+ * persists it to localStorage, and broadcasts `CALIBRATION_UPDATED_EVENT` so
+ * active voice sessions pick up the updated threshold immediately.
+ */
+export async function calibrateAmbientMic(
+  options: CalibrateNoiseFloorOptions = {}
+): Promise<NoiseCalibrationProfile> {
+  return calibrateNoiseFloor({
+    durationMs: DEFAULT_CALIBRATION_DURATION_MS,
+    persist: true,
+    ...options,
+  });
 }

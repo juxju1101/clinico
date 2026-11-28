@@ -16,6 +16,8 @@ import {
   TARGET_INPUT_SAMPLE_RATE,
   ZERO_AUDIO_BANDS,
 } from "./audioIO";
+import { sanitizePatientOutput } from "./outputSanitizer";
+import { filterUserTranscript } from "./transcriptFilter";
 import {
   DEFAULT_GEMINI_LIVE_MODEL,
   SET_EMOTION_TOOL_DESCRIPTION,
@@ -82,7 +84,15 @@ export interface GeminiLiveAdapterDeps {
 }
 const MAX_HISTORY_TURNS = 20;
 const RECONNECT_DELAYS_MS = [500, 1500, 3000] as const;
-const NOISY_HALL_SILENCE_MS = 950;
+/**
+ * Long-pause tolerance during clinical anamnesis (~1.4-2.0s) so natural
+ * thinking pauses between clinician questions do not prematurely cut off turns.
+ */
+const ANAMNESIS_SILENCE_DURATION_MS = 1650;
+const MIN_ANAMNESIS_SILENCE_MS = 1500;
+const MAX_ANAMNESIS_SILENCE_MS = 1900;
+const VAD_PREFIX_PADDING_MS = 260;
+const ENGLISH_LANGUAGE_CODE = "en-US";
 const SETUP_COMPLETE_TIMEOUT_MS = 3000;
 const SEND_TEXT_READY_TIMEOUT_MS = 8000;
 const TEXT_TURN_MIC_QUIET_MS = 180;
@@ -334,12 +344,23 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         );
       }
 
+      const silenceDurationMs = config.noiseProfile
+        ? Math.min(
+            MAX_ANAMNESIS_SILENCE_MS,
+            Math.max(
+              MIN_ANAMNESIS_SILENCE_MS,
+              Math.round(config.noiseProfile.vadHoldTimeMs * 4.2)
+            )
+          )
+        : ANAMNESIS_SILENCE_DURATION_MS;
+
       const liveConfig = {
         responseModalities: [Modality.AUDIO],
         systemInstruction: {
           parts: [{ text: systemPrompt }],
         },
         speechConfig: {
+          languageCode: ENGLISH_LANGUAGE_CODE,
           voiceConfig: {
             prebuiltVoiceConfig: {
               voiceName,
@@ -348,16 +369,21 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         },
         realtimeInputConfig: {
           automaticActivityDetection: {
-            startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_HIGH,
+            startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_LOW,
             endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_LOW,
-            silenceDurationMs: NOISY_HALL_SILENCE_MS,
+            prefixPaddingMs: VAD_PREFIX_PADDING_MS,
+            silenceDurationMs,
           },
         },
         sessionResumption: this.resumptionHandle
           ? { handle: this.resumptionHandle }
           : {},
-        inputAudioTranscription: {},
-        outputAudioTranscription: {},
+        inputAudioTranscription: {
+          languageCodes: [ENGLISH_LANGUAGE_CODE],
+        },
+        outputAudioTranscription: {
+          languageCodes: [ENGLISH_LANGUAGE_CODE],
+        },
         tools: [
           {
             functionDeclarations: [
@@ -980,17 +1006,19 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         }
 
         const trimmedInput = this.pendingUserTranscriptText.trim();
+        const filteredInput = filterUserTranscript(trimmedInput);
         if (
           this.pendingUserTranscriptId &&
-          !isPlaceholderTranscriptText(trimmedInput)
+          filteredInput.accepted &&
+          !isPlaceholderTranscriptText(filteredInput.text)
         ) {
           if (finished) {
-            this.pushHistoryTurn("student", trimmedInput);
+            this.pushHistoryTurn("student", filteredInput.text);
           }
           this.onTranscript?.({
             id: this.pendingUserTranscriptId,
             speaker: "student",
-            text: trimmedInput,
+            text: filteredInput.text,
             isFinal: finished,
             timestamp: Date.now(),
             source: "voice",
@@ -998,11 +1026,12 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         }
 
         if (finished) {
-          if (!/[\p{L}\p{N}]/u.test(trimmedInput)) {
+          if (!filteredInput.accepted) {
             this.onTelemetryEvent?.({
               type: "vad_false_trigger",
               provider: this.provider,
               message: trimmedInput || "(empty)",
+              meta: { reason: filteredInput.reason ?? "filtered" },
             });
           }
           this.pendingUserTranscriptId = null;
@@ -1037,18 +1066,20 @@ export class GeminiLiveAdapter implements VoiceAdapter {
             }
           }
 
-          const trimmedOutput = this.pendingAssistantTranscriptText.trim();
+          const sanitizedOutput = sanitizePatientOutput(
+            this.pendingAssistantTranscriptText.trim()
+          );
           if (
             this.pendingAssistantTranscriptId &&
-            !isPlaceholderTranscriptText(trimmedOutput)
+            !isPlaceholderTranscriptText(sanitizedOutput)
           ) {
             if (finished) {
-              this.pushHistoryTurn("patient", trimmedOutput);
+              this.pushHistoryTurn("patient", sanitizedOutput);
             }
             this.onTranscript?.({
               id: this.pendingAssistantTranscriptId,
               speaker: "patient",
-              text: trimmedOutput,
+              text: sanitizedOutput,
               isFinal: finished,
               timestamp: Date.now(),
               source: "voice",
@@ -1217,17 +1248,18 @@ export class GeminiLiveAdapter implements VoiceAdapter {
 
   private flushPendingUserTranscript(): void {
     if (!this.pendingUserTranscriptId) return;
-    const text = this.pendingUserTranscriptText.trim();
+    const rawText = this.pendingUserTranscriptText.trim();
     const id = this.pendingUserTranscriptId;
     this.pendingUserTranscriptId = null;
     this.pendingUserTranscriptText = "";
 
-    if (!isPlaceholderTranscriptText(text)) {
-      this.pushHistoryTurn("student", text);
+    const filtered = filterUserTranscript(rawText);
+    if (filtered.accepted && !isPlaceholderTranscriptText(filtered.text)) {
+      this.pushHistoryTurn("student", filtered.text);
       this.onTranscript?.({
         id,
         speaker: "student",
-        text,
+        text: filtered.text,
         isFinal: true,
         timestamp: Date.now(),
         source: "voice",
@@ -1237,7 +1269,9 @@ export class GeminiLiveAdapter implements VoiceAdapter {
 
   private flushPendingAssistantTranscript(): void {
     if (!this.pendingAssistantTranscriptId) return;
-    const text = this.pendingAssistantTranscriptText.trim();
+    const text = sanitizePatientOutput(
+      this.pendingAssistantTranscriptText.trim()
+    );
     const id = this.pendingAssistantTranscriptId;
     this.pendingAssistantTranscriptId = null;
     this.pendingAssistantTranscriptText = "";
