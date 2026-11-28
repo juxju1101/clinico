@@ -1,11 +1,25 @@
 import {
+  index,
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { ChatBubbleItem } from "@/components/ui/ChatTranscript";
+import type {
+  ChatSessionStatus,
+  SessionEvaluationStatus,
+  SessionPerformanceMetrics,
+} from "@/lib/chat-sessions";
+import type { LoadedProductionCase } from "@/lib/patient-engine-server";
+import type {
+  DoctorWrapUp,
+  SessionEvaluationResult,
+} from "@/lib/session-evaluation";
+import type { EmotionState } from "@/types/patient";
 
 export type Department = "ER" | "GP" | "CARDIOLOGY";
 
@@ -148,3 +162,96 @@ export type CaseRow = typeof cases.$inferSelect;
 export type NewCaseRow = typeof cases.$inferInsert;
 export type SessionRow = typeof sessions.$inferSelect;
 export type NewSessionRow = typeof sessions.$inferInsert;
+
+export interface ConsultationSessionMetadata {
+  patientCase?: LoadedProductionCase;
+  revealedFactIds?: string[];
+  factsTotalCount?: number;
+  criticalFactsTotalCount?: number;
+  revealedCriticalFactsCount?: number;
+  avgLatencyMs?: number;
+  evaluationSummary?: string;
+  strengths?: string[];
+  improvements?: string[];
+  missedCriticalFacts?: string[];
+}
+
+export const users = pgTable("users", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  username: text("username").notNull(),
+  usernameNormalized: text("username_normalized").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  bio: text("bio"),
+  semester: integer("semester"),
+  university: text("university"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+
+export const authSessions = pgTable(
+  "auth_sessions",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [index("auth_sessions_user_id_idx").on(table.userId)]
+);
+
+export const consultationSessions = pgTable(
+  "consultation_sessions",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    id: text("id").notNull(),
+    roleId: text("role_id").notNull(),
+    roleName: text("role_name").notNull(),
+    patientName: text("patient_name").notNull(),
+    patientMeta: text("patient_meta").notNull(),
+    difficulty: integer("difficulty").notNull(),
+    status: text("status").$type<ChatSessionStatus>().notNull(),
+    elapsedSeconds: integer("elapsed_seconds").notNull().default(0),
+    startedAt: text("started_at"),
+    completedAt: text("completed_at"),
+    emotion: text("emotion").$type<EmotionState>().notNull().default("neutral"),
+    caseKey: text("case_key"),
+    caseId: text("case_id"),
+    personalityId: text("personality_id"),
+    overallScore: integer("overall_score"),
+    evaluationStatus: text("evaluation_status").$type<SessionEvaluationStatus>(),
+    messages: jsonb("messages").$type<ChatBubbleItem[]>().default([]).notNull(),
+    metrics: jsonb("metrics").$type<SessionPerformanceMetrics | null>(),
+    doctorWrapUp: jsonb("doctor_wrap_up").$type<DoctorWrapUp | null>(),
+    evaluation: jsonb("evaluation").$type<SessionEvaluationResult | null>(),
+    metadata: jsonb("metadata").$type<ConsultationSessionMetadata | null>(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.id] }),
+    index("consultation_sessions_user_updated_idx").on(
+      table.userId,
+      table.updatedAt
+    ),
+  ]
+);
+
+export type UserRow = typeof users.$inferSelect;
+export type NewUserRow = typeof users.$inferInsert;
+export type AuthSessionRow = typeof authSessions.$inferSelect;
+export type ConsultationSessionRow = typeof consultationSessions.$inferSelect;
+export type NewConsultationSessionRow = typeof consultationSessions.$inferInsert;

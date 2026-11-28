@@ -17,6 +17,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { useAuth } from "@/components/auth/AuthProvider";
 import {
   deleteChatSession,
   getChatSessionsServerSnapshot,
@@ -52,6 +53,7 @@ import { cn } from "@/lib/utils";
 
 export function DesktopDashboard() {
   const router = useRouter();
+  const { user, openAuthModal } = useAuth();
   const stats = useProfileStats();
   const sessions = useSyncExternalStore(
     subscribeChatSessions,
@@ -196,9 +198,9 @@ export function DesktopDashboard() {
               />
             )}
 
-            {/* Corner-bracketed 4-stat telemetry strip */}
+            {/* Corner-bracketed 3-stat telemetry strip */}
             <ViewfinderFrame className="w-full max-w-md bg-[var(--bg-surface-elevated)] px-4 py-3.5 dark:bg-[var(--bg-canvas)]">
-              <dl className="grid grid-cols-4 divide-x divide-[var(--border-hairline)]">
+              <dl className="grid grid-cols-3 divide-x divide-[var(--border-hairline)]">
                 <div className="pr-3">
                   <dt className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">
                     Cases
@@ -215,17 +217,6 @@ export function DesktopDashboard() {
                     {stats.overallScorePct}
                     <span className="ml-0.5 text-xs text-[var(--text-muted)]">
                       %
-                    </span>
-                  </dd>
-                </div>
-                <div className="px-3">
-                  <dt className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                    Streak
-                  </dt>
-                  <dd className="mt-1 font-mono text-lg font-semibold tracking-[-0.03em] tabular-nums text-[var(--text-primary)]">
-                    {stats.currentStreakDays}
-                    <span className="ml-0.5 text-xs text-[var(--text-muted)]">
-                      d
                     </span>
                   </dd>
                 </div>
@@ -258,7 +249,7 @@ export function DesktopDashboard() {
               bottomDetail={
                 bestSkill
                   ? `Top: ${bestSkill.label} (${bestSkill.percentage}%)`
-                  : `${stats.currentStreakDays}d streak · ${stats.totalMinutes}m`
+                  : `${stats.totalMinutes}m practice`
               }
             />
           </div>
@@ -274,12 +265,22 @@ export function DesktopDashboard() {
               <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
                 {unfinishedSessions.length} open
               </span>
-              <Link
-                href="/profile"
-                className="font-mono text-xs text-[var(--text-secondary)] transition-colors hover:text-[var(--accent-primary)]"
-              >
-                Archive →
-              </Link>
+              {user ? (
+                <Link
+                  href="/profile"
+                  className="font-mono text-xs text-[var(--text-secondary)] transition-colors hover:text-[var(--accent-primary)]"
+                >
+                  Archive →
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => openAuthModal("login")}
+                  className="font-mono text-xs text-[var(--text-secondary)] transition-colors hover:text-[var(--accent-primary)]"
+                >
+                  Archive →
+                </button>
+              )}
             </div>
           </div>
 

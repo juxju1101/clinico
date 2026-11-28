@@ -93,7 +93,7 @@ function createMockStats(): UseProfileStatsResult {
 }
 
 describe("Profile views decluttered layout & Patient Archive", () => {
-  test("DesktopProfileContent removes Learning Calendar, keeps past-week strip & 5 telemetry cards, collapses Strengths/Focus Areas/Patient Archive, and keeps Specialty Breakdown expanded", () => {
+  test("DesktopProfileContent removes Learning Calendar and streak metrics, keeps 5 telemetry cards, collapses Strengths/Focus Areas/Patient Archive, and keeps Specialty Breakdown expanded", () => {
     const stats = createMockStats();
     const props: DesktopProfileContentProps = {
       stats,
@@ -104,12 +104,13 @@ describe("Profile views decluttered layout & Patient Archive", () => {
       React.createElement(DesktopProfileContent, props)
     );
 
-    // Monthly Learning Calendar removed; past-week strip & 5 telemetry cards kept
+    // Monthly Learning Calendar and streak/cadence metrics removed; 5 telemetry cards kept
     assert.doesNotMatch(html, /Learning Calendar/);
     assert.doesNotMatch(html, /CADENCE ARCHIVE/);
-    assert.match(html, /Sun/);
-    assert.match(html, /Sat/);
-    assert.match(html, /Goal \d+\/\d+d/);
+    assert.doesNotMatch(html, /cadence/i);
+    assert.doesNotMatch(html, /streak/i);
+    assert.doesNotMatch(html, /Clinical Consistency/);
+    assert.doesNotMatch(html, /Goal \d+\/\d+d/);
     assert.match(html, /Overall Clinical Score/);
     assert.match(html, /Red-Flag Detection/);
     assert.match(html, /Case Completion Rate/);
@@ -164,7 +165,7 @@ describe("Profile views decluttered layout & Patient Archive", () => {
     assert.match(html, /aria-label="Delete Marcus Vance"/);
   });
 
-  test("MobileProfileContent removes Learning Calendar, keeps past-week strip & 5 cards, and collapses Strengths, Focus Areas, Specialty Breakdown, and Patient Archive by default", () => {
+  test("MobileProfileContent removes Learning Calendar and streak metrics, keeps 5 cards, and collapses Strengths, Focus Areas, Specialty Breakdown, and Patient Archive by default", () => {
     const stats = createMockStats();
     const props: MobileProfileContentProps = {
       stats,
@@ -177,9 +178,8 @@ describe("Profile views decluttered layout & Patient Archive", () => {
 
     assert.doesNotMatch(html, /Learning Calendar/);
     assert.doesNotMatch(html, /CADENCE ARCHIVE/);
-    assert.match(html, /Sun/);
-    assert.match(html, /Sat/);
-    assert.match(html, /Next Goal \(\d+\/\d+d\)/);
+    assert.doesNotMatch(html, /Learning Streak/);
+    assert.doesNotMatch(html, /Next Goal \(\d+\/\d+d\)/);
     assert.match(html, /Overall Score/);
     assert.match(html, /Red-Flag Detection Rate/);
 
@@ -223,5 +223,22 @@ describe("Profile views decluttered layout & Patient Archive", () => {
     assert.match(html, />Open</);
     assert.match(html, /aria-label="Restart Marcus Vance"/);
     assert.match(html, /aria-label="Delete Marcus Vance"/);
+  });
+
+  test("Profile views omit practitioner profile picture and upload controls", () => {
+    const stats = createMockStats();
+    const html = renderToStaticMarkup(
+      React.createElement(DesktopProfileContent, {
+        stats,
+        onRestartSession: () => {},
+        onDeleteSession: () => {},
+      })
+    );
+
+    assert.doesNotMatch(html, /Upload Photo/);
+    assert.doesNotMatch(html, /Profile photo/);
+    assert.match(html, /Guest Mode/);
+    assert.match(html, /Sign Up/);
+    assert.match(html, /Log In/);
   });
 });

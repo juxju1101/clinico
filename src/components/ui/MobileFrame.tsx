@@ -2,7 +2,8 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft, User } from "lucide-react";
+import { ArrowLeft, LogIn, User } from "lucide-react";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { ClinicoLogo } from "@/components/ui/ClinicoLogo";
 import { cn } from "@/lib/utils";
@@ -55,6 +56,7 @@ export function MobileFrameHeader({
   showThemeToggle = true,
   className,
 }: MobileFrameHeaderProps) {
+  const { user, openAuthModal } = useAuth();
   return (
     <header
       className={cn(
@@ -96,16 +98,27 @@ export function MobileFrameHeader({
       <div className="flex shrink-0 items-center gap-1.5">
         {right}
         {showThemeToggle && <ThemeToggle />}
-        {showProfileButton && (
-          <Link
-            href="/profile"
-            aria-label="Open your profile"
-            title="Profile"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-input)] bg-transparent text-[var(--text-secondary)] transition-colors hover:border-[var(--border-bracket)] hover:text-[var(--text-primary)]"
-          >
-            <User className="h-3.5 w-3.5" />
-          </Link>
-        )}
+        {showProfileButton &&
+          (user ? (
+            <Link
+              href="/profile"
+              aria-label="Open your profile"
+              title={`@${user.username}`}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-input)] bg-transparent text-[var(--text-secondary)] transition-colors hover:border-[var(--border-bracket)] hover:text-[var(--text-primary)]"
+            >
+              <User className="h-3.5 w-3.5" />
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openAuthModal("login")}
+              aria-label="Log in to your account"
+              title="Log In / Sign Up"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-input)] bg-transparent text-[var(--text-secondary)] transition-colors hover:border-[var(--border-bracket)] hover:text-[var(--text-primary)]"
+            >
+              <LogIn className="h-3.5 w-3.5" />
+            </button>
+          ))}
       </div>
     </header>
   );
