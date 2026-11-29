@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
   FileText,
@@ -13,6 +14,12 @@ import {
 } from "lucide-react";
 import { usePatientConsultation } from "@/hooks/usePatientConsultation";
 import { useSharePatient } from "@/hooks/useSharePatient";
+import {
+  getChatSessionById,
+  upsertChatSession,
+  type StoredChatSession,
+} from "@/lib/chat-sessions";
+import { resolveSessionMetrics } from "@/lib/profile-stats";
 import { buildLoadedCaseBlueprintFromProfile } from "@/lib/shared-patients";
 import type { DoctorWrapUp } from "@/lib/session-evaluation";
 import {
@@ -584,12 +591,16 @@ export function PatientSessionContent({
   );
 }
 
+const COMPLETE_TIMEOUT_MS = 8000;
+
 export function PatientSessionView() {
+  const router = useRouter();
   const consultation = usePatientConsultation();
   const [chartSessionId, setChartSessionId] = useState<string | null>(null);
   const [concludeSessionId, setConcludeSessionId] = useState<string | null>(
     null
   );
+  const [isCompletingSession, setIsCompletingSession] = useState(false);
   const {
     isSharing,
     isModalOpen: isShareModalOpen,
@@ -614,6 +625,104 @@ export function PatientSessionView() {
       caseId: consultation.activeCase?.caseId,
       personalityId: consultation.activeCase?.personalityId,
     });
+  }
+
+  function persistFallbackSessionAndNavigate(wrapUp?: DoctorWrapUp) {
+    const {
+      sessionId,
+      profile,
+      activeCase,
+      facts,
+      revealedFactIds,
+      difficulty,
+      elapsedSeconds,
+      emotion,
+      messages,
+    } = consultation;
+    try {
+      const existing = getChatSessionById(sessionId);
+      const completedAt = new Date().toISOString().slice(0, 10);
+      const anamnesisList = facts.filter((f) => !f.onFile);
+      const criticalList = anamnesisList.filter((f) => f.isCritical);
+      const revealedSet = new Set(revealedFactIds);
+      const revealedCriticalCount = criticalList.filter((f) =>
+        revealedSet.has(f.id)
+      ).length;
+      const baseSession: StoredChatSession = {
+        id: sessionId,
+        sessionId,
+        roleId: profile.roleId,
+        roleName: profile.roleName,
+        patientName: profile.patientName,
+        patientMeta: profile.patientMeta,
+        difficulty,
+        status: "completed",
+        elapsedSeconds,
+        updatedAt: "Just now",
+        startedAt: existing?.startedAt ?? completedAt,
+        completedAt,
+        emotion,
+        messages,
+        caseKey: activeCase?.key ?? existing?.caseKey ?? undefined,
+        caseId: activeCase?.caseId ?? existing?.caseId,
+        personalityId:
+          activeCase?.personalityId ?? existing?.personalityId ?? undefined,
+        patientCase: activeCase ?? existing?.patientCase ?? undefined,
+        revealedFactIds,
+        factsTotalCount:
+          anamnesisList.length > 0 ? anamnesisList.length : undefined,
+        criticalFactsTotalCount:
+          criticalList.length > 0 ? criticalList.length : undefined,
+        revealedCriticalFactsCount:
+          criticalList.length > 0 ? revealedCriticalCount : undefined,
+        avgLatencyMs: existing?.avgLatencyMs,
+        doctorWrapUp: wrapUp ?? existing?.doctorWrapUp,
+      };
+      const metrics = resolveSessionMetrics(baseSession);
+      upsertChatSession({
+        ...baseSession,
+        metrics,
+        evaluationSummary: existing?.evaluationSummary,
+        strengths: existing?.strengths,
+        improvements: existing?.improvements,
+        missedCriticalFacts: existing?.missedCriticalFacts,
+        doctorWrapUp: wrapUp ?? existing?.doctorWrapUp,
+        evaluation: existing?.evaluation,
+        evaluationStatus: existing?.evaluationStatus ?? "pending",
+      });
+    } catch {
+      // Ignore storage errors so fallback navigation always proceeds
+    }
+    router.push(`/results?sessionId=${encodeURIComponent(sessionId)}`);
+  }
+
+  async function completeSessionWithTimeout(wrapUp?: DoctorWrapUp) {
+    if (isCompletingSession) return;
+    setIsCompletingSession(true);
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    try {
+      if (consultation.isCompleting) {
+        persistFallbackSessionAndNavigate(wrapUp);
+        return;
+      }
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timeoutId = setTimeout(() => {
+          reject(new Error("Session completion timed out"));
+        }, COMPLETE_TIMEOUT_MS);
+      });
+      await Promise.race([
+        consultation.handleCompleteSession(wrapUp),
+        timeoutPromise,
+      ]);
+    } catch {
+      persistFallbackSessionAndNavigate(wrapUp);
+    } finally {
+      if (timeoutId !== undefined) {
+        clearTimeout(timeoutId);
+      }
+      setIsCompletingSession(false);
+      setConcludeSessionId(null);
+    }
   }
 
   return (
@@ -645,7 +754,7 @@ export function PatientSessionView() {
         audioEnabled={consultation.audioEnabled}
         voiceError={consultation.voiceError}
         elapsedSeconds={consultation.elapsedSeconds}
-        isCompleting={consultation.isCompleting}
+        isCompleting={isCompletingSession}
         isResetting={consultation.isResetting}
         recoveryNotice={consultation.recoveryNotice}
         dismissRecoveryNotice={consultation.dismissRecoveryNotice}
@@ -653,7 +762,7 @@ export function PatientSessionView() {
         toggleVoiceRecording={consultation.toggleVoiceRecording}
         handleModeChange={consultation.handleModeChange}
         handleToggleAudio={consultation.handleToggleAudio}
-        handleCompleteSession={consultation.handleCompleteSession}
+        handleCompleteSession={completeSessionWithTimeout}
         handleResetSession={consultation.handleResetSession}
         handleDeleteSession={consultation.handleDeleteSession}
         isChartOpen={chartSessionId === consultation.sessionId}

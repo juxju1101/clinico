@@ -9,6 +9,7 @@ import { filterUserTranscript } from "@/modules/voice/transcriptFilter";
 import { enrichSystemPromptWithVoiceDirectives } from "@/modules/voice/types";
 
 export const maxDuration = 30;
+const UPSTREAM_TIMEOUT_MS = 6000;
 
 const ChatRequestSchema = z.object({
   roleName: z.string().min(1),
@@ -34,6 +35,99 @@ type PatientEmotion =
   | "defensive"
   | "in_pain"
   | "relieved";
+
+type ChatProviderSource = "openai" | "gemini" | "deepseek" | "local";
+
+const VALID_PATIENT_EMOTIONS = new Set<PatientEmotion>([
+  "neutral",
+  "anxious",
+  "cooperative",
+  "defensive",
+  "in_pain",
+  "relieved",
+]);
+
+function normalizePatientEmotion(raw: unknown): PatientEmotion {
+  if (typeof raw === "string") {
+    const lower = raw.trim().toLowerCase() as PatientEmotion;
+    if (VALID_PATIENT_EMOTIONS.has(lower)) {
+      return lower;
+    }
+  }
+  return "neutral";
+}
+
+function parseProviderChatJson(
+  raw: string
+): { reply: string; emotion: PatientEmotion } | null {
+  const cleaned = raw
+    .trim()
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/```$/i, "")
+    .trim();
+  if (!cleaned) return null;
+  try {
+    const parsed = JSON.parse(cleaned) as {
+      reply?: unknown;
+      emotion?: unknown;
+    };
+    if (typeof parsed.reply === "string" && parsed.reply.trim().length > 0) {
+      return {
+        reply: sanitizePatientChatReply(parsed.reply),
+        emotion: normalizePatientEmotion(parsed.emotion),
+      };
+    }
+  } catch {
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    if (match) {
+      try {
+        const parsed = JSON.parse(match[0]) as {
+          reply?: unknown;
+          emotion?: unknown;
+        };
+        if (
+          typeof parsed.reply === "string" &&
+          parsed.reply.trim().length > 0
+        ) {
+          return {
+            reply: sanitizePatientChatReply(parsed.reply),
+            emotion: normalizePatientEmotion(parsed.emotion),
+          };
+        }
+      } catch {
+        // Ignore malformed JSON
+      }
+    }
+  }
+  return null;
+}
+
+function createUpstreamTimeoutController(
+  timeoutMs: number,
+  parentSignal?: AbortSignal
+): {
+  controller: AbortController;
+  cleanup: () => void;
+} {
+  const controller = new AbortController();
+  const onParentAbort = () => controller.abort();
+  if (parentSignal) {
+    if (parentSignal.aborted) {
+      controller.abort();
+    } else {
+      parentSignal.addEventListener("abort", onParentAbort, { once: true });
+    }
+  }
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return {
+    controller,
+    cleanup: () => {
+      clearTimeout(timer);
+      parentSignal?.removeEventListener("abort", onParentAbort);
+    },
+  };
+}
 
 function encodeSseEvent(payload: Record<string, unknown>): Uint8Array {
   return new TextEncoder().encode(`data: ${JSON.stringify(payload)}\n\n`);
@@ -321,8 +415,11 @@ export async function POST(request: Request) {
     });
   };
 
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) {
+  const openaiKey = process.env.OPENAI_API_KEY?.trim();
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  const deepseekKey = process.env.DEEPSEEK_API_KEY?.trim();
+
+  if (!openaiKey && !geminiKey && !deepseekKey) {
     return respondFallback();
   }
 
@@ -356,176 +453,347 @@ export async function POST(request: Request) {
     })),
   ];
 
-  if (wantsStream) {
-    try {
-      const response = await fetch(
-        "https://api.openai.com/v1/chat/completions",
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            model: "gpt-4o-mini",
-            temperature: 0.7,
-            max_tokens: 180,
-            stream: true,
-            response_format: { type: "json_object" },
-            messages: aiMessages,
-          }),
-        }
+  const callSingleProvider = async (
+    provider: Exclude<ChatProviderSource, "local">
+  ): Promise<{
+    reply: string;
+    emotion: PatientEmotion;
+    source: Exclude<ChatProviderSource, "local">;
+  } | null> => {
+    if (request.signal.aborted) return null;
+
+    if (provider === "openai") {
+      if (!openaiKey) return null;
+      const { controller, cleanup } = createUpstreamTimeoutController(
+        UPSTREAM_TIMEOUT_MS,
+        request.signal
       );
-
-      if (!response.ok || !response.body) {
-        return respondFallback();
+      try {
+        const response = await fetch(
+          "https://api.openai.com/v1/chat/completions",
+          {
+            method: "POST",
+            signal: controller.signal,
+            headers: {
+              Authorization: `Bearer ${openaiKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              model: "gpt-4o-mini",
+              temperature: 0.7,
+              max_tokens: 180,
+              response_format: { type: "json_object" },
+              messages: aiMessages,
+            }),
+          }
+        );
+        if (!response.ok) return null;
+        const data = (await response.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        const raw = data?.choices?.[0]?.message?.content;
+        if (typeof raw !== "string") return null;
+        const parsed = parseProviderChatJson(raw);
+        return parsed ? { ...parsed, source: "openai" } : null;
+      } catch {
+        return null;
+      } finally {
+        cleanup();
       }
-
-      const bodyStream = response.body;
-      return createSseResponse(async (send) => {
-        const reader = bodyStream.getReader();
-        const decoder = new TextDecoder();
-        const extractor = createReplyJsonExtractor();
-        let sseBuffer = "";
-        let streamedReply = "";
-
-        try {
-          while (true) {
-            const { value, done } = await reader.read();
-            if (done) break;
-            sseBuffer += decoder.decode(value, { stream: true });
-
-            const lines = sseBuffer.split(/\r?\n/);
-            sseBuffer = lines.pop() ?? "";
-
-            for (const line of lines) {
-              const trimmed = line.trim();
-              if (!trimmed.startsWith("data:")) continue;
-              const payload = trimmed.slice(5).trim();
-              if (!payload || payload === "[DONE]") continue;
-
-              try {
-                const parsedChunk = JSON.parse(payload) as {
-                  choices?: Array<{ delta?: { content?: string } }>;
-                };
-                const token = parsedChunk.choices?.[0]?.delta?.content;
-                if (!token) continue;
-                const deltaText = extractor.push(token);
-                if (deltaText) {
-                  streamedReply += deltaText;
-                  send({ type: "delta", text: deltaText });
-                }
-              } catch {
-                // Ignore malformed partial SSE chunk
-              }
-            }
-          }
-
-          let finalReply = streamedReply;
-          let finalEmotion: PatientEmotion = "neutral";
-          try {
-            const parsedJson = JSON.parse(extractor.getRawJson()) as {
-              reply?: string;
-              emotion?: PatientEmotion;
-            };
-            if (parsedJson.reply) finalReply = parsedJson.reply;
-            if (parsedJson.emotion) finalEmotion = parsedJson.emotion;
-          } catch {
-            // Keep streamedReply if final JSON parse fails
-          }
-
-          if (!finalReply) {
-            const fallback = buildFallbackReply(
-              roleName,
-              difficulty,
-              lastDoctorMessage
-            );
-            const safeFallback = sanitizePatientChatReply(fallback.reply);
-            send({ type: "delta", text: safeFallback });
-            send({
-              type: "done",
-              reply: safeFallback,
-              emotion: fallback.emotion,
-              source: "local",
-            });
-            return;
-          }
-
-          send({
-            type: "done",
-            reply: sanitizePatientChatReply(finalReply),
-            emotion: finalEmotion,
-            source: "openai",
-          });
-        } catch {
-          if (!streamedReply) {
-            const fallback = buildFallbackReply(
-              roleName,
-              difficulty,
-              lastDoctorMessage
-            );
-            const safeFallback = sanitizePatientChatReply(fallback.reply);
-            send({ type: "delta", text: safeFallback });
-            send({
-              type: "done",
-              reply: safeFallback,
-              emotion: fallback.emotion,
-              source: "local",
-            });
-          } else {
-            send({
-              type: "done",
-              reply: sanitizePatientChatReply(streamedReply),
-              emotion: "neutral",
-              source: "openai",
-            });
-          }
-        } finally {
-          reader.releaseLock();
-        }
-      });
-    } catch {
-      return respondFallback();
     }
+
+    if (provider === "gemini") {
+      if (!geminiKey) return null;
+      const geminiModel = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash";
+      const { controller, cleanup } = createUpstreamTimeoutController(
+        UPSTREAM_TIMEOUT_MS,
+        request.signal
+      );
+      try {
+        const response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent`,
+          {
+            method: "POST",
+            signal: controller.signal,
+            headers: {
+              "x-goog-api-key": geminiKey,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: systemPrompt }] },
+              contents: messages.map((m) => ({
+                role: m.speaker === "doctor" ? "user" : "model",
+                parts: [{ text: m.text }],
+              })),
+              generationConfig: {
+                responseMimeType: "application/json",
+                temperature: 0.7,
+                maxOutputTokens: 180,
+                thinkingConfig: { thinkingLevel: "minimal" },
+              },
+            }),
+          }
+        );
+        if (!response.ok) return null;
+        const data = (await response.json()) as {
+          candidates?: Array<{
+            content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+          }>;
+        };
+        const parts = data?.candidates?.[0]?.content?.parts ?? [];
+        const raw = parts
+          .filter((p) => !p.thought)
+          .map((p) => p.text ?? "")
+          .join("");
+        const parsed = parseProviderChatJson(raw);
+        return parsed ? { ...parsed, source: "gemini" } : null;
+      } catch {
+        return null;
+      } finally {
+        cleanup();
+      }
+    }
+
+    if (!deepseekKey) return null;
+    const deepseekModel =
+      process.env.DEEPSEEK_MODEL?.trim() || "deepseek-flash";
+    const { controller, cleanup } = createUpstreamTimeoutController(
+      UPSTREAM_TIMEOUT_MS,
+      request.signal
+    );
+    try {
+      const response = await fetch("https://api.deepseek.com/chat/completions", {
+        method: "POST",
+        signal: controller.signal,
+        headers: {
+          Authorization: `Bearer ${deepseekKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: deepseekModel,
+          temperature: 0.7,
+          max_tokens: 180,
+          stream: false,
+          response_format: { type: "json_object" },
+          thinking: { type: "disabled" },
+          messages: aiMessages,
+        }),
+      });
+      if (!response.ok) return null;
+      const data = (await response.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const raw = data?.choices?.[0]?.message?.content;
+      if (typeof raw !== "string") return null;
+      const parsed = parseProviderChatJson(raw);
+      return parsed ? { ...parsed, source: "deepseek" } : null;
+    } catch {
+      return null;
+    } finally {
+      cleanup();
+    }
+  };
+
+  const tryProviderCascade = async (
+    order: ReadonlyArray<Exclude<ChatProviderSource, "local">>
+  ) => {
+    for (const provider of order) {
+      const result = await callSingleProvider(provider);
+      if (result) return result;
+    }
+    return null;
+  };
+
+  if (wantsStream) {
+    if (openaiKey) {
+      const { controller, cleanup } = createUpstreamTimeoutController(
+        UPSTREAM_TIMEOUT_MS,
+        request.signal
+      );
+      try {
+        const response = await fetch(
+          "https://api.openai.com/v1/chat/completions",
+          {
+            method: "POST",
+            signal: controller.signal,
+            headers: {
+              Authorization: `Bearer ${openaiKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              model: "gpt-4o-mini",
+              temperature: 0.7,
+              max_tokens: 180,
+              stream: true,
+              response_format: { type: "json_object" },
+              messages: aiMessages,
+            }),
+          }
+        );
+
+        if (response.ok && response.body) {
+          const bodyStream = response.body;
+          return createSseResponse(async (send) => {
+            const reader = bodyStream.getReader();
+            const decoder = new TextDecoder();
+            const extractor = createReplyJsonExtractor();
+            let sseBuffer = "";
+            let streamedReply = "";
+
+            try {
+              while (true) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                sseBuffer += decoder.decode(value, { stream: true });
+
+                const lines = sseBuffer.split(/\r?\n/);
+                sseBuffer = lines.pop() ?? "";
+
+                for (const line of lines) {
+                  const trimmed = line.trim();
+                  if (!trimmed.startsWith("data:")) continue;
+                  const payload = trimmed.slice(5).trim();
+                  if (!payload || payload === "[DONE]") continue;
+
+                  try {
+                    const parsedChunk = JSON.parse(payload) as {
+                      choices?: Array<{ delta?: { content?: string } }>;
+                    };
+                    const token = parsedChunk.choices?.[0]?.delta?.content;
+                    if (!token) continue;
+                    const deltaText = extractor.push(token);
+                    if (deltaText) {
+                      streamedReply += deltaText;
+                      send({ type: "delta", text: deltaText });
+                    }
+                  } catch {
+                    // Ignore malformed partial SSE chunk
+                  }
+                }
+              }
+
+              let finalReply = streamedReply;
+              let finalEmotion: PatientEmotion = "neutral";
+              try {
+                const parsedJson = JSON.parse(extractor.getRawJson()) as {
+                  reply?: string;
+                  emotion?: unknown;
+                };
+                if (parsedJson.reply) finalReply = parsedJson.reply;
+                finalEmotion = normalizePatientEmotion(parsedJson.emotion);
+              } catch {
+                // Keep streamedReply if final JSON parse fails
+              }
+
+              if (!finalReply) {
+                const cascadeResult = await tryProviderCascade([
+                  "gemini",
+                  "deepseek",
+                ]);
+                if (cascadeResult) {
+                  send({ type: "delta", text: cascadeResult.reply });
+                  send({
+                    type: "done",
+                    reply: cascadeResult.reply,
+                    emotion: cascadeResult.emotion,
+                    source: cascadeResult.source,
+                  });
+                  return;
+                }
+                const fallback = buildFallbackReply(
+                  roleName,
+                  difficulty,
+                  lastDoctorMessage
+                );
+                const safeFallback = sanitizePatientChatReply(fallback.reply);
+                send({ type: "delta", text: safeFallback });
+                send({
+                  type: "done",
+                  reply: safeFallback,
+                  emotion: fallback.emotion,
+                  source: "local",
+                });
+                return;
+              }
+
+              send({
+                type: "done",
+                reply: sanitizePatientChatReply(finalReply),
+                emotion: finalEmotion,
+                source: "openai",
+              });
+            } catch {
+              if (!streamedReply) {
+                const cascadeResult = await tryProviderCascade([
+                  "gemini",
+                  "deepseek",
+                ]);
+                if (cascadeResult) {
+                  send({ type: "delta", text: cascadeResult.reply });
+                  send({
+                    type: "done",
+                    reply: cascadeResult.reply,
+                    emotion: cascadeResult.emotion,
+                    source: cascadeResult.source,
+                  });
+                  return;
+                }
+                const fallback = buildFallbackReply(
+                  roleName,
+                  difficulty,
+                  lastDoctorMessage
+                );
+                const safeFallback = sanitizePatientChatReply(fallback.reply);
+                send({ type: "delta", text: safeFallback });
+                send({
+                  type: "done",
+                  reply: safeFallback,
+                  emotion: fallback.emotion,
+                  source: "local",
+                });
+              } else {
+                send({
+                  type: "done",
+                  reply: sanitizePatientChatReply(streamedReply),
+                  emotion: "neutral",
+                  source: "openai",
+                });
+              }
+            } finally {
+              cleanup();
+              reader.releaseLock();
+            }
+          });
+        }
+        cleanup();
+      } catch {
+        cleanup();
+      }
+    }
+
+    const cascadeResult = await tryProviderCascade(["gemini", "deepseek"]);
+    if (cascadeResult) {
+      return createSseResponse(async (send) => {
+        send({ type: "delta", text: cascadeResult.reply });
+        send({
+          type: "done",
+          reply: cascadeResult.reply,
+          emotion: cascadeResult.emotion,
+          source: cascadeResult.source,
+        });
+      });
+    }
+
+    return respondFallback();
   }
 
-  try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "gpt-4o-mini",
-        temperature: 0.7,
-        max_tokens: 180,
-        response_format: { type: "json_object" },
-        messages: aiMessages,
-      }),
-    });
-
-    if (!response.ok) {
-      return respondFallback();
-    }
-
-    const data = await response.json();
-    const raw = data?.choices?.[0]?.message?.content;
-    if (typeof raw === "string") {
-      const parsedJson = JSON.parse(raw) as {
-        reply?: string;
-        emotion?: string;
-      };
-      if (parsedJson.reply) {
-        return NextResponse.json({
-          reply: sanitizePatientChatReply(parsedJson.reply),
-          emotion: parsedJson.emotion ?? "neutral",
-          source: "openai",
-        });
-      }
-    }
-  } catch {
-    // Fall back gracefully
+  const nonStreamResult = await tryProviderCascade([
+    "openai",
+    "gemini",
+    "deepseek",
+  ]);
+  if (nonStreamResult) {
+    return NextResponse.json(nonStreamResult);
   }
 
   return respondFallback();

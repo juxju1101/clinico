@@ -54,6 +54,156 @@ const MAX_FAILOVER_HISTORY_TURNS = 20;
 const DEFAULT_SILENCE_NUDGE_PROMPT =
   "[System note: The clinician has been quiet for a moment. Stay in character and briefly prompt them or ask if they need anything else.]";
 
+export const VOICE_TURN_WATCHDOG_STAGE1_MS = 2500;
+export const VOICE_TURN_WATCHDOG_STAGE2_MS = 5000;
+
+export interface VoiceTurnWatchdogOptions {
+  turnId: string;
+  clinicianText: string;
+  stage1Ms?: number;
+  stage2Ms?: number;
+  canSendNudge: () => boolean;
+  sendSystemNudge: (prompt: string) => Promise<boolean>;
+  onFallbackReply: () => Promise<void>;
+}
+
+export interface VoiceTurnWatchdogHandle {
+  readonly turnId: string;
+  triggerEmptyTurnSignal: () => void;
+  cancel: () => void;
+}
+
+export function createVoiceTurnWatchdog(
+  options: VoiceTurnWatchdogOptions
+): VoiceTurnWatchdogHandle {
+  const stage1Ms = options.stage1Ms ?? VOICE_TURN_WATCHDOG_STAGE1_MS;
+  const stage2Ms = options.stage2Ms ?? VOICE_TURN_WATCHDOG_STAGE2_MS;
+  let cancelled = false;
+  let stage1Triggered = false;
+  let stage2Triggered = false;
+  let stage1Timer: ReturnType<typeof setTimeout> | null = null;
+  let stage2Timer: ReturnType<typeof setTimeout> | null = null;
+
+  const clearTimers = () => {
+    if (stage1Timer !== null) {
+      clearTimeout(stage1Timer);
+      stage1Timer = null;
+    }
+    if (stage2Timer !== null) {
+      clearTimeout(stage2Timer);
+      stage2Timer = null;
+    }
+  };
+
+  const triggerStage2 = () => {
+    if (cancelled || stage2Triggered) return;
+    stage2Triggered = true;
+    clearTimers();
+    void options.onFallbackReply();
+  };
+
+  const triggerStage1 = () => {
+    if (cancelled || stage1Triggered || stage2Triggered) return;
+    stage1Triggered = true;
+    if (stage1Timer !== null) {
+      clearTimeout(stage1Timer);
+      stage1Timer = null;
+    }
+
+    if (!options.canSendNudge()) {
+      triggerStage2();
+      return;
+    }
+
+    const nudgePrompt = `[System: The clinician just said: "${options.clinicianText}". Respond briefly and naturally in character right away.]`;
+    void options
+      .sendSystemNudge(nudgePrompt)
+      .then((sent) => {
+        if (!sent) {
+          triggerStage2();
+        }
+      })
+      .catch(() => {
+        triggerStage2();
+      });
+  };
+
+  stage1Timer = setTimeout(() => {
+    stage1Timer = null;
+    triggerStage1();
+  }, stage1Ms);
+
+  stage2Timer = setTimeout(() => {
+    stage2Timer = null;
+    triggerStage2();
+  }, stage2Ms);
+
+  return {
+    turnId: options.turnId,
+    triggerEmptyTurnSignal: () => {
+      if (cancelled || stage2Triggered) return;
+      if (!stage1Triggered) {
+        triggerStage1();
+      } else {
+        triggerStage2();
+      }
+    },
+    cancel: () => {
+      cancelled = true;
+      clearTimers();
+    },
+  };
+}
+
+function extractChatContextFromConfig(config: VoiceConnectConfig | null): {
+  roleName: string;
+  patientName: string;
+  patientSummary: string;
+  difficulty: number;
+  systemPrompt?: string;
+} {
+  const rawPrompt = config?.systemPrompt?.trim() ?? "";
+  const roleMatch = rawPrompt.match(/consulting a ([^.\n]+)/i);
+  const nameMatch = rawPrompt.match(
+    /You are (?:roleplaying as patient )?([^(\n,]+?)(?:\s*\(|,|\s+consulting|\s+a simulated)/i
+  );
+  const diffMatch = rawPrompt.match(/Difficulty(?:\s+level)?:\s*(\d+)\s*\/\s*10/i);
+  const parsedDifficulty = diffMatch ? Number(diffMatch[1]) : 5;
+  const difficulty =
+    Number.isFinite(parsedDifficulty) && parsedDifficulty >= 1 && parsedDifficulty <= 10
+      ? Math.round(parsedDifficulty)
+      : 5;
+
+  return {
+    roleName: roleMatch?.[1]?.trim() || "Clinician",
+    patientName: nameMatch?.[1]?.trim() || "Patient",
+    patientSummary:
+      rawPrompt.slice(0, 500) || "Active clinical patient consultation.",
+    difficulty,
+    ...(rawPrompt ? { systemPrompt: rawPrompt } : {}),
+  };
+}
+
+function mapChatEmotionToVoiceEmotion(
+  rawEmotion: string | undefined
+): VoiceEmotion | null {
+  switch (rawEmotion?.trim().toLowerCase()) {
+    case "anxious":
+      return "anxious";
+    case "defensive":
+      return "defensive";
+    case "in_pain":
+      return "in_pain";
+    case "relieved":
+      return "relieved";
+    case "neutral":
+    case "cooperative":
+      return "calm";
+    default:
+      return null;
+  }
+}
+
 export type VoiceAdapterFactory = (
   provider: VoiceProvider,
   callbacks?: VoiceAdapterCallbacks
@@ -146,6 +296,10 @@ export class FailoverVoiceController {
 
   clearTranscriptHistory(): void {
     this.transcriptTurns = [];
+  }
+
+  recordExternalTranscript(evt: VoiceTranscriptEvent): void {
+    this.recordTranscriptTurn(evt);
   }
 
   private setProvider(next: VoiceProvider): void {
@@ -772,6 +926,12 @@ export function useVoiceSession(
   const connectSeqRef = useRef<number>(0);
   const configLoadedRef = useRef<boolean>(isExplicitProvider);
   const availableProvidersRef = useRef(availableProviders);
+  const lastConnectConfigRef = useRef<VoiceConnectConfig | null>(null);
+  const transcriptRef = useRef<VoiceTranscriptEvent[]>([]);
+  const statusRef = useRef<VoiceStatus>("idle");
+  const turnWatchdogRef = useRef<VoiceTurnWatchdogHandle | null>(null);
+  const turnWatchdogAbortRef = useRef<AbortController | null>(null);
+  const watchedFallbackTurnIdsRef = useRef<Set<string>>(new Set());
   const lastAmplitudeEmitMsRef = useRef<number>(0);
   const speakingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const silenceNudgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
@@ -951,12 +1111,28 @@ export function useVoiceSession(
     }
   }, []);
 
+  const cancelTurnWatchdog = useCallback(() => {
+    if (turnWatchdogRef.current) {
+      turnWatchdogRef.current.cancel();
+      turnWatchdogRef.current = null;
+    }
+    if (turnWatchdogAbortRef.current) {
+      turnWatchdogAbortRef.current.abort();
+      turnWatchdogAbortRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    transcriptRef.current = transcript;
+  }, [transcript]);
+
   const handleAmplitude = useCallback(
     (amplitude: number) => {
       const clamped = Math.max(0, Math.min(1, amplitude));
       audioAmplitudeRef.current = clamped;
 
       if (clamped > SPEAKING_THRESHOLD) {
+        cancelTurnWatchdog();
         clearSpeakingTimer();
         setIsSpeaking(true);
       } else {
@@ -981,7 +1157,7 @@ export function useVoiceSession(
         return prev;
       });
     },
-    [clearSpeakingTimer]
+    [cancelTurnWatchdog, clearSpeakingTimer]
   );
 
   const getOrCreateController = useCallback((): FailoverVoiceController => {
@@ -1004,7 +1180,17 @@ export function useVoiceSession(
           callbacksRef.current.onFailover?.(nextProvider, reason);
         },
         onTranscriptRetract: (evt) => {
-          setTranscript((prev) => prev.filter((item) => item.id !== evt.id));
+          if (
+            evt.speaker === "student" &&
+            turnWatchdogRef.current?.turnId === evt.id
+          ) {
+            cancelTurnWatchdog();
+          }
+          setTranscript((prev) => {
+            const next = prev.filter((item) => item.id !== evt.id);
+            transcriptRef.current = next;
+            return next;
+          });
           callbacksRef.current.onTranscriptRetract?.(evt);
         },
         onTranscript: (evt) => {
@@ -1012,7 +1198,14 @@ export function useVoiceSession(
           if (evt.speaker === "student") {
             const filtered = filterUserTranscript(evt.text);
             if (!filtered.accepted) {
-              setTranscript((prev) => prev.filter((item) => item.id !== evt.id));
+              if (turnWatchdogRef.current?.turnId === evt.id) {
+                cancelTurnWatchdog();
+              }
+              setTranscript((prev) => {
+                const next = prev.filter((item) => item.id !== evt.id);
+                transcriptRef.current = next;
+                return next;
+              });
               return;
             }
             normalizedText = filtered.text;
@@ -1021,7 +1214,17 @@ export function useVoiceSession(
           }
 
           if (isPlaceholderTranscriptText(normalizedText)) {
-            setTranscript((prev) => prev.filter((item) => item.id !== evt.id));
+            if (
+              evt.speaker === "student" &&
+              turnWatchdogRef.current?.turnId === evt.id
+            ) {
+              cancelTurnWatchdog();
+            }
+            setTranscript((prev) => {
+              const next = prev.filter((item) => item.id !== evt.id);
+              transcriptRef.current = next;
+              return next;
+            });
             return;
           }
 
@@ -1033,16 +1236,238 @@ export function useVoiceSession(
           if (normalizedEvent.speaker === "student") {
             clearSilenceNudgeTimer();
             nudgedThisTurnRef.current = false;
+            if (!normalizedEvent.isFinal && turnWatchdogRef.current) {
+              cancelTurnWatchdog();
+            }
+          } else if (normalizedEvent.speaker === "patient") {
+            cancelTurnWatchdog();
           }
+
+          let nextTranscriptSnapshot: VoiceTranscriptEvent[] = [];
           setTranscript((prev) => {
             const idx = prev.findIndex((item) => item.id === normalizedEvent.id);
             if (idx === -1) {
-              return [...prev, normalizedEvent];
+              nextTranscriptSnapshot = [...prev, normalizedEvent];
+            } else {
+              const next = [...prev];
+              next[idx] = normalizedEvent;
+              nextTranscriptSnapshot = next;
             }
-            const next = [...prev];
-            next[idx] = normalizedEvent;
-            return next;
+            transcriptRef.current = nextTranscriptSnapshot;
+            return nextTranscriptSnapshot;
           });
+
+          if (
+            normalizedEvent.speaker === "student" &&
+            normalizedEvent.isFinal &&
+            !watchedFallbackTurnIdsRef.current.has(normalizedEvent.id) &&
+            turnWatchdogRef.current?.turnId !== normalizedEvent.id &&
+            (statusRef.current === "connected" ||
+              statusRef.current === "reconnecting")
+          ) {
+            const watchedSeq = connectSeqRef.current;
+            const turnId = normalizedEvent.id;
+            const clinicianText = normalizedEvent.text;
+            cancelTurnWatchdog();
+            turnWatchdogRef.current = createVoiceTurnWatchdog({
+              turnId,
+              clinicianText,
+              stage1Ms: VOICE_TURN_WATCHDOG_STAGE1_MS,
+              stage2Ms: VOICE_TURN_WATCHDOG_STAGE2_MS,
+              canSendNudge: () =>
+                watchedSeq === connectSeqRef.current &&
+                statusRef.current === "connected" &&
+                Boolean(controllerRef.current),
+              sendSystemNudge: async (prompt) => {
+                if (
+                  watchedSeq !== connectSeqRef.current ||
+                  !controllerRef.current
+                ) {
+                  return false;
+                }
+                return controllerRef.current.sendSystemNudge(prompt);
+              },
+              onFallbackReply: async () => {
+                if (
+                  watchedSeq !== connectSeqRef.current ||
+                  watchedFallbackTurnIdsRef.current.has(turnId)
+                ) {
+                  return;
+                }
+                const currentTranscript = transcriptRef.current;
+                const turnIdx = currentTranscript.findIndex(
+                  (t) => t.id === turnId
+                );
+                const alreadyReplied =
+                  turnIdx >= 0 &&
+                  currentTranscript
+                    .slice(turnIdx + 1)
+                    .some(
+                      (t) =>
+                        t.speaker === "patient" && t.text.trim().length > 0
+                    );
+                if (alreadyReplied || isSpeakingRef.current) {
+                  return;
+                }
+
+                watchedFallbackTurnIdsRef.current.add(turnId);
+                const abortController = new AbortController();
+                turnWatchdogAbortRef.current = abortController;
+
+                try {
+                  const ctx = extractChatContextFromConfig(
+                    lastConnectConfigRef.current
+                  );
+                  const historyMessages = currentTranscript
+                    .filter((t) => t.isFinal && t.text.trim().length > 0)
+                    .map((t) => ({
+                      speaker: (t.speaker === "student"
+                        ? "doctor"
+                        : "patient") as "doctor" | "patient",
+                      text: t.text.trim(),
+                    }));
+                  const lastDoctor = [...historyMessages]
+                    .reverse()
+                    .find((m) => m.speaker === "doctor")?.text;
+                  const payloadMessages =
+                    lastDoctor === clinicianText
+                      ? historyMessages
+                      : [
+                          ...historyMessages,
+                          { speaker: "doctor" as const, text: clinicianText },
+                        ];
+
+                  const res = await fetch("/api/patient/chat", {
+                    method: "POST",
+                    signal: abortController.signal,
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      roleName: ctx.roleName,
+                      patientName: ctx.patientName,
+                      patientSummary: ctx.patientSummary,
+                      difficulty: ctx.difficulty,
+                      stream: false,
+                      ...(ctx.systemPrompt
+                        ? { systemPrompt: ctx.systemPrompt }
+                        : {}),
+                      messages: payloadMessages,
+                    }),
+                  });
+
+                  if (
+                    !res.ok ||
+                    abortController.signal.aborted ||
+                    watchedSeq !== connectSeqRef.current
+                  ) {
+                    return;
+                  }
+
+                  const data = (await res.json()) as {
+                    reply?: string;
+                    emotion?: string;
+                  };
+                  const rawReply = data.reply?.trim();
+                  if (
+                    !rawReply ||
+                    abortController.signal.aborted ||
+                    watchedSeq !== connectSeqRef.current
+                  ) {
+                    return;
+                  }
+
+                  const safeReply = sanitizePatientOutput(rawReply);
+                  if (isPlaceholderTranscriptText(safeReply)) {
+                    return;
+                  }
+
+                  const latestTranscript = transcriptRef.current;
+                  const latestIdx = latestTranscript.findIndex(
+                    (t) => t.id === turnId
+                  );
+                  const repliedDuringFetch =
+                    latestIdx >= 0 &&
+                    latestTranscript
+                      .slice(latestIdx + 1)
+                      .some(
+                        (t) =>
+                          t.speaker === "patient" && t.text.trim().length > 0
+                      );
+                  if (repliedDuringFetch || isSpeakingRef.current) {
+                    return;
+                  }
+
+                  const fallbackEvt: VoiceTranscriptEvent = {
+                    id: `watchdog-${turnId}`,
+                    speaker: "patient",
+                    text: safeReply,
+                    isFinal: true,
+                    timestamp: Date.now(),
+                    source: "text",
+                  };
+
+                  setTranscript((prev) => {
+                    if (prev.some((item) => item.id === fallbackEvt.id)) {
+                      return prev;
+                    }
+                    const next = [...prev, fallbackEvt];
+                    transcriptRef.current = next;
+                    return next;
+                  });
+                  controllerRef.current?.recordExternalTranscript(fallbackEvt);
+                  callbacksRef.current.onTranscript?.(fallbackEvt);
+                  callbacksRef.current.eventBus?.emit({
+                    type: "TRANSCRIPT_UPDATE",
+                    sessionId: callbacksRef.current.sessionId,
+                    timestamp: fallbackEvt.timestamp,
+                    payload: {
+                      id: fallbackEvt.id,
+                      speaker: fallbackEvt.speaker,
+                      text: fallbackEvt.text,
+                      isFinal: fallbackEvt.isFinal,
+                      source: fallbackEvt.source,
+                    },
+                  });
+
+                  const mappedEmotion = mapChatEmotionToVoiceEmotion(
+                    data.emotion
+                  );
+                  if (mappedEmotion) {
+                    const prevAvatarEmotion = voiceEmotionToAvatarEmotion(
+                      emotionRef.current
+                    );
+                    const nextAvatarEmotion =
+                      voiceEmotionToAvatarEmotion(mappedEmotion);
+                    emotionRef.current = mappedEmotion;
+                    setEmotion(mappedEmotion);
+                    const emotionEvt: VoiceEmotionEvent = {
+                      emotion: mappedEmotion,
+                      timestamp: Date.now(),
+                    };
+                    callbacksRef.current.onEmotion?.(emotionEvt);
+                    callbacksRef.current.eventBus?.emit({
+                      type: "EMOTION_CHANGE",
+                      sessionId: callbacksRef.current.sessionId,
+                      timestamp: emotionEvt.timestamp,
+                      payload: {
+                        previousEmotion: prevAvatarEmotion,
+                        currentEmotion: nextAvatarEmotion,
+                        intensity: mappedEmotion === "calm" ? 0.3 : 0.75,
+                      },
+                    });
+                  }
+                } catch {
+                  // Non-blocking fallback
+                } finally {
+                  if (turnWatchdogAbortRef.current === abortController) {
+                    turnWatchdogAbortRef.current = null;
+                  }
+                  if (turnWatchdogRef.current?.turnId === turnId) {
+                    turnWatchdogRef.current = null;
+                  }
+                }
+              },
+            });
+          }
 
           callbacksRef.current.onTranscript?.(normalizedEvent);
           callbacksRef.current.eventBus?.emit({
@@ -1092,6 +1517,9 @@ export function useVoiceSession(
         onTelemetryEvent: (evt) => {
           const recorded = callbacksRef.current.telemetryCollector.record(evt);
           callbacksRef.current.onTelemetryEvent?.(recorded);
+          if (evt.type === "turn_latency" && evt.meta?.emptyTurn === true) {
+            turnWatchdogRef.current?.triggerEmptyTurnSignal();
+          }
         },
         onMicrophoneStatusChange: (nextStatus) => {
           setMicrophoneStatus(nextStatus);
@@ -1101,9 +1529,11 @@ export function useVoiceSession(
           }
         },
         onStatusChange: (nextStatus) => {
+          statusRef.current = nextStatus;
           setStatus(nextStatus);
           if (nextStatus !== "connected") setMicrophoneStatus(null);
           if (nextStatus === "disconnected" || nextStatus === "error") {
+            cancelTurnWatchdog();
             clearSpeakingTimer();
             setIsSpeaking(false);
             audioAmplitudeRef.current = 0;
@@ -1122,12 +1552,22 @@ export function useVoiceSession(
     controller.setOutputMuted(isOutputMutedRef.current);
     controllerRef.current = controller;
     return controller;
-  }, [clearSilenceNudgeTimer, clearSpeakingTimer, customCreateAdapter, handleAmplitude]);
+  }, [
+    cancelTurnWatchdog,
+    clearSilenceNudgeTimer,
+    clearSpeakingTimer,
+    customCreateAdapter,
+    handleAmplitude,
+  ]);
 
   const connect = useCallback(
     async (config: VoiceConnectConfig): Promise<void> => {
       const seq = ++connectSeqRef.current;
+      lastConnectConfigRef.current = config;
+      watchedFallbackTurnIdsRef.current.clear();
+      cancelTurnWatchdog();
       setError(null);
+      statusRef.current = "connecting";
       setStatus("connecting");
 
       let primaryProvider: VoiceProvider = isExplicitProvider
@@ -1183,6 +1623,7 @@ export function useVoiceSession(
       }
     },
     [
+      cancelTurnWatchdog,
       effectiveCalibrationProfile,
       fetchVoiceConfig,
       getOrCreateController,
@@ -1194,6 +1635,7 @@ export function useVoiceSession(
 
   const disconnect = useCallback(async (): Promise<void> => {
     connectSeqRef.current++;
+    cancelTurnWatchdog();
     clearSpeakingTimer();
     setIsSpeaking(false);
     audioAmplitudeRef.current = 0;
@@ -1204,9 +1646,10 @@ export function useVoiceSession(
     if (controller) {
       await controller.disconnect();
     } else {
+      statusRef.current = "disconnected";
       setStatus("disconnected");
     }
-  }, [clearSpeakingTimer]);
+  }, [cancelTurnWatchdog, clearSpeakingTimer]);
 
   const sendText = useCallback(
     async (text: string): Promise<void> => {
@@ -1218,10 +1661,11 @@ export function useVoiceSession(
       isSpeakingRef.current = false;
       setIsSpeaking(false);
       clearSilenceNudgeTimer();
+      cancelTurnWatchdog();
       nudgedThisTurnRef.current = false;
       await controller.sendText(text);
     },
-    [clearSilenceNudgeTimer, clearSpeakingTimer]
+    [cancelTurnWatchdog, clearSilenceNudgeTimer, clearSpeakingTimer]
   );
 
   const sendSystemNudge = useCallback(
@@ -1316,9 +1760,12 @@ export function useVoiceSession(
   }, []);
 
   const clearTranscript = useCallback((): void => {
+    cancelTurnWatchdog();
+    watchedFallbackTurnIdsRef.current.clear();
+    transcriptRef.current = [];
     setTranscript([]);
     controllerRef.current?.clearTranscriptHistory();
-  }, []);
+  }, [cancelTurnWatchdog]);
 
   const resetTelemetry = useCallback((): void => {
     telemetryCollector.reset();
@@ -1458,6 +1905,7 @@ export function useVoiceSession(
   const teardownOnUnmount = useCallback(() => {
     connectSeqRef.current++;
     calibrationAbortRef.current?.abort();
+    cancelTurnWatchdog();
     clearSpeakingTimer();
     clearSilenceNudgeTimer();
     if (noiseMonitorRef.current) {
@@ -1469,7 +1917,7 @@ export function useVoiceSession(
     if (controller) {
       void controller.disconnect();
     }
-  }, [clearSpeakingTimer, clearSilenceNudgeTimer]);
+  }, [cancelTurnWatchdog, clearSpeakingTimer, clearSilenceNudgeTimer]);
 
   useEffect(() => {
     return () => {

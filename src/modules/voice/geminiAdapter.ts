@@ -172,6 +172,9 @@ export class GeminiLiveAdapter implements VoiceAdapter {
   private suppressInterruptedTurnAudio = false;
   private suppressRejectedTurnResponse = false;
   private suppressRejectedTurnUntilMs = 0;
+  private hasValidClinicianTurn = false;
+  private turnHasModelOutput = false;
+  private serverTurnInterrupted = false;
 
   private pendingUserTranscriptId: string | null = null;
   private pendingUserTranscriptText = "";
@@ -181,6 +184,9 @@ export class GeminiLiveAdapter implements VoiceAdapter {
   private readonly deps: GeminiLiveAdapterDeps;
 
   private activateRejectedTurnSuppression(): void {
+    if (this.hasValidClinicianTurn) {
+      return;
+    }
     this.suppressRejectedTurnResponse = true;
     this.suppressRejectedTurnUntilMs =
       performance.now() + REJECTED_TURN_SUPPRESSION_TTL_MS;
@@ -192,6 +198,10 @@ export class GeminiLiveAdapter implements VoiceAdapter {
   }
 
   private isRejectedTurnSuppressed(): boolean {
+    if (this.hasValidClinicianTurn) {
+      this.clearRejectedTurnSuppression();
+      return false;
+    }
     if (!this.suppressRejectedTurnResponse) return false;
     if (performance.now() > this.suppressRejectedTurnUntilMs) {
       this.clearRejectedTurnSuppression();
@@ -355,6 +365,9 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     this.suppressInterruptedTurnAudio = false;
     this.serverModelTurnActive = false;
     this.turnInFlight = false;
+    this.hasValidClinicianTurn = false;
+    this.turnHasModelOutput = false;
+    this.serverTurnInterrupted = false;
     this.pendingUserTranscriptId = null;
     this.pendingUserTranscriptText = "";
     this.pendingUserTranscriptEmitted = false;
@@ -771,6 +784,9 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     this.suppressInterruptedTurnAudio = false;
     this.serverModelTurnActive = false;
     this.turnInFlight = false;
+    this.hasValidClinicianTurn = false;
+    this.turnHasModelOutput = false;
+    this.serverTurnInterrupted = false;
     this.pendingUserTranscriptId = null;
     this.pendingUserTranscriptText = "";
     this.pendingUserTranscriptEmitted = false;
@@ -899,6 +915,9 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     this.flushPendingUserTranscript();
     this.flushPendingAssistantTranscript();
     this.clearRejectedTurnSuppression();
+    this.hasValidClinicianTurn = true;
+    this.turnHasModelOutput = false;
+    this.serverTurnInterrupted = false;
     this.emotionEmittedThisTurn = null;
     this.turnInFlight = false;
     this.pushHistoryTurn("student", trimmed);
@@ -930,6 +949,9 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       return;
     }
     this.clearRejectedTurnSuppression();
+    this.hasValidClinicianTurn = true;
+    this.turnHasModelOutput = false;
+    this.serverTurnInterrupted = false;
     this.emotionEmittedThisTurn = null;
     const nowMs = performance.now();
     this.pendingLatencyStartMs = nowMs;
@@ -1185,6 +1207,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
 
       if (wasInterrupted) {
         const interruptStartMs = performance.now();
+        const hadModelOutputBeforeInterrupt = this.turnHasModelOutput;
         this.audioPlayer?.interrupt();
         if (this.pendingUserTranscriptId) {
           this.flushPendingUserTranscript();
@@ -1192,6 +1215,11 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         this.suppressInterruptedTurnAudio = false;
         this.clearRejectedTurnSuppression();
         this.serverModelTurnActive = false;
+        this.turnHasModelOutput = false;
+        this.serverTurnInterrupted = true;
+        if (hadModelOutputBeforeInterrupt && !this.pendingUserTranscriptEmitted) {
+          this.hasValidClinicianTurn = false;
+        }
         this.onTelemetryEvent?.({
           type: "barge_in",
           provider: this.provider,
@@ -1232,7 +1260,9 @@ export class GeminiLiveAdapter implements VoiceAdapter {
           !isPlaceholderTranscriptText(filteredInput.text)
         ) {
           this.clearRejectedTurnSuppression();
+          this.serverTurnInterrupted = false;
           if (finished) {
+            this.hasValidClinicianTurn = true;
             this.pushHistoryTurn("student", filteredInput.text);
           }
           this.pendingUserTranscriptEmitted = true;
@@ -1259,7 +1289,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
 
         if (finished) {
           if (!filteredInput.accepted) {
-            if (trimmedInput.length > 0) {
+            if (trimmedInput.length > 0 && !this.hasValidClinicianTurn) {
               this.activateRejectedTurnSuppression();
               this.audioPlayer?.interrupt();
               this.discardPendingAssistantTurn();
@@ -1313,6 +1343,8 @@ export class GeminiLiveAdapter implements VoiceAdapter {
             this.pendingAssistantTranscriptId &&
             !isPlaceholderTranscriptText(sanitizedOutput)
           ) {
+            this.turnHasModelOutput = true;
+            this.serverTurnInterrupted = false;
             if (finished) {
               this.pushHistoryTurn("patient", sanitizedOutput);
             }
@@ -1352,6 +1384,8 @@ export class GeminiLiveAdapter implements VoiceAdapter {
             if (this.isRejectedTurnSuppressed()) {
               continue;
             }
+            this.turnHasModelOutput = true;
+            this.serverTurnInterrupted = false;
             if (!isTurnComplete) {
               this.serverModelTurnActive = true;
             }
@@ -1378,16 +1412,48 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       }
 
       if (isTurnComplete) {
+        const wasSuppressedInterrupted = this.suppressInterruptedTurnAudio;
+        const wasServerInterruptedTurn = this.serverTurnInterrupted;
+        const wasRejected = this.isRejectedTurnSuppressed();
         this.suppressInterruptedTurnAudio = false;
+        this.serverTurnInterrupted = false;
         this.serverModelTurnActive = false;
         this.flushPendingUserTranscript();
-        if (this.isRejectedTurnSuppressed()) {
+        if (wasRejected) {
           this.discardPendingAssistantTurn();
           this.clearRejectedTurnSuppression();
         } else {
           this.flushPendingAssistantTranscript();
         }
-        if (this.pendingTurnStartMs !== null) {
+        const hadValidClinicianTurn = this.hasValidClinicianTurn;
+        const hadModelOutput = this.turnHasModelOutput;
+        const isEmptyTurn =
+          !wasInterrupted &&
+          !wasSuppressedInterrupted &&
+          !wasServerInterruptedTurn &&
+          !wasRejected &&
+          !hadModelOutput &&
+          hadValidClinicianTurn;
+
+        if (isEmptyTurn) {
+          const durationMs =
+            this.pendingTurnStartMs !== null
+              ? Math.max(0, performance.now() - this.pendingTurnStartMs)
+              : 0;
+          this.onTelemetryEvent?.({
+            type: "turn_latency",
+            provider: this.provider,
+            durationMs,
+            message: "Model turn complete without audio or text",
+            meta: {
+              emptyTurn: true,
+              reason: "turn_complete_without_output",
+            },
+          });
+          this.pendingTurnStartMs = null;
+          this.pendingLatencyStartMs = null;
+          this.ttfaRecordedForTurn = false;
+        } else if (this.pendingTurnStartMs !== null) {
           this.onTelemetryEvent?.({
             type: "turn_latency",
             provider: this.provider,
@@ -1396,6 +1462,10 @@ export class GeminiLiveAdapter implements VoiceAdapter {
           });
           this.pendingTurnStartMs = null;
           this.ttfaRecordedForTurn = false;
+        }
+        this.turnHasModelOutput = false;
+        if (!wasSuppressedInterrupted && hadModelOutput) {
+          this.hasValidClinicianTurn = false;
         }
         this.emotionEmittedThisTurn = null;
         this.turnInFlight = false;
@@ -1511,6 +1581,8 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     const filtered = filterUserTranscript(rawText);
     if (filtered.accepted && !isPlaceholderTranscriptText(filtered.text)) {
       this.clearRejectedTurnSuppression();
+      this.hasValidClinicianTurn = true;
+      this.serverTurnInterrupted = false;
       this.pushHistoryTurn("student", filtered.text);
       this.onTranscript?.({
         id,
@@ -1529,9 +1601,11 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         });
       }
       if (rawText.length > 0) {
-        this.activateRejectedTurnSuppression();
-        this.audioPlayer?.interrupt();
-        this.discardPendingAssistantTurn();
+        if (!this.hasValidClinicianTurn) {
+          this.activateRejectedTurnSuppression();
+          this.audioPlayer?.interrupt();
+          this.discardPendingAssistantTurn();
+        }
         this.onTelemetryEvent?.({
           type: "vad_false_trigger",
           provider: this.provider,
@@ -1590,6 +1664,9 @@ export class GeminiLiveAdapter implements VoiceAdapter {
     this.serverModelTurnActive = false;
     this.suppressInterruptedTurnAudio = false;
     this.clearRejectedTurnSuppression();
+    this.hasValidClinicianTurn = false;
+    this.turnHasModelOutput = false;
+    this.serverTurnInterrupted = false;
     this.pendingUserTranscriptEmitted = false;
 
     if (this.session) {
