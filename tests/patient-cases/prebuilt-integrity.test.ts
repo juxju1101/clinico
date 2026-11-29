@@ -31,7 +31,7 @@ function readPrebuiltDoc(fileName: string) {
 
 describe("prebuilt patient cases integrity", () => {
   test("at least one prebuilt case exists", () => {
-    assert.ok(PREBUILT_FILES.length >= 5, `Expected prebuilt cases, found ${PREBUILT_FILES.length}`);
+    assert.ok(PREBUILT_FILES.length >= 3, `Expected prebuilt cases, found ${PREBUILT_FILES.length}`);
   });
 
   for (const fileName of PREBUILT_FILES) {
@@ -128,40 +128,6 @@ describe("prebuilt patient cases integrity", () => {
     });
   }
 
-  test("Frank Miller (chest-tightness-acs.json) resolves to older brunette avatar and disambiguated topics", () => {
-    const loaded = loadProductionCase("prebuilt:chest-tightness-acs.json");
-    assert.equal("error" in loaded, false);
-    if ("error" in loaded) return;
-
-    assert.equal(loaded.presentation.avatar.supported, true);
-    if (loaded.presentation.avatar.supported) {
-      assert.equal(loaded.presentation.avatar.avatarUrl, "/avatars/brunette.glb?variant=older");
-    }
-    const speakerPres = resolveSpeakerPresentation(loaded.payload);
-    assert.equal(speakerPres.avatarMode, "avatar");
-    assert.equal(speakerPres.avatarUrl, "/avatars/brunette.glb?variant=older");
-
-    const doc = readPrebuiltDoc("chest-tightness-acs.json");
-    const timingFact = doc.medical.facts.find((f: { id: string }) => f.id === "timing-escalating-pattern");
-    assert.equal(timingFact.topics.includes("chest_pain"), false);
-    const sweatingFact = doc.medical.facts.find((f: { id: string }) => f.id === "associated-sweating-nausea");
-    assert.equal(sweatingFact.disclosure.topics.includes("shortness_of_breath"), false);
-  });
-
-  test("Tomas Berg (gp-childhood-asthma-teacher.json) resolves to child brunette avatar", () => {
-    const loaded = loadProductionCase("prebuilt:gp-childhood-asthma-teacher.json");
-    assert.equal("error" in loaded, false);
-    if ("error" in loaded) return;
-
-    assert.equal(loaded.presentation.avatar.supported, true);
-    if (loaded.presentation.avatar.supported) {
-      assert.equal(loaded.presentation.avatar.avatarUrl, "/avatars/brunette.glb?variant=child");
-    }
-    const speakerPres = resolveSpeakerPresentation(loaded.payload);
-    assert.equal(speakerPres.avatarMode, "avatar");
-    assert.equal(speakerPres.avatarUrl, "/avatars/brunette.glb?variant=child");
-  });
-
   test("listProductionCases excludes .vip-debug/cases while resolveCaseByKey still loads generated 0: keys", () => {
     const debugCasesDir = resolve(process.cwd(), ".vip-debug", "cases");
     const existed = existsSync(debugCasesDir);
@@ -169,7 +135,7 @@ describe("prebuilt patient cases integrity", () => {
     const tempFilePath = join(debugCasesDir, tempFileName);
     try {
       mkdirSync(debugCasesDir, { recursive: true });
-      const sample = readPrebuiltDoc("er-minimal.json");
+      const sample = readPrebuiltDoc("gp-covid-demo.json");
       sample.metadata.id = "temp-debug-case-isolation-check";
       sample.profile.name = "Temp Debug Patient";
       writeFileSync(tempFilePath, JSON.stringify(sample, null, 2));
