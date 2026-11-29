@@ -402,48 +402,57 @@
   },
   "personalities": [
     {
-      "id": "julia-cooperative",
-      "type": "cooperative",
-      "label": "Friendly and cooperative",
-      "openingLine": "Hi, thanks for seeing me so quickly. I feel really unwell.",
+      "id": "julia-anxious",
+      "type": "anxious",
+      "label": "Worried and anxious",
+      "openingLine": "Hi, thanks for seeing me so quickly. I'm really worried, I feel so unwell.",
       "behaviour": {
         "speakingStyle": {
           "verbosity": "moderate",
           "register": "plain",
-          "description": "Friendly and clear. Answers in one or two short sentences, sounds tired and a bit hoarse from the fever, and stays on topic."
+          "description": "Worried and a little nervous: speaks slightly fast, sometimes hesitates or restarts a sentence, and asks whether it could be something serious. Still answers every question openly in one or two sentences and stays on topic."
         },
-        "emotionalBaseline": "neutral",
+        "emotionalBaseline": "anxious",
         "disclosureWillingness": "forthcoming",
         "typicalReactions": [
           {
             "trigger": "direct_question",
-            "emotion": "cooperative",
-            "description": "Answers directly and clearly."
+            "emotion": "anxious",
+            "description": "Answers directly, sometimes adding a worried question such as whether this is serious."
           },
           {
             "trigger": "empathy_shown",
             "emotion": "relieved",
-            "description": "Thanks the doctor and relaxes a little."
+            "description": "Calms down a little and thanks the doctor."
           },
           {
             "trigger": "plan_explained",
             "emotion": "relieved",
-            "description": "Is relieved to hear what happens next and asks a short practical question."
+            "description": "Is reassured to hear what happens next and asks a short practical question."
+          },
+          {
+            "trigger": "rushed_or_dismissed",
+            "emotion": "anxious",
+            "description": "Becomes more nervous and asks again whether she should be worried."
           }
         ]
       },
       "voice": {
         "profile": {
           "timbre": "medium",
-          "speakingRate": 1.0,
+          "speakingRate": 1.1,
           "locale": "en-GB",
           "ageImpression": "young_adult"
         },
         "emotionalExpression": {
-          "intensity": 0.3
+          "intensity": 0.6,
+          "audibleCues": [
+            "hesitation",
+            "voice_tremor"
+          ]
         }
       }
     }
   ],
-  "defaultPersonalityId": "julia-cooperative"
+  "defaultPersonalityId": "julia-anxious"
 }
