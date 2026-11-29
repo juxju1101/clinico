@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
   FileText,
@@ -15,6 +16,13 @@ import {
   usePatientConsultation,
 } from "@/hooks/usePatientConsultation";
 import { useSharePatient } from "@/hooks/useSharePatient";
+import {
+  getChatSessionById,
+  upsertChatSession,
+  type StoredChatSession,
+} from "@/lib/chat-sessions";
+import { resolveSessionMetrics } from "@/lib/profile-stats";
+import type { DoctorWrapUp } from "@/lib/session-evaluation";
 import { buildLoadedCaseBlueprintFromProfile } from "@/lib/shared-patients";
 import { AvatarViewport } from "@/modules/avatar";
 import { ConcludeConsultationModal } from "@/components/patient/ConcludeConsultationModal";
@@ -28,6 +36,8 @@ import {
   PatientChartModal,
   TimerBadge,
 } from "@/components/ui";
+
+const COMPLETE_TIMEOUT_MS = 8000;
 
 export function DesktopPatientSessionView() {
   const {
@@ -72,10 +82,12 @@ export function DesktopPatientSessionView() {
     handleDeleteSession,
   } = usePatientConsultation();
 
+  const router = useRouter();
   const [chartSessionId, setChartSessionId] = useState<string | null>(null);
   const [concludeSessionId, setConcludeSessionId] = useState<string | null>(
     null
   );
+  const [isCompletingSession, setIsCompletingSession] = useState(false);
   const [confirmAction, setConfirmAction] = useState<
     "restart" | "delete" | null
   >(null);
@@ -99,6 +111,90 @@ export function DesktopPatientSessionView() {
       caseId: activeCase?.caseId,
       personalityId: activeCase?.personalityId,
     });
+  }
+
+  function persistFallbackSessionAndNavigate(wrapUp?: DoctorWrapUp) {
+    try {
+      const existing = getChatSessionById(sessionId);
+      const completedAt = new Date().toISOString().slice(0, 10);
+      const anamnesisList = facts.filter((f) => !f.onFile);
+      const criticalList = anamnesisList.filter((f) => f.isCritical);
+      const revealedSet = new Set(revealedFactIds);
+      const revealedCriticalCount = criticalList.filter((f) =>
+        revealedSet.has(f.id)
+      ).length;
+      const baseSession: StoredChatSession = {
+        id: sessionId,
+        sessionId,
+        roleId: profile.roleId,
+        roleName: profile.roleName,
+        patientName: profile.patientName,
+        patientMeta: profile.patientMeta,
+        difficulty,
+        status: "completed",
+        elapsedSeconds,
+        updatedAt: "Just now",
+        startedAt: existing?.startedAt ?? completedAt,
+        completedAt,
+        emotion,
+        messages,
+        caseKey: activeCase?.key ?? existing?.caseKey ?? undefined,
+        caseId: activeCase?.caseId ?? existing?.caseId,
+        personalityId:
+          activeCase?.personalityId ?? existing?.personalityId ?? undefined,
+        patientCase: activeCase ?? existing?.patientCase ?? undefined,
+        revealedFactIds,
+        factsTotalCount:
+          anamnesisList.length > 0 ? anamnesisList.length : undefined,
+        criticalFactsTotalCount:
+          criticalList.length > 0 ? criticalList.length : undefined,
+        revealedCriticalFactsCount:
+          criticalList.length > 0 ? revealedCriticalCount : undefined,
+        avgLatencyMs: existing?.avgLatencyMs,
+        doctorWrapUp: wrapUp ?? existing?.doctorWrapUp,
+      };
+      const metrics = resolveSessionMetrics(baseSession);
+      upsertChatSession({
+        ...baseSession,
+        metrics,
+        evaluationSummary: existing?.evaluationSummary,
+        strengths: existing?.strengths,
+        improvements: existing?.improvements,
+        missedCriticalFacts: existing?.missedCriticalFacts,
+        doctorWrapUp: wrapUp ?? existing?.doctorWrapUp,
+        evaluation: existing?.evaluation,
+        evaluationStatus: existing?.evaluationStatus ?? "pending",
+      });
+    } catch {
+      // Ignore storage errors so fallback navigation always proceeds
+    }
+    router.push(`/results?sessionId=${encodeURIComponent(sessionId)}`);
+  }
+
+  async function completeSessionWithTimeout(wrapUp?: DoctorWrapUp) {
+    if (isCompletingSession) return;
+    setIsCompletingSession(true);
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    try {
+      if (isCompleting) {
+        persistFallbackSessionAndNavigate(wrapUp);
+        return;
+      }
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timeoutId = setTimeout(() => {
+          reject(new Error("Session completion timed out"));
+        }, COMPLETE_TIMEOUT_MS);
+      });
+      await Promise.race([handleCompleteSession(wrapUp), timeoutPromise]);
+    } catch {
+      persistFallbackSessionAndNavigate(wrapUp);
+    } finally {
+      if (timeoutId !== undefined) {
+        clearTimeout(timeoutId);
+      }
+      setIsCompletingSession(false);
+      setConcludeSessionId(null);
+    }
   }
   const isChartOpen = chartSessionId === sessionId;
   const isConcludeOpen = concludeSessionId === sessionId;
@@ -155,7 +251,7 @@ export function DesktopPatientSessionView() {
               <div className="inline-flex items-center gap-1 rounded-full border border-[var(--accent-primary)]/60 bg-[var(--bg-surface-elevated)] px-2 py-0.5">
                 <button
                   type="button"
-                  disabled={isResetting || isCompleting}
+                  disabled={isResetting || isCompletingSession}
                   onClick={() => {
                     setConfirmAction(null);
                     void handleResetSession();
@@ -177,7 +273,7 @@ export function DesktopPatientSessionView() {
               <div className="inline-flex items-center gap-1 rounded-full border border-rose-600/60 bg-[var(--bg-surface-elevated)] px-2 py-0.5 dark:border-rose-500/60">
                 <button
                   type="button"
-                  disabled={isCompleting}
+                  disabled={isCompletingSession}
                   onClick={() => {
                     setConfirmAction(null);
                     handleDeleteSession();
@@ -200,7 +296,7 @@ export function DesktopPatientSessionView() {
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={isSharing || isCompleting}
+                  disabled={isSharing || isCompletingSession}
                   onClick={handleShareCurrentPatient}
                   title="Share this patient blueprint via link"
                   aria-label="Share patient"
@@ -213,7 +309,7 @@ export function DesktopPatientSessionView() {
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={isResetting || isCompleting}
+                  disabled={isResetting || isCompletingSession}
                   onClick={() => setConfirmAction("restart")}
                   title="Restart consultation with same patient"
                   aria-label="Restart consultation"
@@ -224,7 +320,7 @@ export function DesktopPatientSessionView() {
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={isCompleting}
+                  disabled={isCompletingSession}
                   onClick={() => setConfirmAction("delete")}
                   title="Delete consultation"
                   aria-label="Delete consultation"
@@ -238,12 +334,12 @@ export function DesktopPatientSessionView() {
             <Button
               variant="primary"
               size="sm"
-              disabled={isCompleting}
+              disabled={isCompletingSession}
               onClick={() => setConcludeSessionId(sessionId)}
               title="End consultation"
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
-              {isCompleting ? "Saving…" : "End consultation"}
+              {isCompletingSession ? "Saving…" : "End consultation"}
             </Button>
           </div>
         }
@@ -444,21 +540,15 @@ export function DesktopPatientSessionView() {
         key={`conclude-${sessionId}`}
         open={isConcludeOpen}
         onClose={() => {
-          if (!isCompleting) setConcludeSessionId(null);
+          if (!isCompletingSession) setConcludeSessionId(null);
         }}
-        onSubmit={async (wrapUp) => {
-          try {
-            await handleCompleteSession(wrapUp);
-          } finally {
-            setConcludeSessionId(null);
-          }
-        }}
+        onSubmit={(wrapUp) => completeSessionWithTimeout(wrapUp)}
         patientName={profile.patientName}
         roleName={profile.roleName}
         facts={facts}
         revealedFactIds={revealedFactIds}
         turnCount={messages.length}
-        isSubmitting={isCompleting}
+        isSubmitting={isCompletingSession}
       />
 
       <SharePatientModal

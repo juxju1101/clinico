@@ -33,6 +33,8 @@ const DISPOSITION_SHORT_HINTS: Record<DispositionAction, string> = {
   emergency_inpatient: "Immediate ED / admission",
 };
 
+const SUBMIT_TIMEOUT_MS = 8000;
+
 function normalizeKeyword(raw: string): string {
   return raw.replace(/,+$/g, "").replace(/\s+/g, " ").trim();
 }
@@ -56,7 +58,18 @@ export function ConcludeConsultationModal({
   >("");
   const [dispositionNotes, setDispositionNotes] = useState("");
   const [dispositionError, setDispositionError] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [prevOpen, setPrevOpen] = useState(open);
   const keywordInputRef = useRef<HTMLInputElement | null>(null);
+
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      setIsSaving(false);
+    }
+  }
+
+  const saving = isSaving || isSubmitting;
 
   // ONLY derive quick-pick suggestions from facts the clinician already discovered in chat.
   const discoveredSuggestions = useMemo(() => {
@@ -82,7 +95,7 @@ export function ConcludeConsultationModal({
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !isSubmitting) {
+      if (e.key === "Escape" && !saving) {
         onClose();
       }
     };
@@ -91,7 +104,7 @@ export function ConcludeConsultationModal({
       document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [open, isSubmitting, onClose]);
+  }, [open, saving, onClose]);
 
   if (!open) return null;
 
@@ -140,9 +153,9 @@ export function ConcludeConsultationModal({
     setKeywordDraft(value);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmitting) return;
+    if (saving) return;
     if (!dispositionAction) {
       setDispositionError(true);
       return;
@@ -162,12 +175,33 @@ export function ConcludeConsultationModal({
         )
       : keywords;
 
-    void onSubmit({
-      findingsKeywords: finalKeywords,
-      suspectedDiagnosis: suspectedDiagnosis.trim(),
-      dispositionAction,
-      dispositionNotes: dispositionNotes.trim(),
-    });
+    setIsSaving(true);
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timeoutId = setTimeout(() => {
+          reject(new Error("Consultation wrap-up timed out"));
+        }, SUBMIT_TIMEOUT_MS);
+      });
+      await Promise.race([
+        Promise.resolve(
+          onSubmit({
+            findingsKeywords: finalKeywords,
+            suspectedDiagnosis: suspectedDiagnosis.trim(),
+            dispositionAction,
+            dispositionNotes: dispositionNotes.trim(),
+          })
+        ),
+        timeoutPromise,
+      ]);
+    } catch {
+      // Parent handles fallback persistence and navigation on timeout/error
+    } finally {
+      if (timeoutId !== undefined) {
+        clearTimeout(timeoutId);
+      }
+      setIsSaving(false);
+    }
   };
 
   const selectedKeywordSet = new Set(keywords.map((k) => k.toLowerCase()));
@@ -179,7 +213,7 @@ export function ConcludeConsultationModal({
       aria-labelledby="conclude-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-backdrop)] p-3 backdrop-blur-sm sm:p-6"
       onClick={() => {
-        if (!isSubmitting) onClose();
+        if (!saving) onClose();
       }}
     >
       <div
@@ -211,7 +245,7 @@ export function ConcludeConsultationModal({
 
             <button
               type="button"
-              disabled={isSubmitting}
+              disabled={saving}
               onClick={onClose}
               aria-label="Close wrap-up modal"
               className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] border border-[var(--border-input)] bg-transparent text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--text-primary)] disabled:opacity-45"
@@ -452,7 +486,7 @@ export function ConcludeConsultationModal({
               type="button"
               variant="outline"
               size="sm"
-              disabled={isSubmitting}
+              disabled={saving}
               onClick={onClose}
             >
               Resume consultation
@@ -467,10 +501,10 @@ export function ConcludeConsultationModal({
                 type="submit"
                 variant="primary"
                 size="sm"
-                disabled={isSubmitting || !dispositionAction}
+                disabled={saving || !dispositionAction}
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                {isSubmitting ? "Grading…" : "Submit & Grade Consultation"}
+                {saving ? "Grading…" : "Submit & Grade Consultation"}
               </Button>
             </div>
           </div>
