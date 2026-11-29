@@ -13,15 +13,19 @@ import {
   LogIn,
   RefreshCw,
   RotateCcw,
+  Share2,
   ShieldAlert,
   UserPlus,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { SharePatientModal } from "@/components/share/SharePatientModal";
 import {
   resolveDiscoveredFactIds,
   useResultSession,
 } from "@/hooks/useResultSession";
+import { useSharePatient } from "@/hooks/useSharePatient";
 import { formatDispositionAction } from "@/lib/session-evaluation";
+import { buildLoadedCaseBlueprintFromSession } from "@/lib/shared-patients";
 import { cn } from "@/lib/utils";
 import {
   Button,
@@ -45,7 +49,11 @@ export interface MobileResultsExpandedSections {
   review?: boolean;
 }
 
-export type MobileResultsContentProps = ReturnType<typeof useResultSession> & {
+export type MobileResultsContentProps = Omit<
+  ReturnType<typeof useResultSession>,
+  "isAuthLoading"
+> & {
+  isAuthLoading?: boolean;
   defaultExpandedSections?: MobileResultsExpandedSections;
 };
 
@@ -111,10 +119,20 @@ export function MobileResultsContent({
   evaluation,
   isEvaluating,
   evaluationError,
+  isAuthLoading: isResultAuthLoading,
   reEvaluate,
   defaultExpandedSections,
 }: MobileResultsContentProps) {
-  const { user, isLoading: isAuthLoading, openAuthModal } = useAuth();
+  const { user, isLoading: isAuthContextLoading, openAuthModal } = useAuth();
+  const isAuthLoading = isResultAuthLoading ?? isAuthContextLoading;
+  const {
+    isSharing,
+    isModalOpen: isShareModalOpen,
+    shareResult,
+    shareError,
+    sharePatient,
+    closeModal: closeShareModal,
+  } = useSharePatient();
 
   const anamnesisFacts = useMemo(
     () => (session?.patientCase?.facts ?? []).filter((f) => !f.onFile),
@@ -143,6 +161,28 @@ export function MobileResultsContent({
     anamnesisFacts.length > 0 ? (reviewTab ?? "facts") : "transcript";
 
   if (!session || !metrics || !tier) {
+    if (isAuthLoading) {
+      return (
+        <MobileFrame label="Consultation results">
+          <MobileFrameHeader
+            backLabel="Overview"
+            backHref="/"
+            center={
+              <span className="text-xs font-normal text-[var(--text-primary)]">
+                Assessment Record
+              </span>
+            }
+          />
+          <div className="flex flex-1 items-center justify-center px-5 py-12">
+            <div className="flex items-center gap-2.5 font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
+              <RefreshCw className="h-3.5 w-3.5 animate-spin text-[var(--accent-primary)]" />
+              <span>Loading assessment record…</span>
+            </div>
+          </div>
+        </MobileFrame>
+      );
+    }
+
     return (
       <MobileFrame label="Consultation results">
         <MobileFrameHeader
@@ -200,6 +240,20 @@ export function MobileResultsContent({
   const wrapUpEval = evaluation?.wrapUpEvaluation;
   const eqEval = evaluation?.emotionalIntelligence;
   const doctorWrapUp = session.doctorWrapUp;
+  const currentSession = session;
+
+  function handleShareSessionPatient() {
+    const blueprint =
+      currentSession.patientCase ??
+      buildLoadedCaseBlueprintFromSession(currentSession);
+    void sharePatient({
+      ...(blueprint ? { loadedCase: blueprint } : {}),
+      roleId: currentSession.roleId,
+      caseKey: currentSession.caseKey,
+      caseId: currentSession.caseId,
+      personalityId: currentSession.personalityId,
+    });
+  }
 
   return (
     <MobileFrame label="Consultation results">
@@ -312,11 +366,18 @@ export function MobileResultsContent({
         )}
 
         {evaluationError && !showEvaluationSkeleton && (
-          <div className="flex items-center justify-between gap-2 rounded-none border border-rose-500/40 bg-[var(--bg-surface-elevated)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-none border border-rose-600/40 bg-[var(--bg-surface-elevated)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)] dark:border-rose-500/40">
             <span className="flex items-center gap-2">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-600 dark:text-rose-400" />
               {evaluationError}
             </span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void reEvaluate()}
+            >
+              Retry evaluation
+            </Button>
           </div>
         )}
 
@@ -535,8 +596,8 @@ export function MobileResultsContent({
                     className={cn(
                       "inline-flex items-center gap-1 rounded-[2px] border px-1.5 py-0.5 font-mono text-[9px] uppercase",
                       wrapUpEval.prematureClosure.severity === "critical"
-                        ? "border-rose-500/60 bg-rose-500/10 text-rose-400"
-                        : "border-amber-500/60 bg-amber-500/10 text-amber-400"
+                        ? "border-rose-600/50 bg-rose-500/10 text-rose-800 dark:border-rose-500/60 dark:text-rose-400"
+                        : "border-amber-600/50 bg-amber-500/10 text-amber-800 dark:border-amber-500/60 dark:text-amber-400"
                     )}
                   >
                     <AlertTriangle className="h-2.5 w-2.5" />
@@ -556,11 +617,16 @@ export function MobileResultsContent({
                     className={cn(
                       "rounded-[2px] border-l-2 px-3 py-2 text-xs leading-relaxed",
                       wrapUpEval.prematureClosure.severity === "critical"
-                        ? "border-l-rose-500 bg-rose-500/10 text-rose-200"
-                        : "border-l-amber-500 bg-amber-500/10 text-[var(--text-secondary)]"
+                        ? "border-l-rose-600 bg-rose-500/10 text-rose-950 dark:border-l-rose-500 dark:text-rose-200"
+                        : "border-l-amber-600 bg-amber-500/10 text-amber-950 dark:border-l-amber-500 dark:text-[var(--text-secondary)]"
                     )}
                   >
-                    {wrapUpEval.prematureClosure.explanation}
+                    <div className="font-mono text-[9px] uppercase tracking-[0.1em] text-[var(--text-primary)]">
+                      Premature Closure Alert
+                    </div>
+                    <p className="mt-0.5">
+                      {wrapUpEval.prematureClosure.explanation}
+                    </p>
                   </div>
                 )}
 
@@ -760,7 +826,7 @@ export function MobileResultsContent({
                           className={cn(
                             "rounded-none border px-1.5 py-0.5 font-mono text-[9px] uppercase",
                             item.priority === "high"
-                              ? "border-rose-500/50 text-rose-400"
+                              ? "border-rose-600/50 text-rose-700 dark:border-rose-500/50 dark:text-rose-400"
                               : item.priority === "medium"
                                 ? "border-[var(--accent-secondary)]/50 text-[var(--accent-secondary)]"
                                 : "border-[var(--border-hairline)] text-[var(--text-muted)]"
@@ -871,18 +937,31 @@ export function MobileResultsContent({
       </div>
 
       <MobileFrameFooter>
-        <div className="grid grid-cols-2 gap-2.5">
-          <Link
-            href={redoHref}
-            className={buttonVariants({
-              variant: "outline",
-              size: "md",
-              className: "w-full",
-            })}
-          >
-            <RotateCcw className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-            Redo
-          </Link>
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-2.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="md"
+              className="w-full"
+              disabled={isSharing}
+              onClick={handleShareSessionPatient}
+            >
+              <Share2 className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+              {isSharing ? "Sharing…" : "Share patient"}
+            </Button>
+            <Link
+              href={redoHref}
+              className={buttonVariants({
+                variant: "outline",
+                size: "md",
+                className: "w-full",
+              })}
+            >
+              <RotateCcw className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+              Redo
+            </Link>
+          </div>
           <Link
             href="/configure"
             className={buttonVariants({
@@ -896,6 +975,14 @@ export function MobileResultsContent({
           </Link>
         </div>
       </MobileFrameFooter>
+
+      <SharePatientModal
+        open={isShareModalOpen}
+        onClose={closeShareModal}
+        shareResult={shareResult}
+        isLoading={isSharing}
+        error={shareError}
+      />
     </MobileFrame>
   );
 }

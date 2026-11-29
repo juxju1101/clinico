@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { loadProductionCase } from "@/lib/patient-engine-server";
+import { ensureLoadedCaseAvatar } from "@/lib/avatar-resolver";
+import {
+  buildLoadedCase,
+  loadProductionCase,
+} from "@/lib/patient-engine-server";
+import { parseSharedToken, toSharedCaseKey } from "@/lib/shared-patients";
+import { getSharedPatientByToken } from "@/lib/shared-patients-server";
 
 const LoadCaseSchema = z.object({
   key: z.string().min(1),
@@ -16,6 +22,31 @@ export async function POST(request: Request) {
         { error: "Invalid case load request", details: parsed.error.flatten() },
         { status: 400 }
       );
+    }
+
+    const sharedToken = parseSharedToken(parsed.data.key);
+    if (sharedToken) {
+      const shared = await getSharedPatientByToken(sharedToken);
+      if (!shared) {
+        return NextResponse.json(
+          { error: `Unknown shared case '${parsed.data.key}'` },
+          { status: 404 }
+        );
+      }
+      const loaded =
+        parsed.data.personalityId &&
+        parsed.data.personalityId !== shared.personalityId &&
+        shared.patientCaseV1
+          ? buildLoadedCase(
+              toSharedCaseKey(shared.token),
+              shared.patientCaseV1,
+              parsed.data.personalityId
+            )
+          : ensureLoadedCaseAvatar({
+              ...shared.loadedCase,
+              key: toSharedCaseKey(shared.token),
+            });
+      return NextResponse.json(loaded);
     }
 
     const loaded = loadProductionCase(parsed.data.key, parsed.data.personalityId);

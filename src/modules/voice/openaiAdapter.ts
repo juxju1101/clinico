@@ -409,8 +409,8 @@ export class OpenAIRealtimeAdapter implements VoiceAdapter {
       const model = tokenJson.model?.trim() || OPENAI_GA_REALTIME_MODEL;
 
       const vadThreshold = config.noiseProfile
-        ? Math.min(0.92, Math.max(0.55, Number((0.65 + config.noiseProfile.vadThresholdRms * 1.5).toFixed(2))))
-        : 0.75;
+        ? Math.min(0.92, Math.max(0.55, Number((0.50 + config.noiseProfile.vadThresholdRms * 1.5).toFixed(2))))
+        : 0.55;
       const vadSilenceMs = config.noiseProfile
         ? Math.min(1900, Math.max(1500, Math.round(config.noiseProfile.vadHoldTimeMs * 4.2)))
         : 1650;

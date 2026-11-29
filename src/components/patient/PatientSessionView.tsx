@@ -7,10 +7,13 @@ import {
   Lightbulb,
   MoreHorizontal,
   RotateCcw,
+  Share2,
   Trash2,
   X,
 } from "lucide-react";
 import { usePatientConsultation } from "@/hooks/usePatientConsultation";
+import { useSharePatient } from "@/hooks/useSharePatient";
+import { buildLoadedCaseBlueprintFromProfile } from "@/lib/shared-patients";
 import type { DoctorWrapUp } from "@/lib/session-evaluation";
 import {
   ClinicalAvatarStage,
@@ -19,6 +22,7 @@ import {
   type UseCoachHintReturn,
 } from "@/modules/session";
 import { ConcludeConsultationModal } from "@/components/patient/ConcludeConsultationModal";
+import { SharePatientModal } from "@/components/share/SharePatientModal";
 import {
   ChatTranscript,
   InteractionDock,
@@ -64,8 +68,10 @@ export function parsePatientMeta(patientMeta?: string): {
 export interface MobileSessionActionsMenuProps {
   isCompleting: boolean;
   isResetting: boolean;
+  isSharing?: boolean;
   onConclude: () => void;
   onRestart: () => void;
+  onShare?: () => void;
   onDelete: () => void;
   defaultOpen?: boolean;
 }
@@ -73,8 +79,10 @@ export interface MobileSessionActionsMenuProps {
 export function MobileSessionActionsMenu({
   isCompleting,
   isResetting,
+  isSharing = false,
   onConclude,
   onRestart,
+  onShare,
   onDelete,
   defaultOpen = false,
 }: MobileSessionActionsMenuProps) {
@@ -152,6 +160,22 @@ export function MobileSessionActionsMenu({
             <span>{isResetting ? "Restarting…" : "Restart Session"}</span>
           </button>
 
+          {onShare && (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={isSharing || isCompleting}
+              onClick={() => {
+                setOpen(false);
+                onShare();
+              }}
+              className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-canvas)] disabled:opacity-45"
+            >
+              <Share2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+              <span>{isSharing ? "Sharing…" : "Share Patient"}</span>
+            </button>
+          )}
+
           <div
             role="separator"
             className="my-1 border-t border-[var(--border-hairline)]"
@@ -165,7 +189,7 @@ export function MobileSessionActionsMenu({
               setOpen(false);
               onDelete();
             }}
-            className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium text-rose-400 transition-colors hover:bg-rose-500/10 disabled:opacity-45"
+            className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium text-rose-700 transition-colors hover:bg-rose-500/10 disabled:opacity-45 dark:text-rose-400"
           >
             <Trash2 className="h-3.5 w-3.5 shrink-0" />
             <span>Delete Session</span>
@@ -179,6 +203,7 @@ export function MobileSessionActionsMenu({
 export interface PatientSessionContentProps {
   sessionId: string;
   profile: ConsultationData["profile"];
+  speakerLabel?: string | null;
   facts: FactItem[];
   revealedFactIds: string[];
   avatarMode: "avatar" | "audio_only";
@@ -191,6 +216,7 @@ export interface PatientSessionContentProps {
   mode: InteractionMode;
   messages: ConsultationData["messages"];
   draftText: string;
+  chatError?: string | null;
   setDraftText: (text: string) => void;
   interimVoiceText: string;
   isListening: boolean;
@@ -218,12 +244,15 @@ export interface PatientSessionContentProps {
   isConcludeOpen: boolean;
   onOpenConclude: () => void;
   onCloseConclude: () => void;
+  onShare?: () => void;
+  isSharing?: boolean;
   menuDefaultOpen?: boolean;
 }
 
 export function PatientSessionContent({
   sessionId,
   profile,
+  speakerLabel,
   facts,
   revealedFactIds,
   avatarMode,
@@ -236,6 +265,7 @@ export function PatientSessionContent({
   mode,
   messages,
   draftText,
+  chatError,
   setDraftText,
   interimVoiceText,
   isListening,
@@ -263,6 +293,8 @@ export function PatientSessionContent({
   isConcludeOpen,
   onOpenConclude,
   onCloseConclude,
+  onShare,
+  isSharing = false,
   menuDefaultOpen = false,
 }: PatientSessionContentProps) {
   const isHintOpen = Boolean(coachHint.hint || coachHint.error);
@@ -299,6 +331,7 @@ export function PatientSessionContent({
     () => parsePatientMeta(profile.patientMeta),
     [profile.patientMeta]
   );
+  const resolvedSpeakerLabel = speakerLabel ?? proxySpeaker;
 
   return (
     <MobileFrame
@@ -322,8 +355,10 @@ export function PatientSessionContent({
           <MobileSessionActionsMenu
             isCompleting={isCompleting}
             isResetting={isResetting}
+            isSharing={isSharing}
             onConclude={onOpenConclude}
             onRestart={() => void handleResetSession()}
+            onShare={onShare}
             onDelete={handleDeleteSession}
             defaultOpen={menuDefaultOpen}
           />
@@ -371,8 +406,8 @@ export function PatientSessionContent({
 
         {/* Compact Patient Summary & Quick-Action Bar */}
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5">
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-xs text-[var(--text-secondary)]">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+            <div className="min-w-0 truncate text-xs text-[var(--text-secondary)]">
               <span className="font-medium text-[var(--text-primary)]">
                 {profile.patientName}
               </span>
@@ -387,10 +422,10 @@ export function PatientSessionContent({
                 Lv.{difficulty}
               </span>
             </div>
-            {proxySpeaker && (
-              <div className="truncate text-[11px] text-[var(--text-muted)]">
-                {proxySpeaker}
-              </div>
+            {resolvedSpeakerLabel && (
+              <span className="inline-flex max-w-[140px] shrink-0 items-center truncate rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-1.5 py-0.5 font-mono text-[10px] leading-none text-[var(--text-muted)]">
+                {resolvedSpeakerLabel}
+              </span>
             )}
           </div>
 
@@ -493,6 +528,11 @@ export function PatientSessionContent({
       </div>
 
       <MobileFrameFooter className="relative shrink-0">
+        {mode === "write" && chatError && (
+          <p role="alert" className="px-1 pb-2 text-xs text-[var(--text-primary)]">
+            {chatError}
+          </p>
+        )}
         <InteractionDock
           mode={mode}
           onModeChange={handleModeChange}
@@ -523,10 +563,15 @@ export function PatientSessionContent({
       <ConcludeConsultationModal
         key={`conclude-${sessionId}`}
         open={isConcludeOpen}
-        onClose={onCloseConclude}
+        onClose={() => {
+          if (!isCompleting) onCloseConclude();
+        }}
         onSubmit={async (wrapUp) => {
-          onCloseConclude();
-          await handleCompleteSession(wrapUp);
+          try {
+            await handleCompleteSession(wrapUp);
+          } finally {
+            onCloseConclude();
+          }
         }}
         patientName={profile.patientName}
         roleName={profile.roleName}
@@ -545,50 +590,89 @@ export function PatientSessionView() {
   const [concludeSessionId, setConcludeSessionId] = useState<string | null>(
     null
   );
+  const {
+    isSharing,
+    isModalOpen: isShareModalOpen,
+    shareResult,
+    shareError,
+    sharePatient,
+    closeModal: closeShareModal,
+  } = useSharePatient();
+
+  function handleShareCurrentPatient() {
+    const blueprint =
+      consultation.activeCase ??
+      buildLoadedCaseBlueprintFromProfile(
+        consultation.profile,
+        consultation.difficulty,
+        consultation.facts
+      );
+    void sharePatient({
+      loadedCase: blueprint,
+      roleId: consultation.profile.roleId,
+      caseKey: consultation.activeCase?.key,
+      caseId: consultation.activeCase?.caseId,
+      personalityId: consultation.activeCase?.personalityId,
+    });
+  }
 
   return (
-    <PatientSessionContent
-      sessionId={consultation.sessionId}
-      profile={consultation.profile}
-      facts={consultation.facts}
-      revealedFactIds={consultation.revealedFactIds}
-      avatarMode={consultation.avatarMode}
-      avatarUrl={consultation.avatarUrl}
-      avatarStageProps={consultation.avatarStageProps}
-      cameraView={consultation.cameraView}
-      setCameraView={consultation.setCameraView}
-      coachHint={consultation.coachHint}
-      difficulty={consultation.difficulty}
-      mode={consultation.mode}
-      messages={consultation.messages}
-      draftText={consultation.draftText}
-      setDraftText={consultation.setDraftText}
-      interimVoiceText={consultation.interimVoiceText}
-      isListening={consultation.isListening}
-      isMicMuted={consultation.isMicMuted}
-      isVoiceConnecting={consultation.isVoiceConnecting}
-      isThinking={consultation.isThinking}
-      isSpeaking={consultation.isSpeaking}
-      audioEnabled={consultation.audioEnabled}
-      voiceError={consultation.voiceError}
-      elapsedSeconds={consultation.elapsedSeconds}
-      isCompleting={consultation.isCompleting}
-      isResetting={consultation.isResetting}
-      recoveryNotice={consultation.recoveryNotice}
-      dismissRecoveryNotice={consultation.dismissRecoveryNotice}
-      sendMessage={consultation.sendMessage}
-      toggleVoiceRecording={consultation.toggleVoiceRecording}
-      handleModeChange={consultation.handleModeChange}
-      handleToggleAudio={consultation.handleToggleAudio}
-      handleCompleteSession={consultation.handleCompleteSession}
-      handleResetSession={consultation.handleResetSession}
-      handleDeleteSession={consultation.handleDeleteSession}
-      isChartOpen={chartSessionId === consultation.sessionId}
-      onOpenChart={() => setChartSessionId(consultation.sessionId)}
-      onCloseChart={() => setChartSessionId(null)}
-      isConcludeOpen={concludeSessionId === consultation.sessionId}
-      onOpenConclude={() => setConcludeSessionId(consultation.sessionId)}
-      onCloseConclude={() => setConcludeSessionId(null)}
-    />
+    <>
+      <PatientSessionContent
+        sessionId={consultation.sessionId}
+        profile={consultation.profile}
+        speakerLabel={consultation.speakerLabel}
+        facts={consultation.facts}
+        revealedFactIds={consultation.revealedFactIds}
+        avatarMode={consultation.avatarMode}
+        avatarUrl={consultation.avatarUrl}
+        avatarStageProps={consultation.avatarStageProps}
+        cameraView={consultation.cameraView}
+        setCameraView={consultation.setCameraView}
+        coachHint={consultation.coachHint}
+        difficulty={consultation.difficulty}
+        mode={consultation.mode}
+        messages={consultation.messages}
+        draftText={consultation.draftText}
+        chatError={consultation.chatError}
+        setDraftText={consultation.setDraftText}
+        interimVoiceText={consultation.interimVoiceText}
+        isListening={consultation.isListening}
+        isMicMuted={consultation.isMicMuted}
+        isVoiceConnecting={consultation.isVoiceConnecting}
+        isThinking={consultation.isThinking}
+        isSpeaking={consultation.isSpeaking}
+        audioEnabled={consultation.audioEnabled}
+        voiceError={consultation.voiceError}
+        elapsedSeconds={consultation.elapsedSeconds}
+        isCompleting={consultation.isCompleting}
+        isResetting={consultation.isResetting}
+        recoveryNotice={consultation.recoveryNotice}
+        dismissRecoveryNotice={consultation.dismissRecoveryNotice}
+        sendMessage={consultation.sendMessage}
+        toggleVoiceRecording={consultation.toggleVoiceRecording}
+        handleModeChange={consultation.handleModeChange}
+        handleToggleAudio={consultation.handleToggleAudio}
+        handleCompleteSession={consultation.handleCompleteSession}
+        handleResetSession={consultation.handleResetSession}
+        handleDeleteSession={consultation.handleDeleteSession}
+        isChartOpen={chartSessionId === consultation.sessionId}
+        onOpenChart={() => setChartSessionId(consultation.sessionId)}
+        onCloseChart={() => setChartSessionId(null)}
+        isConcludeOpen={concludeSessionId === consultation.sessionId}
+        onOpenConclude={() => setConcludeSessionId(consultation.sessionId)}
+        onCloseConclude={() => setConcludeSessionId(null)}
+        onShare={handleShareCurrentPatient}
+        isSharing={isSharing}
+      />
+
+      <SharePatientModal
+        open={isShareModalOpen}
+        onClose={closeShareModal}
+        shareResult={shareResult}
+        isLoading={isSharing}
+        error={shareError}
+      />
+    </>
   );
 }

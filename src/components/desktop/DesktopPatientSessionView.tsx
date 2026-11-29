@@ -6,12 +6,19 @@ import {
   FileText,
   Lightbulb,
   RotateCcw,
+  Share2,
   Trash2,
   X,
 } from "lucide-react";
-import { usePatientConsultation } from "@/hooks/usePatientConsultation";
+import {
+  stripProxyViaSuffix,
+  usePatientConsultation,
+} from "@/hooks/usePatientConsultation";
+import { useSharePatient } from "@/hooks/useSharePatient";
+import { buildLoadedCaseBlueprintFromProfile } from "@/lib/shared-patients";
 import { AvatarViewport } from "@/modules/avatar";
 import { ConcludeConsultationModal } from "@/components/patient/ConcludeConsultationModal";
+import { SharePatientModal } from "@/components/share/SharePatientModal";
 import {
   Button,
   ChatTranscript,
@@ -26,6 +33,8 @@ export function DesktopPatientSessionView() {
   const {
     sessionId,
     profile,
+    speakerLabel,
+    activeCase,
     facts,
     revealedFactIds,
     avatarMode,
@@ -70,6 +79,27 @@ export function DesktopPatientSessionView() {
   const [confirmAction, setConfirmAction] = useState<
     "restart" | "delete" | null
   >(null);
+  const {
+    isSharing,
+    isModalOpen: isShareModalOpen,
+    shareResult,
+    shareError,
+    sharePatient,
+    closeModal: closeShareModal,
+  } = useSharePatient();
+
+  function handleShareCurrentPatient() {
+    const blueprint =
+      activeCase ??
+      buildLoadedCaseBlueprintFromProfile(profile, difficulty, facts);
+    void sharePatient({
+      loadedCase: blueprint,
+      roleId: profile.roleId,
+      caseKey: activeCase?.key,
+      caseId: activeCase?.caseId,
+      personalityId: activeCase?.personalityId,
+    });
+  }
   const isChartOpen = chartSessionId === sessionId;
   const isConcludeOpen = concludeSessionId === sessionId;
   const isHintOpen = Boolean(coachHint.hint || coachHint.error);
@@ -144,7 +174,7 @@ export function DesktopPatientSessionView() {
                 </button>
               </div>
             ) : confirmAction === "delete" ? (
-              <div className="inline-flex items-center gap-1 rounded-full border border-rose-500/60 bg-[var(--bg-surface-elevated)] px-2 py-0.5">
+              <div className="inline-flex items-center gap-1 rounded-full border border-rose-600/60 bg-[var(--bg-surface-elevated)] px-2 py-0.5 dark:border-rose-500/60">
                 <button
                   type="button"
                   disabled={isCompleting}
@@ -152,7 +182,7 @@ export function DesktopPatientSessionView() {
                     setConfirmAction(null);
                     handleDeleteSession();
                   }}
-                  className="font-mono text-xs font-medium text-rose-400 transition-colors hover:text-rose-300 disabled:opacity-45"
+                  className="font-mono text-xs font-medium text-rose-700 transition-colors hover:text-rose-800 disabled:opacity-45 dark:text-rose-400 dark:hover:text-rose-300"
                 >
                   Confirm Delete
                 </button>
@@ -167,6 +197,19 @@ export function DesktopPatientSessionView() {
               </div>
             ) : (
               <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={isSharing || isCompleting}
+                  onClick={handleShareCurrentPatient}
+                  title="Share this patient blueprint via link"
+                  aria-label="Share patient"
+                >
+                  <Share2 className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                  <span className="hidden xl:inline">
+                    {isSharing ? "Sharing…" : "Share"}
+                  </span>
+                </Button>
                 <Button
                   variant="outline"
                   size="sm"
@@ -185,7 +228,7 @@ export function DesktopPatientSessionView() {
                   onClick={() => setConfirmAction("delete")}
                   title="Delete consultation"
                   aria-label="Delete consultation"
-                  className="hover:border-rose-500/60 hover:text-rose-400"
+                  className="hover:border-rose-600/60 hover:text-rose-700 dark:hover:border-rose-500/60 dark:hover:text-rose-400"
                 >
                   <Trash2 className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
                   <span className="hidden xl:inline">Delete</span>
@@ -212,7 +255,7 @@ export function DesktopPatientSessionView() {
         <div className="flex min-h-0 flex-col gap-4 overflow-hidden lg:col-span-5">
           <AvatarViewport
             patientName={profile.patientName}
-            patientMeta={profile.patientMeta}
+            patientMeta={stripProxyViaSuffix(profile.patientMeta)}
             emotion={emotion}
             isSpeaking={isSpeaking}
             isListening={isListening}
@@ -246,9 +289,16 @@ export function DesktopPatientSessionView() {
         >
           <div className="flex shrink-0 items-baseline justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
             <div className="min-w-0">
-              <h2 className="text-lg font-semibold leading-[1.05] tracking-[-0.03em] text-[var(--text-primary)]">
-                Consultation transcript
-              </h2>
+              <div className="flex min-w-0 items-center gap-2">
+                <h2 className="shrink-0 text-lg font-semibold leading-[1.05] tracking-[-0.03em] text-[var(--text-primary)]">
+                  Consultation transcript
+                </h2>
+                {speakerLabel && (
+                  <span className="inline-flex max-w-[200px] shrink-0 items-center truncate rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-elevated)] px-2 py-0.5 font-mono text-[10px] leading-none text-[var(--text-secondary)]">
+                    Speaking with {speakerLabel}
+                  </span>
+                )}
+              </div>
               <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
                 {profile.patientName} · {profile.roleName}
               </p>
@@ -370,7 +420,7 @@ export function DesktopPatientSessionView() {
                     <FileText className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
                     Patient Chart
                     <span className="ml-1 rounded-full bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
-                      {revealedFactIds.length}/{facts.length}
+                      {discoveredFactsCount}/{anamnesisFacts.length}
                     </span>
                   </Button>
                 </>
@@ -393,10 +443,15 @@ export function DesktopPatientSessionView() {
       <ConcludeConsultationModal
         key={`conclude-${sessionId}`}
         open={isConcludeOpen}
-        onClose={() => setConcludeSessionId(null)}
+        onClose={() => {
+          if (!isCompleting) setConcludeSessionId(null);
+        }}
         onSubmit={async (wrapUp) => {
-          setConcludeSessionId(null);
-          await handleCompleteSession(wrapUp);
+          try {
+            await handleCompleteSession(wrapUp);
+          } finally {
+            setConcludeSessionId(null);
+          }
         }}
         patientName={profile.patientName}
         roleName={profile.roleName}
@@ -404,6 +459,14 @@ export function DesktopPatientSessionView() {
         revealedFactIds={revealedFactIds}
         turnCount={messages.length}
         isSubmitting={isCompleting}
+      />
+
+      <SharePatientModal
+        open={isShareModalOpen}
+        onClose={closeShareModal}
+        shareResult={shareResult}
+        isLoading={isSharing}
+        error={shareError}
       />
     </DesktopFrame>
   );

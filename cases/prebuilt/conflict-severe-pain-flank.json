@@ -319,7 +319,7 @@
         "speakingStyle": {
           "verbosity": "terse",
           "register": "plain",
-          "description": "In agony: speaks in broken phrases between gasps, groans and cries of pain, voice breaking and shaking, sometimes crying out loudly when a wave of pain hits. Struggles to concentrate on questions and keeps asking for something for the pain. Long or repeated questions make her cry out in frustration. Once real help is on the way she calms gradually, still in pain but able to answer short questions."
+          "description": "In agony: speaks in broken phrases between gasps, groans and cries of pain, voice breaking and shaking, sometimes crying out loudly when a wave of pain hits. Struggles to concentrate on questions and keeps asking for something for the pain, though she still answers direct clinical questions in short broken phrases. Long or repeated questions make her cry out in frustration. Once real help is on the way she calms gradually, still in pain and answering short questions more easily."
         },
         "emotionalBaseline": "in_pain",
         "disclosureWillingness": "neutral",
@@ -327,7 +327,7 @@
           {
             "trigger": "long_or_repeated_questions",
             "emotion": "distressed",
-            "description": "Cries out that she cannot answer like this and begs for help."
+            "description": "Cries out in agony and begs for help, giving only a brief, fragmented answer to the direct clinical question."
           },
           {
             "trigger": "reassurance_without_action",

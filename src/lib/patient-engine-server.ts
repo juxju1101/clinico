@@ -5,6 +5,7 @@ import type { DeepReadonly, FactCategory, PatientCaseV1 } from "@/modules/patien
 import { caseDirectories, generateSessionCase } from "@/modules/patient-agent/case-library";
 import { toSessionPayload, type SessionPayloadResult } from "@/modules/patient-agent/session-payload";
 import type { PatientChart } from "@/lib/clinical-presets";
+import { ensureLoadedCaseAvatar } from "@/lib/avatar-resolver";
 import type { FactItem } from "@/types/patient";
 
 export interface ProductionCasePersonality {
@@ -67,8 +68,12 @@ const FACT_CATEGORY_MAP: Record<FactCategory, FactItem["category"]> = {
   review_of_systems: "review_of_systems",
 };
 
+function prebuiltCasesDir(): string {
+  return join(process.cwd(), "cases", "prebuilt");
+}
+
 function productionCaseDirs(): string[] {
-  return [...caseDirectories(), join(process.cwd(), "cases", "prebuilt")];
+  return [...caseDirectories(), prebuiltCasesDir()];
 }
 
 function readValidCase(filePath: string): DeepReadonly<PatientCaseV1> | undefined {
@@ -91,35 +96,34 @@ function formatLabel(doc: DeepReadonly<PatientCaseV1>): string {
 export function listProductionCases(): ProductionCaseEntry[] {
   const entries: ProductionCaseEntry[] = [];
   const seenIds = new Set<string>();
+  const dir = prebuiltCasesDir();
 
-  productionCaseDirs().forEach((dir, index) => {
-    if (!existsSync(dir)) return;
-    for (const file of readdirSync(dir).filter((f) => f.endsWith(".json")).sort()) {
-      const doc = readValidCase(join(dir, file));
-      if (!doc || seenIds.has(doc.metadata.id)) continue;
-      seenIds.add(doc.metadata.id);
-      entries.push({
-        key: `${index}:${file}`,
-        caseId: doc.metadata.id,
-        label: formatLabel(doc),
-        patientName: doc.profile.name,
-        age: doc.profile.age,
-        sex: doc.profile.sex,
-        department: doc.metadata.department,
-        specialty: doc.metadata.specialty,
-        difficulty: doc.difficulty,
-        intervieweeRelationship: doc.interviewee?.relationship ?? "self",
-        intervieweeName: doc.interviewee?.name,
-        defaultPersonalityId: doc.defaultPersonalityId,
-        personalities: doc.personalities.map((p) => ({
-          id: p.id,
-          label: p.label,
-        })),
-        setting: doc.studentBrief.setting,
-        referralReason: doc.studentBrief.referralReason,
-      });
-    }
-  });
+  if (!existsSync(dir)) return entries;
+  for (const file of readdirSync(dir).filter((f) => f.endsWith(".json")).sort()) {
+    const doc = readValidCase(join(dir, file));
+    if (!doc || seenIds.has(doc.metadata.id)) continue;
+    seenIds.add(doc.metadata.id);
+    entries.push({
+      key: `prebuilt:${file}`,
+      caseId: doc.metadata.id,
+      label: formatLabel(doc),
+      patientName: doc.profile.name,
+      age: doc.profile.age,
+      sex: doc.profile.sex,
+      department: doc.metadata.department,
+      specialty: doc.metadata.specialty,
+      difficulty: doc.difficulty,
+      intervieweeRelationship: doc.interviewee?.relationship ?? "self",
+      intervieweeName: doc.interviewee?.name,
+      defaultPersonalityId: doc.defaultPersonalityId,
+      personalities: doc.personalities.map((p) => ({
+        id: p.id,
+        label: p.label,
+      })),
+      setting: doc.studentBrief.setting,
+      referralReason: doc.studentBrief.referralReason,
+    });
+  }
 
   return entries;
 }
@@ -127,9 +131,19 @@ export function listProductionCases(): ProductionCaseEntry[] {
 function resolveCaseByKey(key: string): { key: string; doc: DeepReadonly<PatientCaseV1> } | undefined {
   const colonIdx = key.indexOf(":");
   if (colonIdx <= 0) return undefined;
-  const dirIndex = Number(key.slice(0, colonIdx));
+  const prefix = key.slice(0, colonIdx);
   const fileName = key.slice(colonIdx + 1);
-  if (!Number.isInteger(dirIndex) || !fileName || fileName.includes("/") || fileName.includes("..")) {
+  if (!fileName || fileName.includes("/") || fileName.includes("\\") || fileName.includes("..")) {
+    return undefined;
+  }
+
+  if (prefix === "prebuilt") {
+    const doc = readValidCase(join(prebuiltCasesDir(), fileName));
+    return doc ? { key, doc } : undefined;
+  }
+
+  const dirIndex = Number(prefix);
+  if (!Number.isInteger(dirIndex)) {
     return undefined;
   }
   const dirs = productionCaseDirs();
@@ -197,6 +211,7 @@ export function buildLoadedCase(
         requiredKeywords: [...fact.topics],
       },
       ...(isOnFile ? { onFile: true } : {}),
+      finding: fact.groundTruth.finding,
       tags: [fact.category, ...fact.topics],
     };
   });
@@ -244,10 +259,12 @@ export function buildLoadedCase(
       spo2: rawVitals?.spo2 != null ? `${rawVitals.spo2}%` : "Pending triage",
     },
     allergies:
-      onFileAllergies.length > 0 ? onFileAllergies.join(", ") : "",
+      onFileAllergies.length > 0 ? onFileAllergies.join(", ") : "None on file",
     priorHistory,
     medicationsOnFile: onFileMeds,
-    triageNote: intervieweeNote ? intervieweeNote.trim() : "",
+    triageNote: intervieweeNote
+      ? intervieweeNote.trim()
+      : "No additional triage notes.",
   };
 
   const openingLine =
@@ -256,7 +273,7 @@ export function buildLoadedCase(
       ? `Hello doctor, thank you for seeing ${doc.profile.name}. ${doc.studentBrief.referralReason}.`
       : `Hello doctor, thanks for seeing me. ${doc.studentBrief.referralReason}.`);
 
-  return {
+  return ensureLoadedCaseAvatar({
     key,
     caseId: doc.metadata.id,
     label: formatLabel(doc),
@@ -272,7 +289,7 @@ export function buildLoadedCase(
     chart,
     facts,
     openingLine,
-  };
+  });
 }
 
 export function loadProductionCase(

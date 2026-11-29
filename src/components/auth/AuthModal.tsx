@@ -144,7 +144,7 @@ export function AuthModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 px-4 py-6 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-backdrop)] px-4 py-6 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
@@ -233,8 +233,8 @@ export function AuthModal({
             className="mt-4 space-y-3.5"
           >
             {mode === "signup" && (
-              <div className="flex items-start gap-2.5 rounded-[2px] border border-amber-500/35 bg-amber-500/10 px-3 py-2.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+              <div className="flex items-start gap-2.5 rounded-[2px] border border-amber-600/40 bg-amber-500/10 px-3 py-2.5 text-xs leading-relaxed text-[var(--text-secondary)] dark:border-amber-500/35">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
                 <span>
                   No email or password recovery is available. Store your
                   password safely (e.g., in a password manager).

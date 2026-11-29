@@ -272,4 +272,25 @@ describe("medical ground truth is never modified", () => {
     assert.deepEqual(value.studentBrief.priorHistory, ["Synthetic history C."]);
     assert.equal(validatePatientCase(value).ok, true);
   });
+
+  test("repairModelOutput deduplicates duplicate facts and rewires assessment references", () => {
+    const doc: any = baseCase();
+    const dup = structuredClone(doc.medical.facts[1]);
+    dup.id = "fact-b-dup";
+    dup.topics = ["extra_topic"];
+    doc.medical.facts.push(dup);
+    doc.medical.clinicalAssessment.essentialFactIds.push("fact-b-dup");
+    doc.medical.clinicalAssessment.redFlags.push({
+      factId: "fact-b-dup",
+      rationale: "Duplicate red flag",
+    });
+
+    const { value } = repairModelOutput(doc) as any;
+    assert.equal(value.medical.facts.length, 3);
+    assert.ok(value.medical.facts[1].topics.includes("extra_topic"));
+    assert.deepEqual(value.medical.clinicalAssessment.essentialFactIds, ["fact-a", "fact-b"]);
+    assert.equal(value.medical.clinicalAssessment.redFlags.length, 1);
+    assert.equal(value.medical.clinicalAssessment.redFlags[0].factId, "fact-b");
+    assert.equal(validatePatientCase(value).ok, true);
+  });
 });

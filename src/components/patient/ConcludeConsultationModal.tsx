@@ -55,6 +55,7 @@ export function ConcludeConsultationModal({
     DispositionAction | ""
   >("");
   const [dispositionNotes, setDispositionNotes] = useState("");
+  const [dispositionError, setDispositionError] = useState(false);
   const keywordInputRef = useRef<HTMLInputElement | null>(null);
 
   // ONLY derive quick-pick suggestions from facts the clinician already discovered in chat.
@@ -142,6 +143,10 @@ export function ConcludeConsultationModal({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
+    if (!dispositionAction) {
+      setDispositionError(true);
+      return;
+    }
 
     const pendingKeyword = normalizeKeyword(keywordDraft);
     const finalKeywords = pendingKeyword
@@ -160,7 +165,7 @@ export function ConcludeConsultationModal({
     void onSubmit({
       findingsKeywords: finalKeywords,
       suspectedDiagnosis: suspectedDiagnosis.trim(),
-      dispositionAction: dispositionAction || "discharge_home",
+      dispositionAction,
       dispositionNotes: dispositionNotes.trim(),
     });
   };
@@ -183,7 +188,7 @@ export function ConcludeConsultationModal({
       >
         <form
           onSubmit={handleSubmit}
-          className="flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-[2px] border border-[var(--border-input)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+          className="flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-[2px] border border-[var(--border-input)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
         >
           {/* Header */}
           <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--border-hairline)] px-6 py-4">
@@ -349,16 +354,31 @@ export function ConcludeConsultationModal({
 
             {/* Section 2: Patient Disposition & Plan */}
             <section className="space-y-4">
-              <div className="border-b border-[var(--border-hairline)] pb-2">
+              <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-2">
                 <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
                   02 / Patient Disposition &amp; Plan
+                </span>
+                <span
+                  className={cn(
+                    "font-mono text-[10px] uppercase tracking-[0.1em]",
+                    dispositionError
+                      ? "text-rose-700 dark:text-rose-400"
+                      : "text-[var(--text-muted)]"
+                  )}
+                >
+                  {dispositionAction ? "Selected" : "Required"}
                 </span>
               </div>
 
               <div
                 role="radiogroup"
                 aria-label="Patient disposition"
-                className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+                aria-required="true"
+                className={cn(
+                  "grid grid-cols-1 gap-2 sm:grid-cols-2",
+                  dispositionError &&
+                    "rounded-[2px] ring-1 ring-rose-600/60 dark:ring-rose-500/60"
+                )}
               >
                 {DISPOSITION_ACTIONS.map((action) => {
                   const selected = dispositionAction === action;
@@ -368,7 +388,10 @@ export function ConcludeConsultationModal({
                       type="button"
                       role="radio"
                       aria-checked={selected}
-                      onClick={() => setDispositionAction(action)}
+                      onClick={() => {
+                        setDispositionAction(action);
+                        setDispositionError(false);
+                      }}
                       className={cn(
                         "flex flex-col items-start rounded-[2px] border px-3 py-2.5 text-left transition-colors",
                         selected
@@ -393,6 +416,16 @@ export function ConcludeConsultationModal({
                   );
                 })}
               </div>
+
+              {dispositionError && (
+                <p
+                  role="alert"
+                  className="rounded-[2px] border border-rose-600/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:border-rose-500/40 dark:text-rose-400"
+                >
+                  Please select a patient disposition before submitting for
+                  grading.
+                </p>
+              )}
 
               <div className="space-y-1.5">
                 <label
@@ -424,15 +457,22 @@ export function ConcludeConsultationModal({
             >
               Resume consultation
             </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              disabled={isSubmitting}
-            >
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              {isSubmitting ? "Grading…" : "Submit & Grade Consultation"}
-            </Button>
+            <div className="flex flex-wrap items-center gap-3">
+              {!dispositionAction && (
+                <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                  Select a disposition above to submit
+                </span>
+              )}
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                disabled={isSubmitting || !dispositionAction}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                {isSubmitting ? "Grading…" : "Submit & Grade Consultation"}
+              </Button>
+            </div>
           </div>
         </form>
       </div>

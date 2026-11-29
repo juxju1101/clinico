@@ -71,6 +71,7 @@ export const FactItemSchema = z.object({
   points: z.number().int().min(0).default(1),
   disclosure: DisclosureRulesSchema,
   onFile: z.boolean().optional(),
+  finding: z.enum(["present", "absent"]).optional(),
   tags: z.array(z.string()).optional(),
 });
 

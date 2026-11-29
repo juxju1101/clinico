@@ -15,6 +15,7 @@ import type {
   SessionPerformanceMetrics,
 } from "@/lib/chat-sessions";
 import type { LoadedProductionCase } from "@/lib/patient-engine-server";
+import type { PatientCaseV1 } from "@/modules/patient-case/types";
 import type {
   DoctorWrapUp,
   SessionEvaluationResult,
@@ -250,8 +251,38 @@ export const consultationSessions = pgTable(
   ]
 );
 
+export const sharedPatients = pgTable(
+  "shared_patients",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    token: text("token").notNull().unique(),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdByUsername: text("created_by_username"),
+    contentHash: text("content_hash").notNull().unique(),
+    specialty: text("specialty").notNull(),
+    difficulty: text("difficulty").notNull(),
+    personalityId: text("personality_id").notNull(),
+    patientName: text("patient_name").notNull(),
+    patientAge: integer("patient_age"),
+    patientSex: text("patient_sex"),
+    chiefComplaint: text("chief_complaint").notNull(),
+    loadedCase: jsonb("loaded_case").$type<LoadedProductionCase>().notNull(),
+    patientCaseV1: jsonb("patient_case_v1").$type<PatientCaseV1 | null>(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("shared_patients_created_by_user_idx").on(table.createdByUserId),
+  ]
+);
+
 export type UserRow = typeof users.$inferSelect;
 export type NewUserRow = typeof users.$inferInsert;
 export type AuthSessionRow = typeof authSessions.$inferSelect;
 export type ConsultationSessionRow = typeof consultationSessions.$inferSelect;
 export type NewConsultationSessionRow = typeof consultationSessions.$inferInsert;
+export type SharedPatientRow = typeof sharedPatients.$inferSelect;
+export type NewSharedPatientRow = typeof sharedPatients.$inferInsert;

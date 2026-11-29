@@ -74,6 +74,9 @@ const ENGLISH_ANCHOR_WORDS = new Set<string>([
   "examine", "listen", "look", "need", "want", "help", "understand", "mean",
   "angina", "dyspnea", "syncope", "edema", "palpitations", "rate", "describe",
   "left", "right", "keep", "stop", "sit", "down", "signed",
+  "go", "on", "continue", "and", "then", "everything", "anything", "something",
+  "nothing", "else", "more", "me", "i", "med", "meds", "really", "actually",
+  "clarify", "elaborate", "explain", "still",
 ]);
 
 /**
@@ -171,6 +174,23 @@ const WEAK_FOREIGN_WORDS = new Set<string>([
   "sur", "pour", "qui", "que", "mon", "ma", "che", "sta", "dor", "por",
   "bom", "dia", "sim", "het", "ik", "wat", "wie", "wel", "dat", "met", "van",
   "jak", "co", "az", "ne", "var", "hai", "und", "est", "von", "il", "vos", "sem",
+]);
+
+/**
+ * Unmistakable standalone non-English words without diacritics that should
+ * still be rejected when spoken as a 1-word utterance, while avoiding false
+ * rejections on ambiguous short 1-word ASR mishears (e.g. "hoe", "wie", "oui").
+ */
+const UNMISTAKABLE_SINGLE_FOREIGN_WORDS = new Set<string>([
+  "danke", "nein", "hallo", "bitte", "jawohl",
+  "hola", "gracias", "buenos", "buenas",
+  "bonjour", "bonsoir", "merci", "salut",
+  "ciao", "grazie", "prego", "buongiorno", "buonasera",
+  "obrigado", "obrigada",
+  "bedankt", "dankjewel", "goedemorgen", "goedemiddag", "goedenavond", "alstublieft",
+  "przepraszam",
+  "merhaba",
+  "deutsch", "italiano", "nederlands", "polsku",
 ]);
 
 const KNOWN_ZERO_VOWEL_CLINICAL_ABBREVS = new Set<string>([
@@ -322,6 +342,16 @@ function isNonEnglishLatinLanguage(text: string): boolean {
   }
 
   const uniqueStrongForeignHits = uniqueStrongForeignWords.size;
+
+  if (alphaTokens.length === 1) {
+    const singleToken = alphaTokens[0];
+    const hasDiacritic =
+      NON_ENGLISH_DIACRITIC_RE.test(singleToken) ||
+      HARD_FOREIGN_CHAR_RE.test(singleToken);
+    if (!hasDiacritic) {
+      return UNMISTAKABLE_SINGLE_FOREIGN_WORDS.has(singleToken.toLowerCase());
+    }
+  }
 
   if (HARD_FOREIGN_CHAR_RE.test(text) && englishAnchorHits === 0) {
     return true;

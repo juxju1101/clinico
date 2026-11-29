@@ -180,4 +180,40 @@ describe("transcriptFilter — English-only & noise filtering", () => {
       );
     }
   });
+
+  test("preserves short English clinical follow-ups and avoids false non_english_language on 1-word ASR mishears", () => {
+    const shortFollowUps = [
+      "Tell me everything",
+      "Why?",
+      "How?",
+      "When?",
+      "Where?",
+      "What?",
+      "Go on",
+      "Continue",
+      "And then?",
+      "Any allergies",
+      "Any meds",
+      "Since when",
+    ];
+
+    for (const raw of shortFollowUps) {
+      const res = filterUserTranscript(raw);
+      assert.equal(
+        res.accepted,
+        true,
+        `Expected accept for short follow-up ${raw}, got reason=${res.reason}`
+      );
+    }
+
+    const ambiguousSingleWords = ["Hoe", "Oui", "Wie", "Tu", "Der"];
+    for (const raw of ambiguousSingleWords) {
+      const res = filterUserTranscript(raw);
+      assert.equal(
+        res.accepted,
+        true,
+        `Expected ambiguous 1-word ASR mishear ${raw} not to falsely reject, got reason=${res.reason}`
+      );
+    }
+  });
 });

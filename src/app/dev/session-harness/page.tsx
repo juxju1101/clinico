@@ -217,6 +217,17 @@ export default function SessionHarnessPage() {
     difficultyLevel:
       session.activePayload?.difficultyLevel ??
       effectivePayload.difficultyLevel,
+    caseKey: engineCase?.key,
+    caseId: session.activePayload?.caseId ?? effectivePayload.caseId,
+    patientSex:
+      session.activePayload?.patientMeta?.sex ??
+      effectivePayload.patientMeta?.sex,
+    patientName:
+      session.activePayload?.patientMeta?.name ??
+      effectivePayload.patientMeta?.name,
+    intervieweeRelationship:
+      session.activePayload?.speakerMeta?.relationship ??
+      effectivePayload.speakerMeta?.relationship,
   });
 
   const displayMeta =

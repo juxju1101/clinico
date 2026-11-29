@@ -9,15 +9,20 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useAuth } from "@/components/auth/AuthProvider";
 import {
   deleteChatSession,
   getChatSessionById,
+  getChatSessionsServerSnapshot,
+  getChatSessionsSnapshot,
   resetChatSession,
+  subscribeChatSessions,
   upsertChatSession,
   type ChatSessionStatus,
   type SessionPerformanceMetrics,
   type StoredChatSession,
 } from "@/lib/chat-sessions";
+import { resolveAvatarAsset } from "@/lib/avatar-resolver";
 import type { DoctorWrapUp } from "@/lib/session-evaluation";
 import { hasSubstantiveClinicianInquiry } from "@/lib/fact-discovery";
 import { resolveSessionMetrics } from "@/lib/profile-stats";
@@ -46,21 +51,135 @@ import {
 import type { ChatBubbleItem, InteractionMode } from "@/components/ui";
 import type { EmotionState, FactItem } from "@/types/patient";
 
-function parsePresetDemographics(
+export const TURN_WATCHDOG_STAGE1_MS = 3800;
+export const TURN_WATCHDOG_STAGE2_MS = 8000;
+
+export interface TurnWatchdogOptions {
+  lastClinicianText: string;
+  stage1Ms?: number;
+  stage2Ms?: number;
+  canSendNudge: () => boolean;
+  sendSystemNudge: (prompt: string) => Promise<void>;
+  onFallbackReply: () => Promise<void>;
+}
+
+export function createTurnWatchdog(options: TurnWatchdogOptions): {
+  cancel: () => void;
+} {
+  const stage1Ms = options.stage1Ms ?? TURN_WATCHDOG_STAGE1_MS;
+  const stage2Ms = options.stage2Ms ?? TURN_WATCHDOG_STAGE2_MS;
+  let cancelled = false;
+  let stage2Triggered = false;
+  let stage1Timer: ReturnType<typeof setTimeout> | null = null;
+  let stage2Timer: ReturnType<typeof setTimeout> | null = null;
+
+  const clearTimers = () => {
+    if (stage1Timer !== null) {
+      clearTimeout(stage1Timer);
+      stage1Timer = null;
+    }
+    if (stage2Timer !== null) {
+      clearTimeout(stage2Timer);
+      stage2Timer = null;
+    }
+  };
+
+  const triggerStage2 = () => {
+    if (cancelled || stage2Triggered) return;
+    stage2Triggered = true;
+    clearTimers();
+    void options.onFallbackReply();
+  };
+
+  stage1Timer = setTimeout(() => {
+    stage1Timer = null;
+    if (cancelled || stage2Triggered) return;
+
+    if (options.canSendNudge()) {
+      const nudge = `[System: The clinician just said: "${options.lastClinicianText}". Respond briefly and naturally in character right away.]`;
+      void options
+        .sendSystemNudge(nudge)
+        .then(() => {
+          // Wait for Stage 2 timer if patient still stays silent
+        })
+        .catch(() => {
+          triggerStage2();
+        });
+    } else {
+      triggerStage2();
+    }
+  }, stage1Ms);
+
+  stage2Timer = setTimeout(() => {
+    stage2Timer = null;
+    triggerStage2();
+  }, stage2Ms);
+
+  return {
+    cancel: () => {
+      cancelled = true;
+      clearTimers();
+    },
+  };
+}
+
+export function parsePresetDemographics(
   patientMeta: string,
   chartAgeSex?: string
-): { age?: number; sex?: "male" | "female" } {
+): {
+  age?: number;
+  sex?: "male" | "female";
+  intervieweeRelationship?: string;
+} {
   const combined = `${patientMeta} ${chartAgeSex ?? ""}`;
   const ageMatch = combined.match(/\b(\d{1,3})\s*y(?:rs?|ears?)?\b/i);
   const age = ageMatch ? Number(ageMatch[1]) : undefined;
-  const sex: "male" | "female" | undefined = /\bfemale\b/i.test(combined)
+  const isMotherCaregiver =
+    /\b(?:accompanied\s+by\s+mother|with\s+mother)\b/i.test(combined);
+  const parsedSex: "male" | "female" | undefined = /\bfemale\b/i.test(combined)
     ? "female"
     : /\bmale\b/i.test(combined)
       ? "male"
       : undefined;
   return {
     age: typeof age === "number" && Number.isFinite(age) ? age : undefined,
-    sex,
+    sex: parsedSex,
+    ...(isMotherCaregiver ? { intervieweeRelationship: "mother" } : {}),
+  };
+}
+
+export function stripProxyViaSuffix(patientMeta: string): string {
+  const marker = " · via ";
+  const idx = patientMeta.indexOf(marker);
+  return idx === -1 ? patientMeta : patientMeta.slice(0, idx).trim();
+}
+
+export function resolveConsultationAvatar(params: {
+  activeCase?: LoadedProductionCase | null;
+  stageAvatarUrl?: string;
+  basePayload?: ClinicalPatientPayload;
+}): { avatarMode: "avatar"; avatarUrl: string } {
+  const { activeCase, stageAvatarUrl, basePayload } = params;
+  const fallbackAsset = resolveAvatarAsset({
+    age:
+      activeCase?.payload.speakerMeta?.age ??
+      activeCase?.payload.patientMeta?.age ??
+      basePayload?.patientMeta?.age,
+    sex:
+      activeCase?.payload.speakerMeta?.sex ??
+      activeCase?.payload.patientMeta?.sex ??
+      basePayload?.patientMeta?.sex,
+  });
+
+  const avatarUrl =
+    activeCase?.presentation?.avatar?.supported &&
+    activeCase.presentation.avatar.avatarUrl
+      ? activeCase.presentation.avatar.avatarUrl
+      : (stageAvatarUrl ?? fallbackAsset.avatarUrl);
+
+  return {
+    avatarMode: "avatar",
+    avatarUrl,
   };
 }
 
@@ -125,10 +244,12 @@ function voiceEmotionToEmotionState(
 }
 
 const emptySubscribe = () => () => {};
+const EMPTY_STRING_ARRAY: string[] = [];
 
 export function usePatientConsultation() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { isLoading: isAuthLoading } = useAuth();
   const sessionIdParam = searchParams.get("sessionId");
   const roleParam = searchParams.get("role") ?? "family-doctor";
   const rawDifficultyParam = searchParams.get("difficulty") ?? "";
@@ -143,6 +264,12 @@ export function usePatientConsultation() {
     () => false
   );
 
+  const sessions = useSyncExternalStore(
+    subscribeChatSessions,
+    getChatSessionsSnapshot,
+    getChatSessionsServerSnapshot
+  );
+
   const [activeRouteSignature, setActiveRouteSignature] =
     useState<string>(routeSignature);
   const isSwitchingRoute = activeRouteSignature !== routeSignature;
@@ -154,9 +281,21 @@ export function usePatientConsultation() {
     const entry = window.history.state?.clinicoConsultation as
       | { routeSignature: string; sessionId: string }
       | undefined;
-    const id = sessionIdParam ?? (entry?.routeSignature === routeSignature ? entry.sessionId : undefined);
-    return id ? getChatSessionById(id) : undefined;
-  }, [isHydrated, sessionIdParam, routeSignature, sessionRevision]);
+    const id =
+      sessionIdParam ??
+      (entry?.routeSignature === routeSignature ? entry.sessionId : undefined);
+    if (!id) return undefined;
+    return sessions.find((s) => s.id === id) ?? getChatSessionById(id);
+  }, [isHydrated, sessionIdParam, routeSignature, sessionRevision, sessions]);
+
+  const storedSessionRef = useRef<StoredChatSession | undefined>(undefined);
+  const storedPatientCaseRef = useRef<LoadedProductionCase | undefined>(
+    undefined
+  );
+  useEffect(() => {
+    storedSessionRef.current = storedSession;
+    storedPatientCaseRef.current = storedSession?.patientCase;
+  }, [storedSession]);
 
   const effectiveCaseKey = storedSession?.caseKey ?? caseKeyParam;
   const effectivePersonalityId =
@@ -167,9 +306,19 @@ export function usePatientConsultation() {
     return readActivePatientCase(effectiveCaseKey, effectivePersonalityId);
   }, [effectiveCaseKey, effectivePersonalityId, isHydrated]);
 
+  const serializedStoredPatientCase = useMemo(
+    () =>
+      storedSession?.patientCase
+        ? JSON.stringify(storedSession.patientCase)
+        : null,
+    [storedSession?.patientCase]
+  );
+
   const savedPatientCase = useMemo(() => {
-    const candidate = storedSession?.patientCase;
-    if (!candidate) return null;
+    if (!serializedStoredPatientCase) return null;
+    const candidate = JSON.parse(
+      serializedStoredPatientCase
+    ) as LoadedProductionCase;
     if (effectiveCaseKey && candidate.key !== effectiveCaseKey) return null;
     if (
       effectivePersonalityId &&
@@ -178,7 +327,7 @@ export function usePatientConsultation() {
       return null;
     }
     return candidate;
-  }, [effectiveCaseKey, effectivePersonalityId, storedSession?.patientCase]);
+  }, [effectiveCaseKey, effectivePersonalityId, serializedStoredPatientCase]);
 
   const [fetchedCase, setFetchedCase] = useState<LoadedProductionCase | null>(
     null
@@ -254,20 +403,31 @@ export function usePatientConsultation() {
     return ROLE_PATIENTS[effectiveRoleId] ?? ROLE_PATIENTS["family-doctor"];
   }, [effectiveRoleId]);
 
+  const speakerLabel = useMemo<string | null>(() => {
+    const speaker = activeCase?.payload.speakerMeta;
+    if (speaker && speaker.relationship && speaker.relationship !== "self") {
+      return speaker.name
+        ? `${speaker.name} (${speaker.relationship})`
+        : speaker.relationship;
+    }
+    return null;
+  }, [activeCase?.payload.speakerMeta]);
+
   const profile = useMemo<PatientProfile>(() => {
-    if (!activeCase || !activeCase.payload.patientMeta) return baseProfile;
+    if (!activeCase || !activeCase.payload.patientMeta) {
+      return {
+        ...baseProfile,
+        patientMeta: stripProxyViaSuffix(baseProfile.patientMeta),
+      };
+    }
     const meta = activeCase.payload.patientMeta;
     const speaker = activeCase.payload.speakerMeta;
-    const viaLabel =
-      speaker && speaker.relationship !== "self"
-        ? ` · via ${speaker.name ? `${speaker.name} (${speaker.relationship})` : speaker.relationship}`
-        : "";
     const sexTag = meta.sex ? ` · ${meta.sex}` : "";
     return {
       roleId: baseProfile.roleId,
-      roleName: meta.department ?? baseProfile.roleName,
+      roleName: baseProfile.roleName,
       patientName: meta.name,
-      patientMeta: `${meta.age}y${sexTag}${viaLabel}`,
+      patientMeta: `${meta.age}y${sexTag}`,
       summary: meta.chiefComplaint ?? activeCase.chart.chiefComplaint,
       openingLine: activeCase.openingLine,
       initialEmotion:
@@ -285,12 +445,26 @@ export function usePatientConsultation() {
   const [extraRevealedFactIds, setExtraRevealedFactIds] = useState<
     string[] | null
   >(null);
+  const serializedStoredRevealedFactIds = useMemo(
+    () =>
+      storedSession?.revealedFactIds
+        ? JSON.stringify(storedSession.revealedFactIds)
+        : null,
+    [storedSession?.revealedFactIds]
+  );
+  const storedRevealedFactIds = useMemo<string[]>(
+    () =>
+      serializedStoredRevealedFactIds
+        ? (JSON.parse(serializedStoredRevealedFactIds) as string[])
+        : EMPTY_STRING_ARRAY,
+    [serializedStoredRevealedFactIds]
+  );
   const revealedFactIds = useMemo(
     () =>
       isSwitchingRoute
-        ? (storedSession?.revealedFactIds ?? [])
-        : (extraRevealedFactIds ?? storedSession?.revealedFactIds ?? []),
-    [extraRevealedFactIds, isSwitchingRoute, storedSession?.revealedFactIds]
+        ? storedRevealedFactIds
+        : (extraRevealedFactIds ?? storedRevealedFactIds),
+    [extraRevealedFactIds, isSwitchingRoute, storedRevealedFactIds]
   );
   const revealedFactIdsRef = useRef<string[]>(revealedFactIds);
   useEffect(() => {
@@ -301,7 +475,7 @@ export function usePatientConsultation() {
     () => `session-${crypto.randomUUID()}`
   );
   const isInvalidSessionId = Boolean(
-    isHydrated && sessionIdParam && !storedSession
+    isHydrated && !isAuthLoading && sessionIdParam && !storedSession
   );
   const isInvalidCaseKey = Boolean(
     isHydrated &&
@@ -333,8 +507,15 @@ export function usePatientConsultation() {
     localStatus ?? storedSession?.status ?? "in_progress";
 
   const [mode, setMode] = useState<InteractionMode>("talk");
+  const serializedStoredMessages = useMemo(
+    () =>
+      storedSession?.messages ? JSON.stringify(storedSession.messages) : null,
+    [storedSession?.messages]
+  );
   const seedMessages = useMemo<ChatBubbleItem[]>(() => {
-    if (storedSession?.messages) return storedSession.messages;
+    if (serializedStoredMessages) {
+      return JSON.parse(serializedStoredMessages) as ChatBubbleItem[];
+    }
     return [
       {
         id: "opening-line",
@@ -342,7 +523,7 @@ export function usePatientConsultation() {
         text: profile.openingLine,
       },
     ];
-  }, [profile.openingLine, storedSession?.messages]);
+  }, [profile.openingLine, serializedStoredMessages]);
   const [fallbackMessages, setFallbackMessages] = useState<ChatBubbleItem[]>(
     []
   );
@@ -363,8 +544,20 @@ export function usePatientConsultation() {
   const [isCompleting, setIsCompleting] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
 
-  const [tickSeconds, setTickSeconds] = useState<number>(0);
-  const elapsedSeconds = (storedSession?.elapsedSeconds ?? 0) + tickSeconds;
+  const [localElapsed, setLocalElapsed] = useState<{
+    sessionId: string;
+    seconds: number;
+  } | null>(null);
+  const elapsedSeconds =
+    localElapsed && localElapsed.sessionId === sessionId
+      ? localElapsed.seconds
+      : (storedSession?.elapsedSeconds ?? 0);
+  const storedSessionElapsedRef = useRef<number>(
+    storedSession?.elapsedSeconds ?? 0
+  );
+  useEffect(() => {
+    storedSessionElapsedRef.current = storedSession?.elapsedSeconds ?? 0;
+  }, [storedSession?.elapsedSeconds]);
   const [defaultStartedAt, setDefaultStartedAt] = useState<string>(() =>
     new Date().toISOString().slice(0, 10)
   );
@@ -398,42 +591,51 @@ export function usePatientConsultation() {
     evaluation: storedSession?.evaluation,
     evaluationStatus: storedSession?.evaluationStatus,
   });
-  const processedTurnIdsRef = useRef<Set<string>>(new Set());
   const wasSpeakingRef = useRef(false);
   const startedPayloadKeyRef = useRef<string | null>(null);
   const isCompletingRef = useRef(false);
   const deletedRef = useRef(false);
 
+  const hasStoredMetrics = Boolean(storedSession?.metrics);
+  const hasStoredEvaluation = Boolean(storedSession?.evaluation);
+  const hasStoredDoctorWrapUp = Boolean(storedSession?.doctorWrapUp);
+
   useEffect(() => {
-    if (storedSession?.completedAt && !completedAtRef.current) {
-      completedAtRef.current = storedSession.completedAt;
+    const currentStored = storedSessionRef.current;
+    if (currentStored?.completedAt && !completedAtRef.current) {
+      completedAtRef.current = currentStored.completedAt;
     }
-    if (storedSession?.metrics && !metricsRef.current) {
-      metricsRef.current = storedSession.metrics;
+    if (currentStored?.metrics && !metricsRef.current) {
+      metricsRef.current = currentStored.metrics;
     }
     if (
-      (storedSession?.evaluationSummary || storedSession?.evaluation) &&
+      (currentStored?.evaluationSummary ||
+        currentStored?.evaluation ||
+        currentStored?.doctorWrapUp ||
+        currentStored?.evaluationStatus) &&
       !evaluationExtrasRef.current.evaluationSummary &&
-      !evaluationExtrasRef.current.evaluation
+      !evaluationExtrasRef.current.evaluation &&
+      !evaluationExtrasRef.current.doctorWrapUp &&
+      !evaluationExtrasRef.current.evaluationStatus
     ) {
       evaluationExtrasRef.current = {
-        evaluationSummary: storedSession.evaluationSummary,
-        strengths: storedSession.strengths,
-        improvements: storedSession.improvements,
-        missedCriticalFacts: storedSession.missedCriticalFacts,
-        evaluation: storedSession.evaluation,
-        evaluationStatus: storedSession.evaluationStatus,
+        evaluationSummary: currentStored.evaluationSummary,
+        strengths: currentStored.strengths,
+        improvements: currentStored.improvements,
+        missedCriticalFacts: currentStored.missedCriticalFacts,
+        doctorWrapUp: currentStored.doctorWrapUp,
+        evaluation: currentStored.evaluation,
+        evaluationStatus: currentStored.evaluationStatus,
       };
     }
   }, [
+    hasStoredDoctorWrapUp,
+    hasStoredEvaluation,
+    hasStoredMetrics,
     storedSession?.completedAt,
-    storedSession?.evaluation,
     storedSession?.evaluationStatus,
     storedSession?.evaluationSummary,
-    storedSession?.improvements,
-    storedSession?.metrics,
-    storedSession?.missedCriticalFacts,
-    storedSession?.strengths,
+    storedSession?.id,
   ]);
 
   useEffect(() => {
@@ -459,21 +661,33 @@ export function usePatientConsultation() {
     endSession: endClinicalSession,
     resetSession: resetClinicalSession,
     sendMessage: sendClinicalMessage,
+    sendSystemNudge: sendClinicalSystemNudge,
     toggleMuted: toggleClinicalMuted,
     setMuted: setClinicalMuted,
     setOutputMuted: setClinicalOutputMuted,
     resumeOutputAudio: resumeClinicalOutputAudio,
   } = clinicalSession;
 
+  const presetDemographics = useMemo(
+    () => parsePresetDemographics(profile.patientMeta, profile.chart?.ageSex),
+    [profile.chart?.ageSex, profile.patientMeta]
+  );
+  const presetIntervieweeRelationship =
+    presetDemographics.intervieweeRelationship ??
+    (profile.roleId === "pediatrician" ? "mother" : undefined);
+
   const basePayload = useMemo<ClinicalPatientPayload>(() => {
     if (activeCase?.payload) {
       return activeCase.payload;
     }
 
-    const parsed = parsePresetDemographics(
-      profile.patientMeta,
-      profile.chart?.ageSex
-    );
+    const isMotherCaregiver = presetIntervieweeRelationship === "mother";
+    const speakerAge =
+      isMotherCaregiver &&
+      typeof presetDemographics.age === "number" &&
+      presetDemographics.age < 18
+        ? 34
+        : presetDemographics.age;
 
     return {
       systemPrompt: [
@@ -490,23 +704,44 @@ export function usePatientConsultation() {
       difficultyLevel: difficulty,
       patientMeta: {
         name: profile.patientName,
-        age: parsed.age,
-        sex: parsed.sex,
+        age: presetDemographics.age,
+        sex: presetDemographics.sex,
         department: profile.roleName,
         chiefComplaint: profile.summary,
         baselineEmotion: emotionStateToVoiceEmotion(profile.initialEmotion),
       },
+      ...(isMotherCaregiver
+        ? {
+            speakerMeta: {
+              name: "Sarah",
+              age: speakerAge,
+              sex: "female" as const,
+              relationship: "mother",
+              baselineEmotion: emotionStateToVoiceEmotion(
+                profile.initialEmotion
+              ),
+            },
+          }
+        : {}),
     };
-  }, [activeCase, difficulty, profile]);
+  }, [
+    activeCase,
+    difficulty,
+    presetDemographics.age,
+    presetDemographics.sex,
+    presetIntervieweeRelationship,
+    profile,
+  ]);
 
+  const hasStoredSession = Boolean(storedSession);
   const resolvedPayload = useMemo<ClinicalPatientPayload>(() => {
-    if (!storedSession || storedSession.messages.length <= 1) {
+    if (!hasStoredSession || seedMessages.length <= 1) {
       return basePayload;
     }
     const resumedContextBlock = [
       "",
       "[Resumed Consultation History — continue naturally from this point]",
-      ...storedSession.messages.map(
+      ...seedMessages.map(
         (m) =>
           `${m.speaker === "doctor" ? "Clinician" : "Patient"}: ${m.text}`
       ),
@@ -516,7 +751,7 @@ export function usePatientConsultation() {
       ...basePayload,
       systemPrompt: `${basePayload.systemPrompt}${resumedContextBlock}`,
     };
-  }, [basePayload, storedSession]);
+  }, [basePayload, hasStoredSession, seedMessages]);
 
   const resolvedVoiceName = useMemo<CuratedGeminiVoiceName>(() => {
     const explicitVoice =
@@ -557,9 +792,9 @@ export function usePatientConsultation() {
     };
   }, []);
 
-  // Auto-connect the realtime voice session once storage hydration and case payload are ready
+  // Auto-connect the realtime voice session once auth, storage hydration, and case payload are ready
   useEffect(() => {
-    if (!isHydrated || isSwitchingRoute || !caseLoadSettled) return;
+    if (!isHydrated || isAuthLoading || isSwitchingRoute || !caseLoadSettled) return;
     const payloadKey = `${sessionId}:${activeCase?.key ?? "fallback"}:${activeCase?.personalityId ?? ""}`;
     if (startedPayloadKeyRef.current === payloadKey) return;
     startedPayloadKeyRef.current = payloadKey;
@@ -568,6 +803,7 @@ export function usePatientConsultation() {
     activeCase?.key,
     activeCase?.personalityId,
     caseLoadSettled,
+    isAuthLoading,
     isHydrated,
     isSwitchingRoute,
     resolvedPayload,
@@ -575,50 +811,94 @@ export function usePatientConsultation() {
     startClinicalSession,
   ]);
 
-  // Elapsed timer
+  // Elapsed timer (paused until hydrated/auth-ready or when completed/completing)
   useEffect(() => {
+    if (!isHydrated || isAuthLoading || status === "completed" || isCompleting) {
+      return;
+    }
     const id = setInterval(() => {
-      setTickSeconds((s) => s + 1);
+      setLocalElapsed((prev) => {
+        const currentBase =
+          prev && prev.sessionId === sessionId
+            ? prev.seconds
+            : storedSessionElapsedRef.current;
+        return { sessionId, seconds: currentBase + 1 };
+      });
     }, 1000);
     return () => clearInterval(id);
-  }, []);
+  }, [isAuthLoading, isCompleting, isHydrated, sessionId, status]);
+
+  const activeTurnPatientMsgIdRef = useRef<string | null>(null);
 
   // Merge seed/opening messages + finalized live transcript + text fallback messages
   const messages = useMemo<ChatBubbleItem[]>(() => {
     if (isSwitchingRoute) {
       return seedMessages;
     }
-    const liveFinalized: ChatBubbleItem[] = clinicalSession.transcript
-      .filter((t) => t.isFinal || t.speaker === "patient")
-      .map((t) => {
-        if (t.speaker === "student") {
-          const filtered = filterUserTranscript(t.text);
-          return filtered.accepted
-            ? {
-                id: t.id,
-                speaker: "doctor" as const,
-                text: filtered.text,
-              }
-            : null;
+    const liveFinalized: ChatBubbleItem[] = [];
+    let activeTurnPatientMsgId: string | null = null;
+    let hasUnpairedStudentFinal = false;
+
+    for (const t of clinicalSession.transcript) {
+      if (!t.isFinal && t.speaker !== "patient") {
+        continue;
+      }
+      if (t.speaker === "student") {
+        const filtered = filterUserTranscript(t.text);
+        if (!filtered.accepted) {
+          continue;
         }
+        const item: ChatBubbleItem = {
+          id: t.id,
+          speaker: "doctor",
+          text: filtered.text,
+        };
+        if (activeTurnPatientMsgId !== null) {
+          const patientIdx = liveFinalized.findIndex(
+            (m) => m.id === activeTurnPatientMsgId
+          );
+          if (patientIdx !== -1) {
+            liveFinalized.splice(patientIdx, 0, item);
+          } else {
+            liveFinalized.push(item);
+          }
+          activeTurnPatientMsgId = null;
+          hasUnpairedStudentFinal = false;
+        } else {
+          liveFinalized.push(item);
+          hasUnpairedStudentFinal = true;
+        }
+      } else {
         const sanitized = sanitizePatientOutput(t.text);
-        return sanitized
-          ? {
-              id: t.id,
-              speaker: "patient" as const,
-              text: sanitized,
-            }
-          : null;
-      })
-      .filter((item): item is ChatBubbleItem => item !== null);
+        if (!sanitized) {
+          continue;
+        }
+        const item: ChatBubbleItem = {
+          id: t.id,
+          speaker: "patient",
+          text: sanitized,
+        };
+        liveFinalized.push(item);
+        if (hasUnpairedStudentFinal) {
+          activeTurnPatientMsgId = null;
+          hasUnpairedStudentFinal = false;
+        } else if (activeTurnPatientMsgId === null) {
+          activeTurnPatientMsgId = t.id;
+        }
+      }
+    }
+    activeTurnPatientMsgIdRef.current = activeTurnPatientMsgId;
 
     const combined = [...seedMessages, ...liveFinalized, ...fallbackMessages];
-    const seen = new Set<string>();
-    return combined.filter((m) => {
-      if (seen.has(m.id)) return false;
-      seen.add(m.id);
-      return true;
-    });
+    const byId = new Map<string, ChatBubbleItem>();
+    const order: string[] = [];
+    for (const m of combined) {
+      if (!byId.has(m.id)) {
+        order.push(m.id);
+      }
+      byId.set(m.id, m);
+    }
+    return order.map((id) => byId.get(id)!);
   }, [
     clinicalSession.transcript,
     fallbackMessages,
@@ -689,21 +969,70 @@ export function usePatientConsultation() {
     return () => clearTimeout(timer);
   }, [clinicalSession.error, isLiveSessionActive, pendingLiveTurnCount]);
 
-  const activeCaseKey = activeCase?.key;
+  const activeCaseKey = activeCase?.key ?? storedSession?.caseKey ?? undefined;
+  const activeCaseId =
+    activeCase?.caseId ?? storedSession?.caseId ?? activeCase?.payload.caseId;
+  const sessionCaseEpochRef = useRef<number>(0);
+  const factExtractControllersRef = useRef<Set<AbortController>>(new Set());
+  const factExtractDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
+  const lastFactExtractSignatureRef = useRef<string>("");
+
+  const abortInFlightFactExtractions = useCallback(() => {
+    sessionCaseEpochRef.current += 1;
+    lastFactExtractSignatureRef.current = "";
+    if (factExtractDebounceRef.current) {
+      clearTimeout(factExtractDebounceRef.current);
+      factExtractDebounceRef.current = null;
+    }
+    for (const controller of factExtractControllersRef.current) {
+      controller.abort();
+    }
+    factExtractControllersRef.current.clear();
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      abortInFlightFactExtractions();
+    };
+  }, [abortInFlightFactExtractions, activeCaseId, activeCaseKey, routeSignature]);
 
   const runFactExtraction = useCallback(
     (currentMessages: ChatBubbleItem[]) => {
-      if (!activeCaseKey) return;
+      if (!activeCaseKey && !activeCaseId && facts.length === 0) return;
       const mappedTranscript = currentMessages.map((m) => ({
         speaker: m.speaker === "doctor" ? "student" : "patient",
         text: m.text,
       }));
       if (!hasSubstantiveClinicianInquiry(mappedTranscript)) return;
+
+      const epoch = sessionCaseEpochRef.current;
+      const controller = new AbortController();
+      factExtractControllersRef.current.add(controller);
+
+      const fallbackFacts =
+        facts.length > 0
+          ? facts.map((f) => ({
+              id: f.id,
+              category: f.category,
+              label: f.label,
+              detail: f.detail,
+              isCritical: f.isCritical,
+              onFile: f.onFile,
+              finding: f.finding,
+              topics: f.tags,
+            }))
+          : undefined;
+
       void fetch("/api/engine/extract-facts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
-          caseKey: activeCaseKey,
+          ...(activeCaseKey ? { caseKey: activeCaseKey } : {}),
+          ...(activeCaseId ? { caseId: activeCaseId } : {}),
+          ...(fallbackFacts ? { facts: fallbackFacts } : {}),
           transcript: mappedTranscript,
           revealedFactIds: revealedFactIdsRef.current,
           elapsedSec: elapsedSecondsRef.current,
@@ -711,54 +1040,128 @@ export function usePatientConsultation() {
       })
         .then((r) => (r.ok ? r.json() : null))
         .then((extracted: { allRevealedFactIds?: string[] } | null) => {
+          if (
+            epoch !== sessionCaseEpochRef.current ||
+            controller.signal.aborted
+          ) {
+            return;
+          }
           if (extracted?.allRevealedFactIds) {
-            setExtraRevealedFactIds(extracted.allRevealedFactIds);
+            setExtraRevealedFactIds((prev) =>
+              Array.from(
+                new Set([
+                  ...(prev ?? revealedFactIdsRef.current),
+                  ...extracted.allRevealedFactIds!,
+                ])
+              )
+            );
           }
         })
         .catch(() => {
           // Non-blocking fact extraction
+        })
+        .finally(() => {
+          factExtractControllersRef.current.delete(controller);
         });
     },
-    [activeCaseKey]
+    [activeCaseId, activeCaseKey, facts]
   );
 
-  // Trigger incremental fact extraction on finalized live patient turns
-  useEffect(() => {
-    if (!activeCase?.key) return;
-    const newPatientTurns = clinicalSession.transcript.filter(
-      (t) =>
-        t.isFinal &&
-        t.speaker === "patient" &&
-        t.text.trim().length > 0 &&
-        !processedTurnIdsRef.current.has(t.id)
-    );
-    if (newPatientTurns.length === 0) return;
+  // Race-free debounced live fact extraction over finalized student + patient turns
+  const liveUnfinalizedIds = useMemo(
+    () =>
+      new Set(
+        clinicalSession.transcript.filter((t) => !t.isFinal).map((t) => t.id)
+      ),
+    [clinicalSession.transcript]
+  );
 
-    for (const t of newPatientTurns) {
-      processedTurnIdsRef.current.add(t.id);
+  const finalizedExtractionMessages = useMemo(
+    () => messages.filter((m) => !liveUnfinalizedIds.has(m.id)),
+    [liveUnfinalizedIds, messages]
+  );
+
+  const factExtractionSignature = useMemo(
+    () =>
+      finalizedExtractionMessages
+        .filter((m) => m.speaker === "doctor" || m.speaker === "patient")
+        .map((m) => `${m.id}:${m.speaker}:${m.text.length}`)
+        .join("|"),
+    [finalizedExtractionMessages]
+  );
+
+  useEffect(() => {
+    if (!activeCaseKey && !activeCaseId && facts.length === 0) return;
+    if (!factExtractionSignature) return;
+    if (factExtractionSignature === lastFactExtractSignatureRef.current) return;
+
+    const hasDoctorTurn = finalizedExtractionMessages.some(
+      (m) => m.speaker === "doctor" && m.text.trim().length > 0
+    );
+    if (!hasDoctorTurn) return;
+
+    if (factExtractDebounceRef.current) {
+      clearTimeout(factExtractDebounceRef.current);
     }
-    runFactExtraction(messages);
-  }, [activeCase?.key, clinicalSession.transcript, messages, runFactExtraction]);
+    const snapshotMessages = finalizedExtractionMessages;
+    const snapshotSignature = factExtractionSignature;
+    factExtractDebounceRef.current = setTimeout(() => {
+      factExtractDebounceRef.current = null;
+      lastFactExtractSignatureRef.current = snapshotSignature;
+      runFactExtraction(snapshotMessages);
+    }, 250);
+
+    return () => {
+      if (factExtractDebounceRef.current) {
+        clearTimeout(factExtractDebounceRef.current);
+        factExtractDebounceRef.current = null;
+      }
+    };
+  }, [
+    activeCaseId,
+    activeCaseKey,
+    factExtractionSignature,
+    facts.length,
+    finalizedExtractionMessages,
+    runFactExtraction,
+  ]);
 
   // Socratic Coach Hint hook
   const openTopics = useMemo(() => {
     if (facts.length > 0) {
       const revealedSet = new Set(revealedFactIds);
       const unrevealed = facts
-        .filter((f) => !revealedSet.has(f.id))
+        .filter((f) => !f.onFile && !revealedSet.has(f.id))
         .sort((a, b) => {
           const aPriority = a.category === "red_flag" ? 2 : a.isCritical ? 1 : 0;
           const bPriority = b.category === "red_flag" ? 2 : b.isCritical ? 1 : 0;
           if (aPriority !== bPriority) return bPriority - aPriority;
           return (b.points ?? 0) - (a.points ?? 0);
         });
-      const unrevealedCategories = Array.from(
+      return Array.from(
         new Set(unrevealed.map((f) => f.category.replace(/_/g, " ")))
       );
-      if (unrevealedCategories.length > 0) return unrevealedCategories;
     }
     return activeCase?.payload.openTopics;
   }, [activeCase?.payload.openTopics, facts, revealedFactIds]);
+
+  const coachFacts = useMemo(
+    () =>
+      facts.length > 0
+        ? facts.map((f) => ({
+            id: f.id,
+            category: f.category,
+            label: f.label,
+            detail: f.detail,
+            isCritical: f.isCritical,
+            onFile: f.onFile,
+            finding: f.finding,
+            topics: f.tags,
+            points: f.points,
+          }))
+        : undefined,
+    [facts]
+  );
 
   const coachTranscript = useMemo(
     () =>
@@ -775,6 +1178,19 @@ export function usePatientConsultation() {
     transcript: coachTranscript,
     openTopics,
     difficultyLevel: difficulty,
+    caseKey: activeCaseKey,
+    caseId: activeCaseId,
+    revealedFactIds,
+    patientSex:
+      activeCase?.payload.patientMeta?.sex ??
+      basePayload.patientMeta?.sex ??
+      presetDemographics.sex,
+    patientName: profile.patientName,
+    intervieweeRelationship:
+      activeCase?.intervieweeRelationship ??
+      activeCase?.payload.speakerMeta?.relationship ??
+      presetIntervieweeRelationship,
+    facts: coachFacts,
   });
   const { clearHint } = coachHint;
 
@@ -782,26 +1198,29 @@ export function usePatientConsultation() {
   useEffect(() => {
     if (routeSignature === activeRouteSignature) return;
 
+    const currentStored = storedSessionRef.current;
     let cancelled = false;
     if (speakTimerRef.current) {
       clearTimeout(speakTimerRef.current);
       speakTimerRef.current = null;
     }
 
-    revealedFactIdsRef.current = storedSession?.revealedFactIds ?? [];
-    statusRef.current = storedSession?.status ?? "in_progress";
-    elapsedSecondsRef.current = storedSession?.elapsedSeconds ?? 0;
+    revealedFactIdsRef.current = currentStored?.revealedFactIds ?? [];
+    statusRef.current = currentStored?.status ?? "in_progress";
+    elapsedSecondsRef.current = currentStored?.elapsedSeconds ?? 0;
     startedAtRef.current =
-      storedSession?.startedAt ?? new Date().toISOString().slice(0, 10);
-    completedAtRef.current = storedSession?.completedAt;
-    metricsRef.current = storedSession?.metrics;
+      currentStored?.startedAt ?? new Date().toISOString().slice(0, 10);
+    completedAtRef.current = currentStored?.completedAt;
+    metricsRef.current = currentStored?.metrics;
     evaluationExtrasRef.current = {
-      evaluationSummary: storedSession?.evaluationSummary,
-      strengths: storedSession?.strengths,
-      improvements: storedSession?.improvements,
-      missedCriticalFacts: storedSession?.missedCriticalFacts,
+      evaluationSummary: currentStored?.evaluationSummary,
+      strengths: currentStored?.strengths,
+      improvements: currentStored?.improvements,
+      missedCriticalFacts: currentStored?.missedCriticalFacts,
+      doctorWrapUp: currentStored?.doctorWrapUp,
+      evaluation: currentStored?.evaluation,
+      evaluationStatus: currentStored?.evaluationStatus,
     };
-    processedTurnIdsRef.current = new Set();
     wasSpeakingRef.current = false;
     startedPayloadKeyRef.current = null;
     isCompletingRef.current = false;
@@ -825,7 +1244,7 @@ export function usePatientConsultation() {
       setVoiceOverride(null);
       setIsCompleting(false);
       setIsResetting(false);
-      setTickSeconds(0);
+      setLocalElapsed(null);
       setDefaultStartedAt(new Date().toISOString().slice(0, 10));
       setActiveRouteSignature(routeSignature);
     });
@@ -838,14 +1257,20 @@ export function usePatientConsultation() {
     clearHint,
     resetClinicalSession,
     routeSignature,
-    storedSession,
   ]);
 
   // Persist session updates on conversation/status changes and unmount
   useEffect(() => {
-    if (!isHydrated || isSwitchingRoute || !caseLoadSettled || deletedRef.current)
+    if (
+      !isHydrated ||
+      isAuthLoading ||
+      isSwitchingRoute ||
+      !caseLoadSettled ||
+      deletedRef.current
+    )
       return;
-    const criticalFacts = facts.filter((f) => f.isCritical);
+    const anamnesisFacts = facts.filter((f) => !f.onFile);
+    const criticalFacts = anamnesisFacts.filter((f) => f.isCritical);
     const revealedSet = new Set(revealedFactIdsRef.current);
     const revealedCriticalCount = criticalFacts.filter((f) =>
       revealedSet.has(f.id)
@@ -874,9 +1299,10 @@ export function usePatientConsultation() {
         caseId: activeCase?.caseId ?? storedSession?.caseId,
         personalityId:
           activeCase?.personalityId ?? storedSession?.personalityId ?? undefined,
-        patientCase: activeCase ?? storedSession?.patientCase ?? undefined,
+        patientCase: activeCase ?? storedPatientCaseRef.current ?? undefined,
         revealedFactIds: revealedFactIdsRef.current,
-        factsTotalCount: facts.length > 0 ? facts.length : undefined,
+        factsTotalCount:
+          anamnesisFacts.length > 0 ? anamnesisFacts.length : undefined,
         criticalFactsTotalCount:
           criticalFacts.length > 0 ? criticalFacts.length : undefined,
         revealedCriticalFactsCount:
@@ -902,12 +1328,12 @@ export function usePatientConsultation() {
     emotion,
     messages,
     activeCase,
+    isAuthLoading,
     isHydrated,
     isSwitchingRoute,
     caseLoadSettled,
     storedSession?.caseId,
     storedSession?.caseKey,
-    storedSession?.patientCase,
     storedSession?.personalityId,
     revealedFactIds,
     facts,
@@ -934,6 +1360,242 @@ export function usePatientConsultation() {
       fallbackDuration
     );
   }, []);
+
+  // Automatic clinician-turn watchdog + escalating /api/patient/chat fallback (zero silent turns)
+  const watchdogRef = useRef<{ turnId: string; cancel: () => void } | null>(
+    null
+  );
+  const watchdogAbortRef = useRef<AbortController | null>(null);
+  const watchdogSeenStudentTurnIdsRef = useRef<Set<string>>(new Set());
+  const watchdogFallbackRepliedTurnIdsRef = useRef<Set<string>>(new Set());
+  const messagesRef = useRef<ChatBubbleItem[]>(messages);
+  const profileRef = useRef<PatientProfile>(profile);
+  const difficultyRef = useRef<number>(difficulty);
+  const resolvedPayloadRef = useRef<ClinicalPatientPayload>(resolvedPayload);
+  const isConnectedRef = useRef<boolean>(clinicalSession.isConnected);
+  const nudgeFnRef = useRef<(instruction: string) => Promise<boolean>>(
+    sendClinicalSystemNudge
+  );
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+  useEffect(() => {
+    profileRef.current = profile;
+  }, [profile]);
+  useEffect(() => {
+    difficultyRef.current = difficulty;
+  }, [difficulty]);
+  useEffect(() => {
+    resolvedPayloadRef.current = resolvedPayload;
+  }, [resolvedPayload]);
+  useEffect(() => {
+    isConnectedRef.current = clinicalSession.isConnected;
+    nudgeFnRef.current = sendClinicalSystemNudge;
+  }, [clinicalSession.isConnected, sendClinicalSystemNudge]);
+
+  const cancelTurnWatchdog = useCallback(() => {
+    if (watchdogRef.current) {
+      watchdogRef.current.cancel();
+      watchdogRef.current = null;
+    }
+    if (watchdogAbortRef.current) {
+      watchdogAbortRef.current.abort();
+      watchdogAbortRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      cancelTurnWatchdog();
+      watchdogSeenStudentTurnIdsRef.current = new Set();
+      watchdogFallbackRepliedTurnIdsRef.current = new Set();
+    };
+  }, [cancelTurnWatchdog, routeSignature]);
+
+  useEffect(() => {
+    if (
+      isSwitchingRoute ||
+      status === "completed" ||
+      isCompleting ||
+      !isLiveSessionActive ||
+      clinicalSession.error
+    ) {
+      cancelTurnWatchdog();
+      return;
+    }
+
+    const transcript = clinicalSession.transcript;
+    const hasActivePatientAudio =
+      clinicalSession.isSpeaking || clinicalSession.audioAmplitude > 0.015;
+
+    if (watchdogRef.current) {
+      const watchedId = watchdogRef.current.turnId;
+      const watchedIdx = transcript.findIndex((t) => t.id === watchedId);
+      const hasPatientReplyAfter =
+        watchedIdx >= 0 &&
+        transcript
+          .slice(watchedIdx + 1)
+          .some((t) => t.speaker === "patient" && t.text.trim().length > 0);
+      if (hasActivePatientAudio || hasPatientReplyAfter) {
+        cancelTurnWatchdog();
+        const clearPendingTimer = setTimeout(
+          () => setPendingLiveTurnCount(null),
+          0
+        );
+        return () => clearTimeout(clearPendingTimer);
+      }
+      return;
+    }
+
+    let lastStudentIdx = -1;
+    for (let i = transcript.length - 1; i >= 0; i -= 1) {
+      if (transcript[i].speaker === "student" && transcript[i].isFinal) {
+        lastStudentIdx = i;
+        break;
+      }
+    }
+    if (lastStudentIdx === -1) return;
+
+    const latestStudentTurn = transcript[lastStudentIdx];
+    const filtered = filterUserTranscript(latestStudentTurn.text);
+    if (!filtered.accepted) return;
+    if (watchdogSeenStudentTurnIdsRef.current.has(latestStudentTurn.id)) {
+      return;
+    }
+    watchdogSeenStudentTurnIdsRef.current.add(latestStudentTurn.id);
+
+    const hasPatientReplyAlready =
+      hasActivePatientAudio ||
+      transcript
+        .slice(lastStudentIdx + 1)
+        .some((t) => t.speaker === "patient" && t.text.trim().length > 0);
+    if (hasPatientReplyAlready) return;
+
+    const turnId = latestStudentTurn.id;
+    const clinicianText = filtered.text;
+    const pendingBaseline = finalizedPatientTurnCount;
+    const pendingTimer = setTimeout(
+      () =>
+        setPendingLiveTurnCount((prev) =>
+          prev === null ? pendingBaseline : prev
+        ),
+      0
+    );
+
+    watchdogRef.current = {
+      turnId,
+      ...createTurnWatchdog({
+        lastClinicianText: clinicianText,
+        canSendNudge: () => Boolean(isConnectedRef.current),
+        sendSystemNudge: async (prompt) => {
+          const sent = await nudgeFnRef.current(prompt);
+          if (!sent) throw new Error("sendSystemNudge unavailable");
+        },
+        onFallbackReply: async () => {
+          if (
+            deletedRef.current ||
+            isCompletingRef.current ||
+            statusRef.current === "completed" ||
+            watchdogFallbackRepliedTurnIdsRef.current.has(turnId)
+          ) {
+            return;
+          }
+          watchdogFallbackRepliedTurnIdsRef.current.add(turnId);
+          const controller = new AbortController();
+          watchdogAbortRef.current = controller;
+          setFallbackIsThinking(true);
+
+          try {
+            const currentMsgs = messagesRef.current;
+            const hasClinicianTurn = currentMsgs.some(
+              (m) =>
+                m.id === turnId ||
+                (m.speaker === "doctor" && m.text === clinicianText)
+            );
+            const payloadMessages = hasClinicianTurn
+              ? currentMsgs
+              : [
+                  ...currentMsgs,
+                  {
+                    id: turnId,
+                    speaker: "doctor" as const,
+                    text: clinicianText,
+                  },
+                ];
+
+            const res = await fetch("/api/patient/chat", {
+              method: "POST",
+              signal: controller.signal,
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                roleName: profileRef.current.roleName,
+                patientName: profileRef.current.patientName,
+                patientSummary: profileRef.current.summary,
+                difficulty: difficultyRef.current,
+                stream: false,
+                ...(resolvedPayloadRef.current.systemPrompt
+                  ? { systemPrompt: resolvedPayloadRef.current.systemPrompt }
+                  : {}),
+                messages: payloadMessages.map((m) => ({
+                  speaker: m.speaker,
+                  text: m.text,
+                })),
+              }),
+            });
+
+            if (!res.ok || controller.signal.aborted) return;
+            const data = (await res.json()) as {
+              reply?: string;
+              emotion?: EmotionState;
+            };
+            const replyText = data.reply?.trim();
+            if (!replyText || controller.signal.aborted) return;
+
+            if (data.emotion) {
+              setLocalFallbackEmotion(data.emotion);
+            }
+            const patientMsg: ChatBubbleItem = {
+              id: `watchdog-${turnId}`,
+              speaker: "patient",
+              text: replyText,
+            };
+            setFallbackMessages((prev) =>
+              prev.some((m) => m.id === patientMsg.id)
+                ? prev
+                : [...prev, patientMsg]
+            );
+            speakFallbackReply(replyText);
+          } catch {
+            // Non-blocking fallback
+          } finally {
+            if (watchdogAbortRef.current === controller) {
+              watchdogAbortRef.current = null;
+            }
+            setFallbackIsThinking(false);
+            setPendingLiveTurnCount(null);
+            if (watchdogRef.current?.turnId === turnId) {
+              watchdogRef.current = null;
+            }
+          }
+        },
+      }),
+    };
+
+    return () => clearTimeout(pendingTimer);
+  }, [
+    cancelTurnWatchdog,
+    clinicalSession.audioAmplitude,
+    clinicalSession.error,
+    clinicalSession.isSpeaking,
+    clinicalSession.transcript,
+    finalizedPatientTurnCount,
+    isCompleting,
+    isLiveSessionActive,
+    isSwitchingRoute,
+    speakFallbackReply,
+    status,
+  ]);
 
   const sendMessage = useCallback(
     async (rawText: string, via: InteractionMode) => {
@@ -1002,8 +1664,8 @@ export function usePatientConsultation() {
             patientSummary: profile.summary,
             difficulty,
             stream: true,
-            ...(activeCase?.payload.systemPrompt
-              ? { systemPrompt: activeCase.payload.systemPrompt }
+            ...(resolvedPayload.systemPrompt
+              ? { systemPrompt: resolvedPayload.systemPrompt }
               : {}),
             messages: nextHistory.map((m) => ({
               speaker: m.speaker,
@@ -1087,10 +1749,8 @@ export function usePatientConsultation() {
           speaker: "patient",
           text: replyText,
         };
-        const updatedMessages = [...nextHistory, patientMsg];
-        upsertStreamingPatientMessage(replyText);
+        upsertStreamingPatientMessage(patientMsg.text);
         speakFallbackReply(replyText);
-        runFactExtraction(updatedMessages);
       } catch {
         if (!streamedAnyText) {
           setFallbackMessages((previous) => previous.filter((message) => message.id !== userMsg.id));
@@ -1104,15 +1764,14 @@ export function usePatientConsultation() {
       }
     },
     [
-      activeCase,
       difficulty,
       finalizedPatientTurnCount,
       isLiveSessionActive,
       isThinking,
       messages,
       profile,
+      resolvedPayload.systemPrompt,
       resumeClinicalOutputAudio,
-      runFactExtraction,
       sendClinicalMessage,
       speakFallbackReply,
     ]
@@ -1184,11 +1843,13 @@ export function usePatientConsultation() {
       if (isCompletingRef.current) return;
       isCompletingRef.current = true;
       setIsCompleting(true);
+      cancelTurnWatchdog();
 
       await endClinicalSession().catch(() => {});
 
       const completedAt = new Date().toISOString().slice(0, 10);
-      const criticalFacts = facts.filter((f) => f.isCritical);
+      const anamnesisFacts = facts.filter((f) => !f.onFile);
+      const criticalFacts = anamnesisFacts.filter((f) => f.isCritical);
       const revealedSet = new Set(revealedFactIdsRef.current);
       const revealedCriticalCount = criticalFacts.filter((f) =>
         revealedSet.has(f.id)
@@ -1213,9 +1874,10 @@ export function usePatientConsultation() {
         caseId: activeCase?.caseId ?? storedSession?.caseId,
         personalityId:
           activeCase?.personalityId ?? storedSession?.personalityId ?? undefined,
-        patientCase: activeCase ?? storedSession?.patientCase ?? undefined,
+        patientCase: activeCase ?? storedPatientCaseRef.current ?? undefined,
         revealedFactIds: revealedFactIdsRef.current,
-        factsTotalCount: facts.length > 0 ? facts.length : undefined,
+        factsTotalCount:
+          anamnesisFacts.length > 0 ? anamnesisFacts.length : undefined,
         criticalFactsTotalCount:
           criticalFacts.length > 0 ? criticalFacts.length : undefined,
         revealedCriticalFactsCount:
@@ -1256,6 +1918,7 @@ export function usePatientConsultation() {
     },
     [
       activeCase,
+      cancelTurnWatchdog,
       clinicalSession.latencyMs,
       difficulty,
       emotion,
@@ -1263,7 +1926,6 @@ export function usePatientConsultation() {
       facts,
       storedSession?.caseId,
       storedSession?.caseKey,
-      storedSession?.patientCase,
       storedSession?.personalityId,
       messages,
       profile,
@@ -1280,11 +1942,13 @@ export function usePatientConsultation() {
         clearTimeout(speakTimerRef.current);
         speakTimerRef.current = null;
       }
+      cancelTurnWatchdog();
 
       resetChatSession(sessionId);
       setSessionRevision((r) => r + 1);
 
       const todayIso = new Date().toISOString().slice(0, 10);
+      abortInFlightFactExtractions();
       revealedFactIdsRef.current = [];
       elapsedSecondsRef.current = 0;
       statusRef.current = "in_progress";
@@ -1292,14 +1956,15 @@ export function usePatientConsultation() {
       completedAtRef.current = undefined;
       metricsRef.current = undefined;
       evaluationExtrasRef.current = {};
-      processedTurnIdsRef.current = new Set();
+      watchdogSeenStudentTurnIdsRef.current = new Set();
+      watchdogFallbackRepliedTurnIdsRef.current = new Set();
       wasSpeakingRef.current = false;
       isCompletingRef.current = false;
       startedPayloadKeyRef.current = null;
 
       setFallbackMessages([]);
       setExtraRevealedFactIds([]);
-      setTickSeconds(0);
+      setLocalElapsed({ sessionId, seconds: 0 });
       setLocalStatus("in_progress");
       setLocalFallbackEmotion(null);
       setDraftText("");
@@ -1323,9 +1988,11 @@ export function usePatientConsultation() {
       setIsResetting(false);
     }
   }, [
+    abortInFlightFactExtractions,
     activeCase?.key,
     activeCase?.personalityId,
     basePayload,
+    cancelTurnWatchdog,
     clearHint,
     isResetting,
     resetClinicalSession,
@@ -1336,30 +2003,48 @@ export function usePatientConsultation() {
 
   const handleDeleteSession = useCallback(() => {
     deletedRef.current = true;
+    cancelTurnWatchdog();
+    abortInFlightFactExtractions();
     void endClinicalSession().catch(() => {});
     deleteChatSession(sessionId);
     router.push("/");
-  }, [endClinicalSession, router, sessionId]);
+  }, [
+    abortInFlightFactExtractions,
+    cancelTurnWatchdog,
+    endClinicalSession,
+    router,
+    sessionId,
+  ]);
 
-  const avatarMode: "avatar" | "audio_only" =
-    activeCase && !activeCase.presentation.avatar.supported
-      ? "audio_only"
-      : clinicalSession.avatarMode;
-  const avatarUrl = activeCase
-    ? activeCase.presentation.avatar.supported
-      ? activeCase.presentation.avatar.avatarUrl
-      : undefined
-    : clinicalSession.avatarStageProps.avatarUrl;
+  const { avatarMode, avatarUrl } = useMemo(
+    () =>
+      resolveConsultationAvatar({
+        activeCase,
+        stageAvatarUrl: clinicalSession.avatarStageProps.avatarUrl,
+        basePayload,
+      }),
+    [activeCase, basePayload, clinicalSession.avatarStageProps.avatarUrl]
+  );
+
+  const avatarStageProps = useMemo(
+    () => ({
+      ...clinicalSession.avatarStageProps,
+      avatarMode,
+      avatarUrl,
+    }),
+    [avatarMode, avatarUrl, clinicalSession.avatarStageProps]
+  );
 
   return {
     sessionId,
     profile,
+    speakerLabel,
     activeCase,
     facts,
     revealedFactIds,
     avatarMode,
     avatarUrl,
-    avatarStageProps: clinicalSession.avatarStageProps,
+    avatarStageProps,
     cameraView: clinicalSession.cameraView,
     setCameraView: clinicalSession.setCameraView,
     voiceStatus: clinicalSession.voiceStatus,
