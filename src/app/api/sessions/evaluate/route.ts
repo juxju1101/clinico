@@ -8,6 +8,7 @@ import {
   type RevealedFactRecord,
   type SessionFeedback,
 } from "@/db/schema";
+import { createGeminiClient, readGeminiConfig } from "@/modules/llm/gemini";
 
 export const maxDuration = 30;
 
@@ -105,10 +106,10 @@ const EVALUATION_JSON_SCHEMA = {
 } as const;
 
 export async function POST(request: Request) {
-  const apiKey = process.env.OPENAI_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
     return NextResponse.json(
-      { error: "OPENAI_API_KEY is not configured on the server." },
+      { error: "GEMINI_API_KEY is not configured on the server." },
       { status: 500 }
     );
   }
@@ -195,45 +196,27 @@ export async function POST(request: Request) {
   });
 
   try {
-    const aiResponse = await fetch(
-      "https://api.openai.com/v1/chat/completions",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "gpt-4o-mini",
-          temperature: 0.2,
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: userPrompt },
-          ],
-          response_format: {
-            type: "json_schema",
-            json_schema: {
-              name: "session_evaluation",
-              strict: true,
-              schema: EVALUATION_JSON_SCHEMA,
-            },
-          },
-        }),
-      }
-    );
+    const config = readGeminiConfig({
+      ...process.env,
+      GEMINI_API_KEY: apiKey,
+      GEMINI_THINKING_LEVEL: "low",
+      GEMINI_TIMEOUT_MS: "25000",
+    });
+    const client = createGeminiClient(config, {
+      temperature: 0.2,
+      maxOutputTokens: 2_500,
+    });
+    const aiRes = await client.complete({
+      schemaName: "session_evaluation",
+      system: systemPrompt,
+      user: userPrompt,
+      jsonSchema: EVALUATION_JSON_SCHEMA as unknown as Record<string, unknown>,
+    });
 
-    const aiData = await aiResponse.json();
-    if (!aiResponse.ok) {
+    const content = aiRes.content.trim();
+    if (!content) {
       return NextResponse.json(
-        { error: "OpenAI evaluation failed.", details: aiData },
-        { status: aiResponse.status }
-      );
-    }
-
-    const content = aiData?.choices?.[0]?.message?.content;
-    if (typeof content !== "string") {
-      return NextResponse.json(
-        { error: "Unexpected empty response from OpenAI." },
+        { error: "Unexpected empty response from Gemini." },
         { status: 502 }
       );
     }

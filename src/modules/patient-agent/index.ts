@@ -19,12 +19,10 @@ export {
   type VoiceSelection,
 } from "./presentation";
 export {
-  openAIVoiceFor,
   VOICE_EMOTION_TO_AVATAR_MOOD,
   type CaseEmotion,
   type ClinicalPatientPayloadWithSpeaker,
   type GeminiVoiceName,
-  type OpenAIVoiceName,
   type PatientSpeakerMeta,
   type SpeakerVoiceProfile,
 } from "./session-contract";

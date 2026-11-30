@@ -8,32 +8,30 @@ Written for: the patient-engine and voice/avatar/session teammates.
 
 | Item | Source | Value |
 | --- | --- | --- |
-| Gemini Live voices | `src/modules/voice/types.ts` (`GEMINI_VOICE_NAMES`, exported) | Kore, Fenrir, Orus, Zephyr, Charon, Leda, Aoede, Puck |
-| OpenAI Realtime voices | same (`OPENAI_VOICE_NAMES`) | alloy, ash, ballad, coral, echo, sage, shimmer, verse |
-| Cross-provider pairs | same (`GEMINI_TO_OPENAI_VOICE`, lowercase keys; use `resolveOpenAIVoiceName`) | Kore↔alloy, Fenrir↔ash, Orus↔ballad, Zephyr↔coral, Charon↔echo, Leda↔sage, Aoede↔shimmer, Puck↔verse |
-| How a voice reaches a provider | `geminiAdapter` / `openaiAdapter` | one `voiceName`; each adapter resolves it (`resolveGeminiVoiceName`, `resolveOpenAIVoiceName`), translating through the pair table |
+| Gemini Live voices | `src/modules/voice/types.ts` (`GEMINI_VOICE_NAMES`, exported) | Aoede, Callirrhoe, Charon, Enceladus, Fenrir, Kore, Leda, Orus, Puck, Zephyr |
+| How a voice reaches Gemini Live | `geminiAdapter` | one `voiceName`, resolved via `resolveGeminiVoiceName` against the curated catalog |
 | Avatar assets | `public/avatars/` | **only `brunette.glb`** (Ready Player Me), always loaded with body `"F"` |
 | Avatar fallback | `session/adapters.ts` `resolveSpeakerPresentation` | with `speakerMeta`: no URL → **audio-only**; without `speakerMeta` (legacy payloads): `brunette.glb` |
 | Voice emotions | `VOICE_EMOTIONS` | calm, anxious, defensive, in_pain, relieved |
 | Avatar moods | `mapVoiceEmotionToAvatar` | calm→neutral, anxious→anxious, defensive→angry, in_pain→pain, relieved→happy |
 | Emotion tool | `enrichSystemPromptWithEmotionTool` | appends the `set_emotion` instruction **only if the prompt does not already contain `set_emotion`** |
-| Speaking rate, accent | adapters | no native setting in either adapter |
+| Speaking rate, accent | `geminiAdapter` | no native setting; carried by the prompt |
 
 They are imported in `session-contract.ts`; the mood table is derived from `mapVoiceEmotionToAvatar`.
 
 ## Voice selection
 
-We pass one `voiceName`, a Gemini name. Gemini Live uses it directly. The OpenAI Realtime fallback receives its pair through the teammate's own table, so **both providers always present the same perceived sex**.
+We pass one curated Gemini Live `voiceName`.
 
 | Speaker | female | male |
 | --- | --- | --- |
-| under 18, or a child/adolescent voice impression | Leda / sage (youthful) | Puck / verse (upbeat, youthful) |
-| adult, low timbre | Kore / alloy (firm) | Charon / echo (deeper) |
-| adult, medium timbre | Aoede / shimmer (breezy) | Orus / ballad (firm) |
-| adult, high timbre | Zephyr / coral (bright) | Fenrir / ash (excitable) |
-| intersex / unspecified | Kore / alloy, marked approximate: alloy is OpenAI's neutral voice, Kore is perceived female | |
+| under 18, or a child/adolescent voice impression | Leda (youthful) | Puck (upbeat, youthful) |
+| adult, low timbre | Kore (firm) | Charon (deeper) |
+| adult, medium timbre | Aoede (breezy) | Orus (firm) |
+| adult, high timbre | Zephyr (bright) | Fenrir (excitable) |
+| intersex / unspecified | Kore, marked approximate (perceived female fallback) | |
 
-Perceived sex and character come from the providers' descriptions and previews. They are not provider metadata, so verify them by ear in `/dev/voice`.
+Perceived sex and character come from Google's voice descriptions. They are not provider metadata, so verify them by ear in `/dev/voice`.
 
 **Prompt instead of settings.** Speaking rate, accent (from `locale`), emotional intensity, audible cues and apparent age go into the prompt's `Your voice:` line. For speakers under 18 in a voice session, an extra line asks them to convey their age through words, because the voice itself may sound older.
 
@@ -75,8 +73,8 @@ The 18–64 range is our reading of the model; the GLB has no age metadata. When
 ## Unsupported configurations
 
 - **No avatar** for men, children, adolescents, adults 65+ and intersex/unspecified speakers.
-- **No child, teenage or older-adult voices** in either provider: the nearest voice is used, marked `approximate`, and age is conveyed through the prompt.
-- **No sex-neutral voice pair:** Kore/alloy is used, marked `approximate`.
+- **No child, teenage or older-adult voices** in Gemini Live: the nearest voice is used, marked `approximate`, and age is conveyed through the prompt.
+- **No sex-neutral voice:** Kore is used, marked `approximate`.
 - **Speaking rate and accent** are prompt-only.
 
 ## Status of the teammate changes requested in B4.1

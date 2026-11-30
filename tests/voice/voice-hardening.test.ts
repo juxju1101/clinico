@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { StartSensitivity, type LiveServerMessage, type Session } from "@google/genai";
 import {
   GeminiLiveAdapter,
-  OpenAIRealtimeAdapter,
   PcmAudioPlayer,
   activatePlayAndRecordAudioSession,
   activatePlaybackAudioSession,
@@ -16,7 +15,7 @@ import {
   zeroIdleSilenceFrame,
 } from "../../src/modules/voice/index";
 import { computeSessionSeed } from "../../src/modules/voice/geminiAdapter";
-import { FailoverVoiceController } from "../../src/modules/voice/useVoiceSession";
+import { VoiceSessionController } from "../../src/modules/voice/useVoiceSession";
 import type {
   VoiceAdapter,
   VoiceAdapterCallbacks,
@@ -516,16 +515,18 @@ describe("voice hardening — GeminiLiveAdapter voice lock, fallback & interim r
   });
 });
 
-describe("voice hardening — FailoverVoiceController retraction & telemetry", () => {
-  test("logs provider_failover telemetry and retracts retracted transcripts", async () => {
+describe("voice hardening — VoiceSessionController retraction & telemetry", () => {
+  test("forwards telemetry, retracts retracted transcripts, and surfaces connect errors cleanly", async () => {
     const telemetryEvents: Array<{ type: string; message?: string }> = [];
     const retractedIds: string[] = [];
+    const activeVoices: string[] = [];
 
-    const controller = new FailoverVoiceController(
+    const controller = new VoiceSessionController(
       {
         onTelemetryEvent: (evt) =>
           telemetryEvents.push({ type: evt.type, message: evt.message }),
         onTranscriptRetract: (evt) => retractedIds.push(evt.id),
+        onActiveVoiceChange: (voice) => activeVoices.push(voice),
       },
       (provider, callbacks?: VoiceAdapterCallbacks): VoiceAdapter => {
         let currentStatus: VoiceStatus = "idle";
@@ -536,15 +537,15 @@ describe("voice hardening — FailoverVoiceController retraction & telemetry", (
           },
           isMuted: true,
           lastTurnLatencyMs: null,
-          activeVoice: provider === "gemini" ? "Kore" : "alloy",
+          activeVoice: "Kore",
           async connect() {
-            if (provider === "gemini") {
-              currentStatus = "error";
-              callbacks?.onStatusChange?.("error");
-              throw new Error("Gemini setup failed");
-            }
             currentStatus = "connected";
             callbacks?.onStatusChange?.("connected");
+            callbacks?.onTelemetryEvent?.({
+              type: "session_connected",
+              provider: "gemini",
+              message: "Gemini Live connected",
+            });
             callbacks?.onTranscript?.({
               id: "turn-1",
               speaker: "student",
@@ -568,24 +569,25 @@ describe("voice hardening — FailoverVoiceController retraction & telemetry", (
       }
     );
 
-    await controller.connect(
-      { systemPrompt: "Patient prompt", initialMuted: true },
-      { preference: "auto", primaryProvider: "gemini" }
-    );
+    await controller.connect({
+      systemPrompt: "Patient prompt",
+      initialMuted: true,
+    });
 
-    assert.equal(controller.provider, "openai");
-    assert.equal(controller.failoverCount, 1);
+    assert.equal(controller.provider, "gemini");
+    assert.equal(controller.status, "connected");
     assert.deepEqual(retractedIds, ["turn-1"]);
+    assert.ok(activeVoices.includes("Kore"));
     assert.ok(
-      telemetryEvents.some((e) => e.type === "provider_failover"),
-      "Expected provider_failover telemetry event"
+      telemetryEvents.some((e) => e.type === "session_connected"),
+      "Expected session_connected telemetry event"
     );
 
     await controller.disconnect();
   });
 });
 
-describe("voice hardening — aborted attempt isolation & OpenAI history-ordered suppression", () => {
+describe("voice hardening — aborted attempt isolation", () => {
   test("late onclose/onerror from aborted extended-config attempt #1 never disrupts fallback attempt #2", async () => {
     const g = globalThis as unknown as Record<string, unknown>;
     const prevFetch = g.fetch;
@@ -668,101 +670,9 @@ describe("voice hardening — aborted attempt isolation & OpenAI history-ordered
       g.AudioContext = prevAudioContext;
     }
   });
-
-  test("OpenAIRealtimeAdapter handleHistoryUpdated only suppresses assistant turns after active rejected user item", () => {
-    const emitted: VoiceTranscriptEvent[] = [];
-    const retracted: VoiceTranscriptRetractEvent[] = [];
-
-    const adapter = new OpenAIRealtimeAdapter({
-      onTranscript: (evt) => emitted.push(evt),
-      onTranscriptRetract: (evt) => retracted.push(evt),
-    });
-
-    const invokeHistory = (
-      adapter as unknown as {
-        handleHistoryUpdated: (history: Array<Record<string, unknown>>) => void;
-      }
-    ).handleHistoryUpdated.bind(adapter);
-
-    // Turn 1: valid English user + valid patient reply
-    const turn1User = {
-      type: "message",
-      itemId: "u1",
-      role: "user",
-      status: "completed",
-      content: [{ type: "input_audio", transcript: "When did the chest pain start?" }],
-    };
-    const turn1Patient = {
-      type: "message",
-      itemId: "a1",
-      role: "assistant",
-      status: "completed",
-      content: [{ type: "output_audio", transcript: "About two hours ago." }],
-    };
-    invokeHistory([turn1User, turn1Patient]);
-    assert.equal(emitted.length, 2);
-
-    // Turn 2: rejected German user turn arrives in full history alongside Turn 1
-    const turn2RejectedUser = {
-      type: "message",
-      itemId: "u2",
-      role: "user",
-      status: "completed",
-      content: [{ type: "input_audio", transcript: "Wie geht es Ihnen heute?" }],
-    };
-    invokeHistory([turn1User, turn1Patient, turn2RejectedUser]);
-
-    // Turn 3 (erroneous reply to Turn 2) arrives in subsequent history_updated:
-    // Re-visiting u1 at idx 0 must NOT clear suppression, and a1 at idx 1 must NOT be retracted!
-    const turn2SuppressedReply = {
-      type: "message",
-      itemId: "a2",
-      role: "assistant",
-      status: "completed",
-      content: [{ type: "output_audio", transcript: "Mir geht es schlecht." }],
-    };
-    invokeHistory([turn1User, turn1Patient, turn2RejectedUser, turn2SuppressedReply]);
-
-    assert.equal(retracted.length, 0, "Earlier valid turn a1 must never be retracted");
-    assert.equal(
-      emitted.some((e) => e.text.includes("Mir geht es schlecht")),
-      false,
-      "Reply a2 after rejected u2 must be suppressed"
-    );
-
-    // Turn 4: NEW accepted English user turn u3 appears AFTER u2 -> clears suppression
-    const turn3AcceptedUser = {
-      type: "message",
-      itemId: "u3",
-      role: "user",
-      status: "completed",
-      content: [{ type: "input_audio", transcript: "Does it radiate to your arm?" }],
-    };
-    const turn3Patient = {
-      type: "message",
-      itemId: "a3",
-      role: "assistant",
-      status: "completed",
-      content: [{ type: "output_audio", transcript: "Yes, a little into my left shoulder." }],
-    };
-    invokeHistory([
-      turn1User,
-      turn1Patient,
-      turn2RejectedUser,
-      turn2SuppressedReply,
-      turn3AcceptedUser,
-      turn3Patient,
-    ]);
-
-    assert.equal(
-      emitted.some((e) => e.text === "Yes, a little into my left shoulder."),
-      true,
-      "Valid reply a3 after new English turn u3 must be emitted"
-    );
-  });
 });
 
-describe("voice hardening — odd-byte carryover, turn suppression reset & reconnect failover", () => {
+describe("voice hardening — odd-byte carryover, turn suppression reset & reconnect telemetry", () => {
   test("PcmAudioPlayer carries over odd bytes across base64 PCM16 chunks and resets on interrupt", async () => {
     const scheduledSamples: Int16Array[] = [];
     const g = globalThis as unknown as Record<string, unknown>;
@@ -988,20 +898,20 @@ describe("voice hardening — odd-byte carryover, turn suppression reset & recon
     }
   });
 
-  test("FailoverVoiceController counts consecutive reconnect_start telemetry events toward failover even when status stays reconnecting", async () => {
+  test("VoiceSessionController forwards reconnect_start telemetry and status transitions on Gemini Live", async () => {
     const telemetryEvents: Array<{ type: string; message?: string }> = [];
+    const statuses: VoiceStatus[] = [];
     let geminiCallbacks: VoiceAdapterCallbacks | undefined;
 
-    const controller = new FailoverVoiceController(
+    const controller = new VoiceSessionController(
       {
         onTelemetryEvent: (evt) =>
           telemetryEvents.push({ type: evt.type, message: evt.message }),
+        onStatusChange: (status) => statuses.push(status),
       },
       (provider, callbacks?: VoiceAdapterCallbacks): VoiceAdapter => {
         let currentStatus: VoiceStatus = "idle";
-        if (provider === "gemini") {
-          geminiCallbacks = callbacks;
-        }
+        geminiCallbacks = callbacks;
         return {
           provider,
           get status() {
@@ -1009,7 +919,7 @@ describe("voice hardening — odd-byte carryover, turn suppression reset & recon
           },
           isMuted: true,
           lastTurnLatencyMs: null,
-          activeVoice: provider === "gemini" ? "Kore" : "alloy",
+          activeVoice: "Kore",
           async connect() {
             currentStatus = "connected";
             callbacks?.onStatusChange?.("connected");
@@ -1023,14 +933,13 @@ describe("voice hardening — odd-byte carryover, turn suppression reset & recon
       }
     );
 
-    await controller.connect(
-      { systemPrompt: "Patient prompt", initialMuted: true },
-      { preference: "auto", primaryProvider: "gemini" }
-    );
+    await controller.connect({
+      systemPrompt: "Patient prompt",
+      initialMuted: true,
+    });
     assert.equal(controller.provider, "gemini");
     assert.ok(geminiCallbacks);
 
-    // Drop #1: emits reconnect_start AND transitions status to "reconnecting" (must count as 1, not 2)
     geminiCallbacks.onTelemetryEvent?.({
       type: "reconnect_start",
       provider: "gemini",
@@ -1038,19 +947,19 @@ describe("voice hardening — odd-byte carryover, turn suppression reset & recon
     });
     geminiCallbacks.onStatusChange?.("reconnecting");
     assert.equal(controller.provider, "gemini");
-    assert.equal(controller.failoverCount, 0);
+    assert.equal(controller.status, "reconnecting");
 
-    // Drop #2: adapter status is already "reconnecting" so only reconnect_start fires -> triggers failover to openai
     geminiCallbacks.onTelemetryEvent?.({
-      type: "reconnect_start",
+      type: "reconnect_recovered",
       provider: "gemini",
-      message: "Reconnect attempt 2",
+      message: "Recovered on Gemini Live",
     });
-    await new Promise((resolve) => setTimeout(resolve, 10));
-
-    assert.equal(controller.provider, "openai");
-    assert.equal(controller.failoverCount, 1);
-    assert.ok(telemetryEvents.some((e) => e.type === "provider_failover"));
+    geminiCallbacks.onStatusChange?.("connected");
+    assert.equal(controller.provider, "gemini");
+    assert.equal(controller.status, "connected");
+    assert.ok(telemetryEvents.some((e) => e.type === "reconnect_start"));
+    assert.ok(telemetryEvents.some((e) => e.type === "reconnect_recovered"));
+    assert.ok(statuses.includes("reconnecting"));
 
     await controller.disconnect();
   });

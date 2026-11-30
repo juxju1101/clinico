@@ -77,7 +77,7 @@ async function main() {
   console.log(`Voice/avatar speaker:   ${s.relationship === "self" ? "the patient" : `the ${s.relationship}`}${s.name ? ` ${s.name}` : ""}, ${s.age}, ${s.sex ?? "(sex omitted)"}; emotion ${s.emotionalBaseline} -> ${s.baselineEmotion}; voice ${s.voiceProfile.profile.ageImpression}, ${s.voiceProfile.profile.timbre}`);
   const { voice, avatar, emotion } = result.presentation;
   console.log("\n=== Resolved presentation (B4.1) ===");
-  console.log(`Voice:   ${voice.voiceName} -> Gemini Live "${voice.gemini}", OpenAI Realtime fallback "${voice.openai}" (${voice.fit})`);
+  console.log(`Voice:   ${voice.voiceName} -> Gemini Live "${voice.gemini}" (${voice.fit})`);
   for (const n of voice.notes) console.log(`         - ${n}`);
   console.log(avatar.supported ? `Avatar:  ${avatar.avatarUrl} (body ${avatar.body}; ${avatar.description})` : `Avatar:  UNSUPPORTED. ${avatar.reason}`);
   console.log(`Emotion: baseline ${emotion.baseline} -> voice "${emotion.voice}" -> avatar mood "${emotion.avatarMood}"`);

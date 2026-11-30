@@ -33,8 +33,8 @@ const DISCLAIMER_SENTENCE_PATTERNS: readonly RegExp[] = [
 
 const CHARACTER_BREAK_PATTERNS: readonly RegExp[] = [
   // Model / vendor / bot self-identification
-  /\b(?:i\s+am|i'm|my\s+name\s+is)\s+(?:chatgpt|gpt-?\d+(?:o)?|gemini|claude|bard|copilot|an?\s+ai\s+assistant)\b/i,
-  /\b(?:created|trained|developed|built|designed)\s+by\s+(?:openai|google|anthropic|meta|microsoft)\b/i,
+  /\b(?:i\s+am|i'm|my\s+name\s+is)\s+(?:chatgpt|gemini|claude|bard|copilot|an?\s+ai\s+assistant)\b/i,
+  /\b(?:created|trained|developed|built|designed)\s+by\s+(?:google|deepmind|anthropic|meta|microsoft)\b/i,
   /\b(?:how\s+can\s+i\s+(?:assist|help)\s+you\s+today|i\s+don't\s+have\s+(?:a\s+physical\s+body|personal\s+feelings|real\s+symptoms))\b/i,
 
   // System prompt / rule / tool leaks

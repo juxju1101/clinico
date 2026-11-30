@@ -38,7 +38,7 @@ interface CaseTestResult {
 }
 
 function loadLocalEnv(): void {
-  if (process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY) return;
+  if (process.env.GEMINI_API_KEY) return;
   for (const filename of [".env.local", ".env"]) {
     const filePath = resolve(process.cwd(), filename);
     if (!existsSync(filePath)) continue;
@@ -68,64 +68,27 @@ async function generatePatientReply(
   history: ChatMessage[]
 ): Promise<{ text: string; providerUsed: string }> {
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
-  if (geminiKey) {
-    try {
-      const ai = new GoogleGenAI({ apiKey: geminiKey });
-      const contents = history.map((msg) => ({
-        role: msg.role === "assistant" ? "model" : "user",
-        parts: [{ text: msg.content }],
-      }));
-      const response = await ai.models.generateContent({
-        model: "gemini-3.8-flash",
-        contents,
-        config: {
-          systemInstruction: systemPrompt,
-          temperature: 0.3,
-        },
-      });
-      const text = response.text?.trim() ?? "";
-      if (text.length > 0) {
-        return { text, providerUsed: "gemini-3.8-flash" };
-      }
-    } catch (err) {
-      if (!process.env.OPENAI_API_KEY?.trim()) {
-        throw err;
-      }
-    }
-  }
-
-  const openaiKey = process.env.OPENAI_API_KEY?.trim();
-  if (!openaiKey) {
+  if (!geminiKey) {
     throw new Error(
-      "Neither GEMINI_API_KEY nor OPENAI_API_KEY is available for the test harness."
+      "GEMINI_API_KEY is not available for the test harness."
     );
   }
 
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${openaiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: "gpt-4o-mini",
+  const ai = new GoogleGenAI({ apiKey: geminiKey });
+  const contents = history.map((msg) => ({
+    role: msg.role === "assistant" ? "model" : "user",
+    parts: [{ text: msg.content }],
+  }));
+  const response = await ai.models.generateContent({
+    model: "gemini-3.8-flash",
+    contents,
+    config: {
+      systemInstruction: systemPrompt,
       temperature: 0.3,
-      messages: [
-        { role: "system", content: systemPrompt },
-        ...history.map((m) => ({ role: m.role, content: m.content })),
-      ],
-    }),
+    },
   });
-
-  if (!res.ok) {
-    throw new Error(`OpenAI fallback failed with HTTP ${res.status}`);
-  }
-
-  const data = (await res.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
-  const text = data.choices?.[0]?.message?.content?.trim() ?? "";
-  return { text, providerUsed: "gpt-4o-mini" };
+  const text = response.text?.trim() ?? "";
+  return { text, providerUsed: "gemini-3.8-flash" };
 }
 
 function findClinicalJargon(text: string): string[] {

@@ -261,7 +261,7 @@ describe("valid and invalid model responses", () => {
 
 describe("API failure handling", () => {
   test("a non-retryable error (bad key, refusal) stops at once", async () => {
-    const { llm, sleeps, opts } = options([new LlmError("OpenAI returned HTTP 401: invalid key", false, 401)]);
+    const { llm, sleeps, opts } = options([new LlmError("Gemini returned HTTP 401: invalid key", false, 401)]);
     const result = await generatePatientCase(student, opts);
     assert.ok(!result.ok && result.reason === "api_failed");
     assert.equal(llm.calls.length, 1);

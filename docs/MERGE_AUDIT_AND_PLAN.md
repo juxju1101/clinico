@@ -14,7 +14,7 @@ All 6 `night/*` branches fork cleanly from `origin/feat/voice-avatar` (`4413c41`
 | 1 | `origin/night/pitch-architecture-pack` | `4c3eec0` | 5 files (+842) | **MERGE (Plug-and-Play)** | None (0 files) | Validated dark/light `1600×900` SVGs + accurate `PITCH_TECH_BRIEF.md`. Zero runtime impact. |
 | 2 | `origin/night/avatar-expression-engine` | `d5bc7e7` | 7 files (+1761 / -79) | **MERGE (Plug-and-Play + 2 small fixes)** | Path-disjoint; **semantic collision** on `AvatarStage` name | Major upgrade to `TalkingHeadAvatar.ts` (30fps idle blink/breath/sway/saccades, morph clamping, disposal guards). Follow up with `audioBandsRef` `rAF` pump + `ssr: false`. |
 | 3 | `origin/night/clinical-session-adapter` | `c5f3049` | 10 files (+2127) | **MERGE (Plug-and-Play + targeted cleanup)** | Path-disjoint; **semantic collision** on `AvatarStage` name | Matches `origin/patient-engine` contract verbatim. Follow up: rename `session/AvatarStage.tsx` → `ClinicalAvatarStage.tsx`, add `speakerMeta` fallback, add Zod `.max()` bounds on `/api/voice/coach-hint`, fix `difficultyIntensity` round-trip. |
-| 4 | `origin/night/realtime-failover-parity` | `12e303f` | 7 files (+1244 / -96) | **MERGE (Merge 1st among voice branches)** | **High** (`useVoiceSession.ts`, `geminiAdapter.ts`, `types.ts`, `index.ts`) | Structural rewrite of `useVoiceSession.ts` (`adapterRef` → `FailoverVoiceController`) + OpenAI adapter parity + self-contained failover test suite. |
+| 4 | `origin/night/realtime-failover-parity` | `12e303f` | 7 files (+1244 / -96) | **MERGE (Merge 1st among voice branches)** | **High** (`useVoiceSession.ts`, `geminiAdapter.ts`, `types.ts`, `index.ts`) | Structural rewrite of `useVoiceSession.ts` (`adapterRef` → controller) + session history preservation (subsequently simplified to pure Gemini Live). |
 | 5 | `origin/night/voice-telemetry-eval` | `c88d414` | 9 files (+2295 / -100) | **MERGE (Merge 2nd among voice branches)** | **High** (`useVoiceSession.ts`, `geminiAdapter.ts`, `types.ts`, `index.ts`); Clean in `audioIO.ts` | Crucial barge-in (`4449144`) & stale `connectSeq` (`ee85371`) bug fixes + telemetry collector + `/dev/voice/telemetry` + stress script. Must wire `onTelemetryEvent` through `FailoverVoiceController`. |
 | 6 | `origin/night/hall-noise-echo-guard` | `e072a9d` | 6 files (+2193 / -7) | **MERGE (Merge 3rd among voice branches)** | **Medium-High** (`useVoiceSession.ts`, `index.ts`); Clean in `audioIO.ts` | 3s room calibration, `AcousticEchoGuard`, `AmbientNoiseMonitor`, `/dev/voice/audio-calibrator`. Must target `controllerRef.current` instead of `adapterRef.current`; follow up by threading `echoGuard` into live `MicrophoneCapture`. |
 
@@ -50,8 +50,8 @@ Git reports **0 file conflicts** between `night/avatar-expression-engine` and `n
 
 | Branch | Author / Tip | Base | Status & Integration Impact |
 |---|---|---|---|
-| `origin/patient-engine` | randakamal237 (`9a63d16`, 04:43) | `main` | **Exceptionally well-aligned.** `src/modules/patient-agent/session-contract.ts` is an intentional verbatim mirror of `night/clinical-session-adapter`'s `ClinicalPatientPayload`, `VOICE_EMOTIONS`, voice pairs (`Kore↔alloy`, etc.), and `/avatars/brunette.glb`. **Action items:** (1) Add `speakerMeta?.X ?? patientMeta?.X` fallback in `useClinicalSession.ts` for caregiver interviews; (2) Export `GEMINI_VOICE_NAMES`, `OPENAI_VOICE_NAMES`, `GEMINI_TO_OPENAI_VOICE` from `src/modules/voice/types.ts`; (3) Manual union on `.env.example`, `package.json`, `.gitignore`. |
-| `origin/frontend` | Jue (`eac3da5`, 01:09) | `main` | Full mobile+desktop Dashboard, `/patient`, `/profile`, `/results`, `theme.css`, `localStorage` session store, and text-based `/api/patient/chat` (`gpt-4o-mini` + Web Speech). **Conflicts:** (1) **Breaking collision** on `src/modules/avatar/types.ts` (frontend extended old `AvatarViewportProps` which moved to `viewport-types.ts` on `feat/voice-avatar`); (2) Overlaps on `AvatarViewport.tsx`, `globals.css`, `layout.tsx`, `page.tsx`; (3) **Strip 4 committed `.idea/*` files** before merging. |
+| `origin/patient-engine` | randakamal237 (`9a63d16`, 04:43) | `main` | **Exceptionally well-aligned.** `src/modules/patient-agent/session-contract.ts` is an intentional verbatim mirror of `night/clinical-session-adapter`'s `ClinicalPatientPayload`, `VOICE_EMOTIONS`, Gemini voices, and `/avatars/brunette.glb`. **Action items:** (1) Add `speakerMeta?.X ?? patientMeta?.X` fallback in `useClinicalSession.ts` for caregiver interviews; (2) Export `GEMINI_VOICE_NAMES` from `src/modules/voice/types.ts`; (3) Manual union on `.env.example`, `package.json`, `.gitignore`. |
+| `origin/frontend` | Jue (`eac3da5`, 01:09) | `main` | Full mobile+desktop Dashboard, `/patient`, `/profile`, `/results`, `theme.css`, `localStorage` session store, and text-based `/api/patient/chat` (migrated to Gemini + local fallback). **Conflicts:** (1) **Breaking collision** on `src/modules/avatar/types.ts` (frontend extended old `AvatarViewportProps` which moved to `viewport-types.ts` on `feat/voice-avatar`); (2) Overlaps on `AvatarViewport.tsx`, `globals.css`, `layout.tsx`, `page.tsx`; (3) **Strip 4 committed `.idea/*` files** before merging. |
 | `origin/feat/avatar` | star7-web (`e6d9251`, 01:10) | `main` | Commit `e6d9251` is 1 commit ahead of our merge-base (`9cc91fc`), modifying `TalkingHeadAvatar.ts` (`AnalyserNode` path) and `avatar-lab/page.tsx` (speed controls). **Do NOT merge `e6d9251`'s `TalkingHeadAvatar.ts`** — `feat/voice-avatar` + `avatar-expression-engine` already superseded it. Cherry-pick only `avatar-lab` playback speed controls if needed. |
 | `origin/feat/patient-interview` | star7-web (`02993a9`, 02:33) | `feat/avatar` (`e6d9251`) | Standalone mobile `/session` prototype (`InterviewScreen.tsx` + `SessionAvatar` + Web Speech + hardcoded cough regex). Competes with `origin/frontend`'s `/patient` UI and conflicts on `src/app/page.tsx`. **Defer / align with team** on whether `/patient` (`origin/frontend`) or `/session` (`feat/patient-interview`) is the canonical demo route. |
 
@@ -60,8 +60,8 @@ Git reports **0 file conflicts** between `night/avatar-expression-engine` and `n
 ## 3. Code Quality, Subtle Bugs & Doc-to-Code Fidelity Audit
 
 ### 3.1 Real Issues Found in `night/*` Branches (Fix Right After Merge)
-1. **Unwired Echo Guard in Live Adapters (`hall-noise-echo-guard`, High):** `MicrophoneCapture` supports `noiseProfile`/`echoGuard`/`gateBleedDuringPlayback`, but neither `GeminiLiveAdapter` nor `OpenAIRealtimeAdapter` passes them in. Currently `AcousticEchoGuard` only drives the passive `noiseMeter` UI.
-2. **OpenAI Adapter Parity Gaps (`realtime-failover-parity` × `voice-telemetry-eval`, Medium):** `OpenAIRealtimeAdapter` emits **zero** `onTelemetryEvent` metrics and lacks the stale `connectSeq` cleanup guard (`openaiAdapter.ts:360–384` calls `cleanupResources()` unconditionally when `seq !== this.connectSeq`).
+1. **Unwired Echo Guard in Live Adapter (`hall-noise-echo-guard`, High):** `MicrophoneCapture` supports `noiseProfile`/`echoGuard`/`gateBleedDuringPlayback`, which should be wired into `GeminiLiveAdapter`. Currently `AcousticEchoGuard` only drives the passive `noiseMeter` UI.
+2. **Legacy secondary voice adapter removed:** The voice stack was later consolidated onto Gemini Live (`GeminiLiveAdapter`) only, removing dual-provider failover complexity.
 3. **`useVoiceSession` `ownedTelemetry!` Hazard (`voice-telemetry-eval`, Medium):** `useVoiceSession.ts:98–101` uses `externalTelemetry ?? ownedTelemetry!`; if a caller ever switches `telemetry` from defined → `undefined`, it throws at runtime. Always instantiate or lazily ref-initialize `ownedTelemetry`.
 4. **55ms External-Band Decay vs Static React Prop (`avatar-expression-engine`, Medium):** `TalkingHeadAvatar.ts:337` decays mouth to `ZERO_BANDS` after 55ms without a new `setAudioBands()` call, while `useAvatarController` only accepts `audioBands` as a React prop (causing `avatar-qa/page.tsx` phoneme presets to close early). Adding `audioBandsRef` `rAF` pumping fixes both this and 60fps React re-renders.
 5. **Security / Validation Gaps in `/api/voice/coach-hint` (`clinical-session-adapter`, Medium):** `CoachHintRequestSchema` lacks `.max()` bounds on `transcript` array, turn `text`, and `openTopics`; `502` returns raw `err.message` from `@google/genai`.
@@ -71,7 +71,6 @@ Git reports **0 file conflicts** between `night/avatar-expression-engine` and `n
 ### 3.2 Doc-to-Code Fidelity Check
 - **`docs/PITCH_TECH_BRIEF.md` & 4 SVGs:** Verified accurate against `4413c41` (all model IDs, VAD constants, DSP thresholds, arbitration timings, and `VipEventBus` events match). Minor nit: `architecture-overview.svg` cites `SessionView` (actual component is `VoiceSandboxClient`), and predates the 5 new `night/*` modules.
 - **`docs/VOICE_BENCHMARK.md`:** Accurate on symbols, ring-buffer caps (`500`), and commit SHAs (`ee85371`, `4449144`). Minor drift: table uses 20 barge-ins, while script defaults to `--barge-ins 12` (run with `--barge-ins 20` to match).
-- **`docs/PROVIDER_FAILOVER.md`:** 100% accurate to `realtime-failover-parity`; note that "100% parity" requires wiring `onTelemetryEvent` into `OpenAIRealtimeAdapter` after merging telemetry.
 - **`docs/NOISE_TUNING.md`:** Math, storage key (`avelios.voice.noiseCalibration.v1`), and constants match `noiseCalibration.ts`. Drift: overstates live-consultation echo gating (not yet wired into adapters) and Step 6 references `micMode` on `/dev/voice/audio-calibrator` (currently display-only).
 - **`docs/AVATAR_INTEGRATION.md`:** Accurate on API/routes; minor nit: L88 lists `mouthSmile` (ARKit uses `mouthSmileLeft`/`mouthSmileRight`) and L14–21 recommends React prop `audioBands` instead of `audioBandsRef`.
 - **`docs/INTEGRATION_CONTRACT.md`:** Accurate on payloads, slots, and status codes (`400`/`503`/`502`), modulo the `difficultyIntensity` round-trip bug above.
@@ -95,7 +94,7 @@ git checkout -b feat/voice-avatar-v2 origin/feat/voice-avatar
 
 ### Phase B — Voice Pipeline Integration (Strict Order Required)
 4. **Merge `origin/night/realtime-failover-parity` FIRST** (`git merge --no-ff origin/night/realtime-failover-parity`)
-   - 0 conflicts (first voice branch onto `feat/voice-avatar`). Lands the structural `FailoverVoiceController` rewrite in `useVoiceSession.ts`, `VoiceHistoryTurn`, `enrichSystemPromptWithHistory`, and `OpenAIRealtimeAdapter` parity.
+   - 0 conflicts (first voice branch onto `feat/voice-avatar`). Lands the controller rewrite in `useVoiceSession.ts`, `VoiceHistoryTurn`, and `enrichSystemPromptWithHistory` (later simplified to `VoiceSessionController` on pure Gemini Live).
 5. **Merge `origin/night/voice-telemetry-eval` SECOND** (`git merge --no-ff origin/night/voice-telemetry-eval`)
    - **`audioIO.ts`:** Auto-merges cleanly.
    - **`types.ts`:** Keep `VoiceProviderPreference`, `VoiceHistoryTurn`, `lastTurnLatencyMs`, `enrichSystemPromptWithHistory` (from F) + `VoiceTelemetryEvent` import & `onTelemetryEvent?` on `VoiceAdapterCallbacks` (from T).
@@ -119,15 +118,14 @@ git checkout -b feat/voice-avatar-v2 origin/feat/voice-avatar
 ### Phase C — Post-Merge Hardening Commit (on `feat/voice-avatar-v2`)
 Before merging teammates' `patient-engine` / `frontend`:
 1. Rename `src/modules/session/AvatarStage.tsx` → `ClinicalAvatarStage.tsx` wrapping `@/modules/avatar/AvatarStage.tsx`; add `audioBandsRef` `rAF` pump + `ssr: false` to `avatar/AvatarStage.tsx`; fix `difficultyIntensity` round-trip.
-2. Add `speakerMeta?.X ?? patientMeta?.X` fallback in `useClinicalSession.ts` and export `GEMINI_VOICE_NAMES`, `OPENAI_VOICE_NAMES`, `GEMINI_TO_OPENAI_VOICE` in `src/modules/voice/types.ts` (unblocks `origin/patient-engine` integration).
-3. Add `onTelemetryEvent` + stale `connectSeq` cleanup guard to `openaiAdapter.ts`; fix `ownedTelemetry!` in `useVoiceSession.ts`.
+2. Add `speakerMeta?.X ?? patientMeta?.X` fallback in `useClinicalSession.ts` and export `GEMINI_VOICE_NAMES` in `src/modules/voice/types.ts` (unblocks `origin/patient-engine` integration).
+3. Fix `ownedTelemetry!` in `useVoiceSession.ts`.
 4. Thread `noiseProfile`/`echoGuard`/`gateBleedDuringPlayback` through `VoiceConnectConfig` into `GeminiLiveAdapter`'s `MicrophoneCapture`.
 5. Add Zod `.max()` bounds and generic `502` error body to `src/app/api/voice/coach-hint/route.ts`.
 
 ### Phase D — Verification Gate
 ```bash
 npx tsc --noEmit && npm run lint
-npx tsx scripts/test-provider-failover.ts
 npx tsx scripts/voice-pipeline-stress.ts --base-url http://127.0.0.1:3000 --barge-ins 20  # with dev server running
 ```
 Smoke-check routes: `/dev/voice`, `/dev/voice/telemetry`, `/dev/voice/audio-calibrator`, `/dev/avatar-qa`, `/dev/session-harness`.
@@ -151,7 +149,6 @@ Once `feat/voice-avatar-v2` (and `patient-engine`) land, create `docs/README.md`
 - [AVATAR_INTEGRATION.md](./AVATAR_INTEGRATION.md) — `AvatarStage`, `useAvatarController`, idle profiles, & `/dev/avatar-qa`
 
 ## Voice Pipeline Operations & Reliability
-- [PROVIDER_FAILOVER.md](./PROVIDER_FAILOVER.md) — Gemini Live ↔ OpenAI Realtime parity & automatic failover verification
 - [NOISE_TUNING.md](./NOISE_TUNING.md) — 3s venue noise calibration, `AcousticEchoGuard`, & `/dev/voice/audio-calibrator`
 - [VOICE_BENCHMARK.md](./VOICE_BENCHMARK.md) — Telemetry schema, stress runner (`scripts/voice-pipeline-stress.ts`), & `/dev/voice/telemetry`
 

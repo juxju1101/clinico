@@ -14,7 +14,7 @@ import { toGeminiSchema } from "./schema";
  * through this module. The API key is read from GEMINI_API_KEY on the server
  * only and is sent in a header, never in the URL, and never in an error message.
  *
- * The voice agent uses Gemini Live / OpenAI Realtime and does not use this module.
+ * The voice agent uses Gemini Live and does not use this module.
  */
 
 export const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";

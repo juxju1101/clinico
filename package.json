@@ -20,7 +20,6 @@
     "@google/genai": "^3.6.1",
     "@met4citizen/talkinghead": "^1.8.2",
     "@neondatabase/serverless": "^1.2.2",
-    "@openai/agents": "^0.22.0",
     "ajv": "^8.20.0",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.4",

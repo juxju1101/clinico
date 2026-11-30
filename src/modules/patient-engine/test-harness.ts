@@ -5,7 +5,7 @@ import { buildPatientSystemPrompt } from "./prompt-builder";
 
 /**
  * Smoke-test harness for validating a PatientCase JSON against the prompt
- * builder and async fact-tracker without needing a live OpenAI connection.
+ * builder and async fact-tracker without needing a live Gemini connection.
  */
 export async function runPatientEngineSmokeTest(rawCase: unknown): Promise<{
   patientCase: PatientCase;

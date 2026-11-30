@@ -13,7 +13,6 @@ export type VoiceTelemetryEventType =
   | "reconnect_start"
   | "reconnect_recovered"
   | "reconnect_failed"
-  | "provider_failover"
   | "silence_nudge";
 
 export interface VoiceTelemetryEvent {

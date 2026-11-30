@@ -69,9 +69,10 @@ function makeLoadedCase(
         reason: "test",
       },
       voice: {
-        geminiVoice: "Aoede",
-        openAIVoice: "shimmer",
-        reason: "test",
+        voiceName: "Aoede",
+        gemini: "Aoede",
+        fit: "matched",
+        notes: [],
       },
       emotion: {
         baseline: "calm",

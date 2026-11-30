@@ -51,7 +51,7 @@ describe("Gemini configuration", () => {
   test("the text LLM provider defaults to Gemini and rejects unsupported providers", () => {
     assert.equal(readLlmProvider({}), "gemini");
     assert.equal(readLlmProvider({ LLM_PROVIDER: "gemini" }), "gemini");
-    assert.throws(() => readLlmProvider({ LLM_PROVIDER: "openai" }), LlmConfigError, "OpenAI is reserved for voice/fallback");
+    assert.throws(() => readLlmProvider({ LLM_PROVIDER: "unsupported" }), LlmConfigError, "Only Gemini is supported");
     const configured = createLlmFromEnv({ GEMINI_API_KEY: "g" });
     assert.equal(configured.provider, "gemini");
     assert.equal(configured.model, DEFAULT_GEMINI_MODEL);

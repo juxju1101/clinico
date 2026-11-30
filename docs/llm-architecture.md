@@ -4,9 +4,7 @@ Written for: everyone building a B task (B2 generation, B5 and B11 reuse, B7 dis
 
 **Decision:** every text-based LLM operation in the patient engine goes through one shared, server-side Gemini client layer (`src/modules/llm/`).
 
-- **Primary text provider (`gemini`):** defaults to `gemini-3.8-flash` for structured case generation and complex reasoning, with `gemini-3.5-flash-lite` for low-latency fact extraction, coach hints, chat fallback, and the primary session evaluation tier.
-
-**OpenAI** is used for realtime voice failover and as an optional fallback in text chat and fact extraction routes when `OPENAI_API_KEY` is configured.
+- **Primary text provider (`gemini`):** defaults to `gemini-3.8-flash` for structured case generation and complex reasoning, with `gemini-3.5-flash-lite` for low-latency fact extraction, coach hints, text chat fallback, and the primary session evaluation tier, backed by deterministic local fallbacks when no API key is present or upstream calls fail.
 
 ---
 
@@ -24,7 +22,7 @@ Written for: everyone building a B task (B2 generation, B5 and B11 reuse, B7 dis
 | Task prompts | `src/modules/<task>/prompt.ts` | Each task owns its prompts. They are kept apart from the shared client and from other tasks. |
 | Task response schemas | `src/modules/<task>/response-schema.ts` | Each task owns its schema. The shared client converts it for Gemini. |
 | Task validation | the task's own validator | The model's output is never trusted. It is always checked by the task's validator (for B2, the B1 validator). |
-| Voice | `src/modules/voice/`, `src/app/api/realtime/` | Uses Gemini Live with OpenAI Realtime failover. |
+| Voice | `src/modules/voice/`, `src/app/api/voice/` | Uses Gemini Live (`gemini-3.8-live`) with ephemeral tokens. |
 
 ### Shared client, in short
 
@@ -57,10 +55,9 @@ Documented in `.env.example`:
 | `GEMINI_MODEL` | shared text LLM tasks | no | `gemini-3.8-flash` |
 | `GEMINI_TIMEOUT_MS` | shared text LLM tasks | no | `120000` |
 | `GEMINI_THINKING_LEVEL` | shared text LLM tasks | no | `low` (`minimal`, `low`, `medium`, `high`) |
-| `OPENAI_API_KEY` | voice failover and text fallback routes | optional | none |
 
 ## 5. Notes
 
 - **Evaluation cascade.** `src/lib/session-evaluation.ts` runs a 3-tier cascade: `gemini-3.5-flash-lite` -> `gemini-3.8-flash` -> deterministic `heuristic-fallback`.
-- **Fast extraction and hints.** `/api/engine/extract-facts` and `/api/voice/coach-hint` default to `gemini-3.5-flash-lite` with `thinkingLevel: "minimal"` for low latency, falling back to OpenAI (for fact extraction) or deterministic heuristics.
+- **Fast extraction and hints.** `/api/engine/extract-facts` and `/api/voice/coach-hint` default to `gemini-3.5-flash-lite` with `thinkingLevel: "minimal"` for low latency, falling back to deterministic heuristics.
 - **Response caching.** Not explicitly configured. Gemini implicit prefix caching is reported via `cachedTokens` in usage metadata.

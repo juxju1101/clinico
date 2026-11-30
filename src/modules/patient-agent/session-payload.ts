@@ -60,7 +60,7 @@ export interface CompatibilityNote {
   reason: string;
 }
 
-/** How the speaker is presented: resolved for both providers, the avatar and the emotion. Not part of the payload. */
+/** How the speaker is presented: resolved for Gemini Live, the avatar and the emotion. Not part of the payload. */
 export interface PresentationConfig {
   voice: VoiceSelection;
   avatar: AvatarSelection;
@@ -159,7 +159,7 @@ export function toSessionPayload(doc: Case, options: SessionPayloadOptions = {})
   // patientMeta carries the same voiceName/avatarUrl for consumers that only read patientMeta.
   meta.voiceName = voice.voiceName;
   if (voice.fit === "approximate") {
-    notes.push({ field: "voiceName", value: `${voice.gemini}/${voice.openai}`, action: "approximate", reason: voice.notes.slice(0, -1).join("; ") });
+    notes.push({ field: "voiceName", value: voice.gemini, action: "approximate", reason: voice.notes.slice(0, -1).join("; ") });
   }
   if (avatar.supported) {
     speakerMeta.avatarUrl = avatar.avatarUrl;

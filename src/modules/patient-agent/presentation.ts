@@ -2,11 +2,9 @@ import { BRUNETTE_CHILD_MIN_AGE, BRUNETTE_CHILD_URL, BRUNETTE_OLDER_MIN_AGE, BRU
 import type { DeepReadonly, Sex, VoiceProfile } from "../patient-case/types";
 import {
   DEFAULT_AVATAR_URL,
-  openAIVoiceFor,
   VOICE_EMOTION_TO_AVATAR_MOOD,
   type AvatarMood,
   type GeminiVoiceName,
-  type OpenAIVoiceName,
   type VoiceEmotion,
 } from "./session-contract";
 
@@ -27,10 +25,8 @@ export interface SpeakerAttributes {
 }
 
 /**
- * The eight voice pairs the voice module supports. Each pair is one row of the
- * teammate's GEMINI_TO_OPENAI_VOICE, so the OpenAI fallback presents the same
- * perceived sex as the Gemini voice. Perceived sex and character come from
- * Google's voice descriptions (Bright, Upbeat, ...) and OpenAI's previews; they
+ * Curated Gemini Live voices supported by the voice module. Perceived sex and
+ * character come from Google's voice descriptions (Bright, Upbeat, ...); they
  * are perceptions, not provider metadata. Verify by ear in /dev/voice.
  */
 export const VOICE_CATALOG: readonly {
@@ -51,14 +47,13 @@ export const VOICE_CATALOG: readonly {
   { gemini: "Enceladus", perceivedSex: "male", character: "calm, mature", role: "neutral" },
 ];
 
-/** Kore is perceived female, but its OpenAI pair alloy is OpenAI's gender-neutral voice. */
-const NEUTRAL_PAIR: GeminiVoiceName = "Kore";
+/** Default fallback voice when speaker sex is unspecified or intersex. */
+const DEFAULT_FALLBACK_VOICE: GeminiVoiceName = "Kore";
 
 export interface VoiceSelection {
-  /** Pass as voiceName. Gemini uses it directly; the OpenAI adapter maps it to `openai`. */
+  /** Pass as voiceName to Gemini Live. */
   voiceName: GeminiVoiceName;
   gemini: GeminiVoiceName;
-  openai: OpenAIVoiceName;
   /** matched: sex and age band fit. approximate: the closest supported voice; see notes. */
   fit: "matched" | "approximate";
   notes: string[];
@@ -75,11 +70,11 @@ export function selectVoice(speaker: SpeakerAttributes): VoiceSelection {
     const role = young ? "youthful" : timbre;
     gemini = VOICE_CATALOG.find((v) => v.perceivedSex === speaker.sex && v.role === role)!.gemini;
   } else {
-    gemini = NEUTRAL_PAIR;
-    notes.push(`sex "${speaker.sex}": no sex-neutral voice pair exists; using ${NEUTRAL_PAIR}/alloy (alloy is neutral, ${NEUTRAL_PAIR} is perceived female)`);
+    gemini = DEFAULT_FALLBACK_VOICE;
+    notes.push(`sex "${speaker.sex}": no sex-neutral voice exists; using ${DEFAULT_FALLBACK_VOICE} (perceived female)`);
   }
   if (speaker.age < 13 || ageImpression === "child") {
-    notes.push(`age ${speaker.age}: neither provider has a child voice; using the youthful adult voice ${gemini}, with child-like wording and pace from the prompt`);
+    notes.push(`age ${speaker.age}: Gemini Live has no child voice; using the youthful adult voice ${gemini}, with child-like wording and pace from the prompt`);
   } else if (young) {
     notes.push(`age ${speaker.age}: no adolescent voice; using the youthful voice ${gemini}`);
   }
@@ -87,9 +82,9 @@ export function selectVoice(speaker: SpeakerAttributes): VoiceSelection {
     notes.push(`age ${speaker.age}: no older-adult voice; age is conveyed through the prompt (pace, wording)`);
   }
   const fit = notes.length > 0 ? "approximate" : "matched";
-  notes.push("speaking rate, accent and emotional expression are not native settings in either adapter; they are carried by the prompt's voice line");
+  notes.push("speaking rate, accent and emotional expression are not native settings in the voice adapter; they are carried by the prompt's voice line");
 
-  return { voiceName: gemini, gemini, openai: openAIVoiceFor(gemini), fit, notes };
+  return { voiceName: gemini, gemini, fit, notes };
 }
 
 /**

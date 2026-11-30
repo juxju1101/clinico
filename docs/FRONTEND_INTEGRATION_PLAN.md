@@ -80,7 +80,7 @@ When merging `origin/frontend` (`eac3da5`) into `feat/full-integration` (branche
 4. Commit: `feat(integration): wire patient engine case loader and chart to frontend`.
 
 ### Step 2C: Wire Live Voice, 3D Avatar & Evaluation
-1. Refactor `usePatientConsultation` to wrap `useClinicalSession` + `useCoachHint`, exposing `avatarStageProps`, live WebRTC/Gemini/OpenAI voice state, PTT/mute, text `sendMessage`, and `localStorage` session persistence.
+1. Refactor `usePatientConsultation` to wrap `useClinicalSession` + `useCoachHint`, exposing `avatarStageProps`, live Gemini voice state, PTT/mute, text `sendMessage`, and `localStorage` session persistence.
 2. Render `ClinicalAvatarStage` inside `AvatarViewport` in `PatientSessionView` and `DesktopPatientSessionView` with `cameraView="upper"`, emotion telemetry, and `audio_only` fallback.
 3. Wire `handleCompleteSession` → `/api/sessions/evaluate` (`grader.ts` + `fact-tracker.ts`) so `/results` displays real anamnesis completeness and coaching feedback.
 4. Run full end-to-end verification (`npx tsc --noEmit`, `npm run lint`, `npx vitest run`, `npm run build`, and browser smoke test across `/`, `/patient`, `/results`, `/profile`, `/dev/session-harness`).
