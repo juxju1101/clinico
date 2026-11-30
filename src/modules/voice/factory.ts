@@ -6,8 +6,9 @@ import type {
 } from "./types";
 
 export function createVoiceAdapter(
-  _provider: VoiceProvider = "gemini",
+  provider: VoiceProvider = "gemini",
   callbacks?: VoiceAdapterCallbacks
 ): VoiceAdapter {
+  void provider;
   return new GeminiLiveAdapter(callbacks);
 }
