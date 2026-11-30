@@ -1,15 +1,14 @@
-import { createDeepSeekClient, describeDeepSeekConfig, readDeepSeekConfig } from "./deepseek";
 import { createGeminiClient, describeGeminiConfig, readGeminiConfig } from "./gemini";
 import { LlmConfigError, type LlmClient } from "./types";
 
 /**
  * Chooses the text LLM provider for every patient-engine task.
- * LLM_PROVIDER = "deepseek" (default) or "gemini". Task code calls this and
+ * LLM_PROVIDER = "gemini" (default). Task code calls this and
  * never constructs a provider client itself.
  */
-export const LLM_PROVIDERS = ["deepseek", "gemini"] as const;
+export const LLM_PROVIDERS = ["gemini"] as const;
 export type LlmProvider = (typeof LLM_PROVIDERS)[number];
-export const DEFAULT_LLM_PROVIDER: LlmProvider = "deepseek";
+export const DEFAULT_LLM_PROVIDER: LlmProvider = "gemini";
 
 export interface ConfiguredLlm {
   provider: LlmProvider;
@@ -29,10 +28,6 @@ export function readLlmProvider(env: Record<string, string | undefined> = proces
 
 export function createLlmFromEnv(env: Record<string, string | undefined> = process.env): ConfiguredLlm {
   const provider = readLlmProvider(env);
-  if (provider === "gemini") {
-    const config = readGeminiConfig(env);
-    return { provider, model: config.model, client: createGeminiClient(config), description: `Gemini ${describeGeminiConfig(config)}` };
-  }
-  const config = readDeepSeekConfig(env);
-  return { provider, model: config.model, client: createDeepSeekClient(config), description: describeDeepSeekConfig(config) };
+  const config = readGeminiConfig(env);
+  return { provider, model: config.model, client: createGeminiClient(config), description: `Gemini ${describeGeminiConfig(config)}` };
 }

@@ -6,13 +6,13 @@
  *   npm run interview:case -- path/to/case.json [--personality <id>]
  *
  * You are the student. Commands: /help /stats /prompt /restart /save /end
- * Uses DeepSeek in plain-text mode (DEEPSEEK_API_KEY, DEEPSEEK_MODEL, DEEPSEEK_THINKING).
+ * Uses Gemini in plain-text mode (GEMINI_API_KEY, GEMINI_MODEL, GEMINI_THINKING_LEVEL).
  * Transcripts are saved to .vip-debug/interviews/ (gitignored).
  */
 import { createInterface } from "node:readline/promises";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { createDeepSeekChat, describeDeepSeekConfig, LlmConfigError, readDeepSeekConfig } from "../src/modules/llm";
+import { createGeminiChat, describeGeminiConfig, LlmConfigError, readGeminiConfig } from "../src/modules/llm";
 import { validatePatientCase } from "../src/modules/patient-case/validate";
 import { formatTranscript, InterviewSession, type InterviewTurn } from "../src/modules/patient-agent";
 import { toStudentView } from "../src/modules/patient-generation";
@@ -99,7 +99,7 @@ async function main() {
 
   let config;
   try {
-    config = readDeepSeekConfig(process.env);
+    config = readGeminiConfig(process.env);
   } catch (error) {
     say(error instanceof LlmConfigError ? error.message : String(error));
     return rl.close();
@@ -107,14 +107,14 @@ async function main() {
 
   let session: InterviewSession;
   try {
-    session = new InterviewSession(doc, { chat: createDeepSeekChat(config), personalityId });
+    session = new InterviewSession(doc, { chat: createGeminiChat(config), personalityId });
   } catch (error) {
     say((error as Error).message);
     return rl.close();
   }
 
   const brief = toStudentView(doc);
-  say(`\n${dim(describeDeepSeekConfig(config))}`);
+  say(`\n${dim(`Gemini ${describeGeminiConfig(config)}`)}`);
   say(`Case ${brief.caseId} · personality ${session.personalityId}`);
   say(`Patient: ${brief.patient.name}, ${brief.patient.age}, ${brief.patient.occupation}`);
   if (brief.interviewee) say(`You are speaking with: the patient's ${brief.interviewee.relationship}${brief.interviewee.name ? ` (${brief.interviewee.name})` : ""}`);

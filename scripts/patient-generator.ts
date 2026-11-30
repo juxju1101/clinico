@@ -115,7 +115,7 @@ function previewPrompt(request: GenerationRequest) {
   ensureDebugDir();
   const file = join(PROMPTS_DIR, `preview-${stamp}.txt`);
   const dropped = convertWithReport(patientCaseResponseSchema()).dropped.length;
-  const text = `=== SYSTEM ===\n${prompt.system}\n\n=== USER ===\n${prompt.user}\n\n=== RESPONSE SCHEMA ===\n"patient_case" (${schemaChars} chars of JSON Schema). Sent in compact form: appended to the system message for DeepSeek (which has JSON mode only), or as responseSchema for Gemini. ${dropped} constraint groups it cannot express are stated in the rules above.\n`;
+  const text = `=== SYSTEM ===\n${prompt.system}\n\n=== USER ===\n${prompt.user}\n\n=== RESPONSE SCHEMA ===\n"patient_case" (${schemaChars} chars of JSON Schema). Sent in compact form as responseSchema for Gemini. ${dropped} constraint groups it cannot express are stated in the rules above.\n`;
   writeFileSync(file, text);
   say(text);
   say(`(Preview only. No API call. Also saved to ${file})`);

@@ -36,7 +36,7 @@ type PatientEmotion =
   | "in_pain"
   | "relieved";
 
-type ChatProviderSource = "openai" | "gemini" | "deepseek" | "local";
+type ChatProviderSource = "openai" | "gemini" | "local";
 
 const VALID_PATIENT_EMOTIONS = new Set<PatientEmotion>([
   "neutral",
@@ -417,9 +417,8 @@ export async function POST(request: Request) {
 
   const openaiKey = process.env.OPENAI_API_KEY?.trim();
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
-  const deepseekKey = process.env.DEEPSEEK_API_KEY?.trim();
 
-  if (!openaiKey && !geminiKey && !deepseekKey) {
+  if (!openaiKey && !geminiKey) {
     return respondFallback();
   }
 
@@ -504,7 +503,8 @@ export async function POST(request: Request) {
 
     if (provider === "gemini") {
       if (!geminiKey) return null;
-      const geminiModel = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash";
+      const geminiModel =
+        process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
       const { controller, cleanup } = createUpstreamTimeoutController(
         UPSTREAM_TIMEOUT_MS,
         request.signal
@@ -554,44 +554,7 @@ export async function POST(request: Request) {
       }
     }
 
-    if (!deepseekKey) return null;
-    const deepseekModel =
-      process.env.DEEPSEEK_MODEL?.trim() || "deepseek-flash";
-    const { controller, cleanup } = createUpstreamTimeoutController(
-      UPSTREAM_TIMEOUT_MS,
-      request.signal
-    );
-    try {
-      const response = await fetch("https://api.deepseek.com/chat/completions", {
-        method: "POST",
-        signal: controller.signal,
-        headers: {
-          Authorization: `Bearer ${deepseekKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: deepseekModel,
-          temperature: 0.7,
-          max_tokens: 180,
-          stream: false,
-          response_format: { type: "json_object" },
-          thinking: { type: "disabled" },
-          messages: aiMessages,
-        }),
-      });
-      if (!response.ok) return null;
-      const data = (await response.json()) as {
-        choices?: Array<{ message?: { content?: string } }>;
-      };
-      const raw = data?.choices?.[0]?.message?.content;
-      if (typeof raw !== "string") return null;
-      const parsed = parseProviderChatJson(raw);
-      return parsed ? { ...parsed, source: "deepseek" } : null;
-    } catch {
-      return null;
-    } finally {
-      cleanup();
-    }
+    return null;
   };
 
   const tryProviderCascade = async (
@@ -605,6 +568,19 @@ export async function POST(request: Request) {
   };
 
   if (wantsStream) {
+    const geminiResult = await callSingleProvider("gemini");
+    if (geminiResult) {
+      return createSseResponse(async (send) => {
+        send({ type: "delta", text: geminiResult.reply });
+        send({
+          type: "done",
+          reply: geminiResult.reply,
+          emotion: geminiResult.emotion,
+          source: geminiResult.source,
+        });
+      });
+    }
+
     if (openaiKey) {
       const { controller, cleanup } = createUpstreamTimeoutController(
         UPSTREAM_TIMEOUT_MS,
@@ -686,20 +662,6 @@ export async function POST(request: Request) {
               }
 
               if (!finalReply) {
-                const cascadeResult = await tryProviderCascade([
-                  "gemini",
-                  "deepseek",
-                ]);
-                if (cascadeResult) {
-                  send({ type: "delta", text: cascadeResult.reply });
-                  send({
-                    type: "done",
-                    reply: cascadeResult.reply,
-                    emotion: cascadeResult.emotion,
-                    source: cascadeResult.source,
-                  });
-                  return;
-                }
                 const fallback = buildFallbackReply(
                   roleName,
                   difficulty,
@@ -724,20 +686,6 @@ export async function POST(request: Request) {
               });
             } catch {
               if (!streamedReply) {
-                const cascadeResult = await tryProviderCascade([
-                  "gemini",
-                  "deepseek",
-                ]);
-                if (cascadeResult) {
-                  send({ type: "delta", text: cascadeResult.reply });
-                  send({
-                    type: "done",
-                    reply: cascadeResult.reply,
-                    emotion: cascadeResult.emotion,
-                    source: cascadeResult.source,
-                  });
-                  return;
-                }
                 const fallback = buildFallbackReply(
                   roleName,
                   difficulty,
@@ -771,27 +719,10 @@ export async function POST(request: Request) {
       }
     }
 
-    const cascadeResult = await tryProviderCascade(["gemini", "deepseek"]);
-    if (cascadeResult) {
-      return createSseResponse(async (send) => {
-        send({ type: "delta", text: cascadeResult.reply });
-        send({
-          type: "done",
-          reply: cascadeResult.reply,
-          emotion: cascadeResult.emotion,
-          source: cascadeResult.source,
-        });
-      });
-    }
-
     return respondFallback();
   }
 
-  const nonStreamResult = await tryProviderCascade([
-    "openai",
-    "gemini",
-    "deepseek",
-  ]);
+  const nonStreamResult = await tryProviderCascade(["gemini", "openai"]);
   if (nonStreamResult) {
     return NextResponse.json(nonStreamResult);
   }
