@@ -32,7 +32,6 @@ export function useClinicalSession(
   options: UseClinicalSessionOptions = {}
 ): UseClinicalSessionReturn {
   const {
-    providerOverride,
     initialMuted = false,
     enableSpacebarPtt = true,
     silenceNudgeMs,
@@ -85,7 +84,6 @@ export function useClinicalSession(
     activePayload?.caseId ?? `clinical-session-${sessionGeneration}`;
 
   const voice = useVoiceSession({
-    providerOverride,
     initialMuted,
     initialEmotion:
       activePayload?.speakerMeta?.baselineEmotion ??
@@ -413,7 +411,6 @@ export function useClinicalSession(
     microphoneStatus: voice.microphoneStatus,
     provider: voice.provider,
     activeVoice: voice.activeVoice,
-    availableProviders: voice.availableProviders,
     activePayload,
     sessionGeneration,
     isConnected: voice.isConnected,

@@ -22,13 +22,12 @@ import type {
 } from "@/modules/avatar/types";
 import { compilePatientPrompt } from "@/modules/patient-engine/promptBuilder";
 import {
+  GEMINI_VOICE_NAMES,
   ZERO_AUDIO_BANDS,
   isPlaceholderTranscriptText,
   resolveGeminiVoiceName,
-  resolveOpenAIVoiceName,
   useVoiceSession,
   type AudioVisemeBands,
-  type VoiceConfigResponse,
   type VoiceEmotion,
   type VoiceEmotionEvent,
   type VoiceProvider,
@@ -123,28 +122,6 @@ interface VoiceHealthResponse {
   error?: string;
 }
 
-const GEMINI_VOICES = [
-  "Aoede",
-  "Kore",
-  "Puck",
-  "Charon",
-  "Fenrir",
-  "Orus",
-  "Zephyr",
-  "Leda",
-] as const;
-
-const OPENAI_VOICES = [
-  "ash",
-  "ballad",
-  "shimmer",
-  "alloy",
-  "coral",
-  "echo",
-  "sage",
-  "verse",
-] as const;
-
 const QUICK_PROMPT_PILLS = [
   "What brings you in today?",
   "Can you describe the tightness? Does it spread anywhere?",
@@ -185,17 +162,9 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
     [cases, selectedCaseId]
   );
 
-  // Server config & health
-  const [serverConfig, setServerConfig] = useState<VoiceConfigResponse | null>(
-    null
-  );
+  // Server health
   const [health, setHealth] = useState<VoiceHealthResponse | null>(null);
   const [healthLoading, setHealthLoading] = useState<boolean>(false);
-
-  // Local provider override ('gemini' | 'openai')
-  const [providerOverride, setProviderOverride] = useState<
-    VoiceProvider | undefined
-  >(undefined);
 
   // Voice selection
   const [selectedVoice, setSelectedVoice] = useState<string>(
@@ -255,7 +224,6 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
   }, []);
 
   const session = useVoiceSession({
-    providerOverride,
     initialMuted: true,
     enableSpacebarPtt: true,
     silenceNudgeMs: silenceNudgeEnabled ? 12000 : undefined,
@@ -272,17 +240,12 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
     return () => clearInterval(interval);
   }, [session.isConnected]);
 
-  const activeProvider: VoiceProvider =
-    providerOverride ?? serverConfig?.provider ?? session.provider;
+  const voiceOptions = GEMINI_VOICE_NAMES;
 
-  const voiceOptions =
-    activeProvider === "openai" ? OPENAI_VOICES : GEMINI_VOICES;
-
-  const resolvedVoice = useMemo(() => {
-    return activeProvider === "openai"
-      ? resolveOpenAIVoiceName(selectedVoice)
-      : resolveGeminiVoiceName(selectedVoice);
-  }, [activeProvider, selectedVoice]);
+  const resolvedVoice = useMemo(
+    () => resolveGeminiVoiceName(selectedVoice),
+    [selectedVoice]
+  );
 
   const compiledPrompt = useMemo(() => {
     if (!selectedCase) return "";
@@ -400,20 +363,13 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
   const fetchConfigAndHealth = useCallback(async () => {
     setHealthLoading(true);
     try {
-      const [configRes, healthRes] = await Promise.all([
-        fetch("/api/voice/config", { cache: "no-store" }),
-        fetch("/api/voice/health", { cache: "no-store" }),
-      ]);
-      if (configRes.ok) {
-        const cfg = (await configRes.json()) as VoiceConfigResponse;
-        setServerConfig(cfg);
-      }
+      const healthRes = await fetch("/api/voice/health", { cache: "no-store" });
       const healthData = (await healthRes.json()) as VoiceHealthResponse;
       setHealth(healthData);
     } catch (err) {
       setHealth({
         ok: false,
-        provider: activeProvider,
+        provider: "gemini",
         model: "unknown",
         latencyMs: 0,
         error: err instanceof Error ? err.message : "Health check failed.",
@@ -421,20 +377,13 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
     } finally {
       setHealthLoading(false);
     }
-  }, [activeProvider]);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      fetch("/api/voice/config", { cache: "no-store" }),
-      fetch("/api/voice/health", { cache: "no-store" }),
-    ])
-      .then(async ([configRes, healthRes]) => {
+    fetch("/api/voice/health", { cache: "no-store" })
+      .then(async (healthRes) => {
         if (cancelled) return;
-        if (configRes.ok) {
-          const cfg = (await configRes.json()) as VoiceConfigResponse;
-          if (!cancelled) setServerConfig(cfg);
-        }
         const healthData = (await healthRes.json()) as VoiceHealthResponse;
         if (!cancelled) setHealth(healthData);
       })
@@ -460,18 +409,6 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
     if (nextCase?.persona.voice) {
       setSelectedVoice(nextCase.persona.voice);
     }
-  };
-
-  const handleProviderSwap = async (next: VoiceProvider) => {
-    if (session.isConnected || session.isConnecting) {
-      await session.disconnect().catch(() => {});
-    }
-    setProviderOverride(next);
-    setSelectedVoice((prev) =>
-      next === "openai"
-        ? resolveOpenAIVoiceName(prev)
-        : resolveGeminiVoiceName(prev)
-    );
   };
 
   const handleConnect = async () => {
@@ -741,7 +678,7 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
           )}
         </div>
 
-        {/* Right: Case, Voice, Provider, Dark/Light Switch, Primary CTA */}
+        {/* Right: Case, Voice, Dark/Light Switch, Primary CTA */}
         <div className="flex items-center gap-2 shrink-0">
           <ClinicalSelect
             id="case-select"
@@ -771,17 +708,6 @@ export function VoiceSandboxClient({ cases }: { cases: NewCaseRow[] }) {
                 {v}
               </option>
             ))}
-          </ClinicalSelect>
-
-          <ClinicalSelect
-            id="provider-select"
-            ariaLabel="Voice Provider"
-            value={activeProvider}
-            onChange={(val) => void handleProviderSwap(val as VoiceProvider)}
-            className="w-[96px] font-mono"
-          >
-            <option value="gemini">gemini</option>
-            <option value="openai">openai</option>
           </ClinicalSelect>
 
           {/* Dark / Light Mode Toggle */}

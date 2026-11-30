@@ -115,46 +115,6 @@ const FACT_EXTRACTION_LLM_SCHEMA: Record<string, unknown> = {
   },
 };
 
-const FACT_EXTRACTION_OPENAI_SCHEMA = {
-  type: "object",
-  additionalProperties: false,
-  required: ["newlyRevealedFacts", "isStuck", "hint"],
-  properties: {
-    newlyRevealedFacts: {
-      type: "array",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["factId", "evidenceQuote", "confidence"],
-        properties: {
-          factId: { type: "string" },
-          evidenceQuote: { type: "string" },
-          confidence: { type: "number" },
-        },
-      },
-    },
-    isStuck: { type: "boolean" },
-    hint: {
-      anyOf: [
-        { type: "null" },
-        {
-          type: "object",
-          additionalProperties: false,
-          required: ["category", "message", "severity"],
-          properties: {
-            category: { type: "string" },
-            message: { type: "string" },
-            severity: {
-              type: "string",
-              enum: ["nudge", "suggestion", "warning"],
-            },
-          },
-        },
-      ],
-    },
-  },
-} as const;
-
 function stripJsonFences(raw: string): string {
   const trimmed = raw.trim();
   const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
@@ -183,84 +143,37 @@ function mapFallbackFacts(
     }));
 }
 
-async function runExtractionCascade(
+async function runGeminiExtraction(
   systemPrompt: string,
   userPrompt: string
 ): Promise<z.infer<typeof LlmExtractionOutputSchema> | null> {
-  const order: Array<"gemini" | "openai"> = ["gemini", "openai"];
+  const key = process.env.GEMINI_API_KEY?.trim();
+  if (!key) return null;
 
-  for (const provider of order) {
-    try {
-      if (provider === "gemini") {
-        const key = process.env.GEMINI_API_KEY?.trim();
-        if (!key) continue;
-        const config = readGeminiConfig({
-          ...process.env,
-          GEMINI_MODEL: process.env.GEMINI_MODEL?.trim() || EXTRACT_GEMINI_MODEL,
-          GEMINI_THINKING_LEVEL: "minimal",
-          GEMINI_TIMEOUT_MS: String(EXTRACT_TIMEOUT_MS),
-        });
-        const client = createGeminiClient(config, {
-          temperature: 0.1,
-          maxOutputTokens: 1_500,
-        });
-        const res = await client.complete({
-          schemaName: "fact_extraction_result",
-          system: systemPrompt,
-          user: userPrompt,
-          jsonSchema: FACT_EXTRACTION_LLM_SCHEMA,
-        });
-        const parsed = LlmExtractionOutputSchema.safeParse(
-          JSON.parse(stripJsonFences(res.content))
-        );
-        if (parsed.success) return parsed.data;
-      } else if (provider === "openai") {
-        const apiKey = process.env.OPENAI_API_KEY?.trim();
-        if (!apiKey) continue;
-        const aiResponse = await fetch(
-          "https://api.openai.com/v1/chat/completions",
-          {
-            method: "POST",
-            signal: AbortSignal.timeout(EXTRACT_TIMEOUT_MS),
-            headers: {
-              Authorization: `Bearer ${apiKey}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              model: "gpt-4o-mini",
-              temperature: 0.1,
-              messages: [
-                { role: "system", content: systemPrompt },
-                { role: "user", content: userPrompt },
-              ],
-              response_format: {
-                type: "json_schema",
-                json_schema: {
-                  name: "fact_extraction_result",
-                  strict: true,
-                  schema: FACT_EXTRACTION_OPENAI_SCHEMA,
-                },
-              },
-            }),
-          }
-        );
-        if (!aiResponse.ok) continue;
-        const aiData = (await aiResponse.json()) as {
-          choices?: Array<{ message?: { content?: unknown } }>;
-        };
-        const content = aiData?.choices?.[0]?.message?.content;
-        if (typeof content !== "string") continue;
-        const parsed = LlmExtractionOutputSchema.safeParse(
-          JSON.parse(stripJsonFences(content))
-        );
-        if (parsed.success) return parsed.data;
-      }
-    } catch {
-      // Fall through cleanly to the next configured provider
-    }
+  try {
+    const config = readGeminiConfig({
+      ...process.env,
+      GEMINI_MODEL: process.env.GEMINI_MODEL?.trim() || EXTRACT_GEMINI_MODEL,
+      GEMINI_THINKING_LEVEL: "minimal",
+      GEMINI_TIMEOUT_MS: String(EXTRACT_TIMEOUT_MS),
+    });
+    const client = createGeminiClient(config, {
+      temperature: 0.1,
+      maxOutputTokens: 1_500,
+    });
+    const res = await client.complete({
+      schemaName: "fact_extraction_result",
+      system: systemPrompt,
+      user: userPrompt,
+      jsonSchema: FACT_EXTRACTION_LLM_SCHEMA,
+    });
+    const parsed = LlmExtractionOutputSchema.safeParse(
+      JSON.parse(stripJsonFences(res.content))
+    );
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
   }
-
-  return null;
 }
 
 export async function POST(request: Request) {
@@ -521,7 +434,7 @@ export async function POST(request: Request) {
     exchanges: formattedExchanges,
   });
 
-  const extracted = await runExtractionCascade(systemPrompt, userPrompt);
+  const extracted = await runGeminiExtraction(systemPrompt, userPrompt);
   if (!extracted) {
     const heuristicNew = extractDiscoveredFactsFromTranscript(
       transcript,

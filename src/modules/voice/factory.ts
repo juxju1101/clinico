@@ -1,5 +1,4 @@
 import { GeminiLiveAdapter } from "./geminiAdapter";
-import { OpenAIRealtimeAdapter } from "./openaiAdapter";
 import type {
   VoiceAdapter,
   VoiceAdapterCallbacks,
@@ -7,11 +6,8 @@ import type {
 } from "./types";
 
 export function createVoiceAdapter(
-  provider: VoiceProvider,
+  _provider: VoiceProvider = "gemini",
   callbacks?: VoiceAdapterCallbacks
 ): VoiceAdapter {
-  if (provider === "openai") {
-    return new OpenAIRealtimeAdapter(callbacks);
-  }
   return new GeminiLiveAdapter(callbacks);
 }

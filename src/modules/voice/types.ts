@@ -7,12 +7,9 @@ import type {
 import type { VoiceTelemetryEvent } from "./telemetry";
 import { STRICT_PATIENT_VOICE_DIRECTIVES } from "./outputSanitizer";
 
-export type VoiceProvider = "gemini" | "openai";
-export type VoiceProviderPreference = VoiceProvider | "auto";
+export type VoiceProvider = "gemini";
 
 export const DEFAULT_GEMINI_LIVE_MODEL = "gemini-3.8-live";
-export const DEFAULT_OPENAI_REALTIME_MODEL =
-  "gpt-4o-realtime-preview-2024-12-17";
 
 export type VoiceStatus =
   | "idle"
@@ -72,7 +69,7 @@ export interface VoiceConnectConfig {
   persona?: VoiceSpeakerPersona;
   caseId?: string;
   initialMuted?: boolean;
-  /** Prior conversation turns to preserve context across reconnects or provider failovers */
+  /** Prior conversation turns to preserve context across reconnects */
   historyTurns?: VoiceHistoryTurn[];
   /** Optional calibrated room noise profile for adaptive VAD and echo gating */
   noiseProfile?: NoiseCalibrationProfile;
@@ -165,10 +162,6 @@ export function isPlaceholderTranscriptText(text: string): boolean {
 
 export interface VoiceConfigResponse {
   provider: VoiceProvider;
-  availableProviders: {
-    gemini: boolean;
-    openai: boolean;
-  };
   configured: boolean;
   model: string;
   curatedVoices: readonly CuratedGeminiVoice[];
@@ -262,19 +255,6 @@ export const GEMINI_VOICE_NAMES = [
 
 export type CuratedGeminiVoiceName = (typeof GEMINI_VOICE_NAMES)[number];
 
-export const OPENAI_VOICE_NAMES = [
-  "alloy",
-  "ash",
-  "ballad",
-  "coral",
-  "echo",
-  "sage",
-  "shimmer",
-  "verse",
-] as const;
-
-export type OpenAIVoiceName = (typeof OPENAI_VOICE_NAMES)[number];
-
 export interface CuratedGeminiVoice {
   name: CuratedGeminiVoiceName;
   /** Perceived gender presentation for clinical persona matching */
@@ -295,8 +275,6 @@ export interface CuratedGeminiVoice {
   clinicalFit: string;
   /** Clarity tier from Gemini Live voice evaluation */
   clarity: "high";
-  /** Corresponding OpenAI Realtime fallback voice */
-  openaiFallback: OpenAIVoiceName;
 }
 
 /**
@@ -321,7 +299,6 @@ export const CURATED_GEMINI_VOICES: readonly CuratedGeminiVoice[] = [
     affectArchetype: "calm, warm, conversational",
     clinicalFit: "Female · Adult, Female · Mature, Parent / Caregiver, Calm",
     clarity: "high",
-    openaiFallback: "shimmer",
   },
   {
     name: "Callirrhoe",
@@ -334,7 +311,6 @@ export const CURATED_GEMINI_VOICES: readonly CuratedGeminiVoice[] = [
     affectArchetype: "anxious, earnest, concerned",
     clinicalFit: "Female · Adult, Parent / Caregiver, Anxious",
     clarity: "high",
-    openaiFallback: "coral",
   },
   {
     name: "Charon",
@@ -347,7 +323,6 @@ export const CURATED_GEMINI_VOICES: readonly CuratedGeminiVoice[] = [
     affectArchetype: "steady, measured, grounded",
     clinicalFit: "Male · Young, Male · Adult",
     clarity: "high",
-    openaiFallback: "echo",
   },
   {
     name: "Enceladus",
@@ -365,7 +340,6 @@ export const CURATED_GEMINI_VOICES: readonly CuratedGeminiVoice[] = [
     affectArchetype: "calm, deep, reassuring",
     clinicalFit: "Male · Adult, Male · Mature, Parent / Caregiver, Calm",
     clarity: "high",
-    openaiFallback: "echo",
   },
   {
     name: "Fenrir",
@@ -385,7 +359,6 @@ export const CURATED_GEMINI_VOICES: readonly CuratedGeminiVoice[] = [
     clinicalFit:
       "Male · Young, Male · Adult, Parent / Caregiver, Calm, Anxious",
     clarity: "high",
-    openaiFallback: "ash",
   },
   {
     name: "Kore",
@@ -403,7 +376,6 @@ export const CURATED_GEMINI_VOICES: readonly CuratedGeminiVoice[] = [
     affectArchetype: "calm, composed, grounded",
     clinicalFit: "Female · Young, Female · Adult, Parent / Caregiver, Calm",
     clarity: "high",
-    openaiFallback: "alloy",
   },
   {
     name: "Leda",
@@ -416,7 +388,6 @@ export const CURATED_GEMINI_VOICES: readonly CuratedGeminiVoice[] = [
     affectArchetype: "calm, youthful, gentle",
     clinicalFit: "Female · Young, Parent / Caregiver, Calm",
     clarity: "high",
-    openaiFallback: "sage",
   },
   {
     name: "Orus",
@@ -429,7 +400,6 @@ export const CURATED_GEMINI_VOICES: readonly CuratedGeminiVoice[] = [
     affectArchetype: "firm, direct, matter-of-fact",
     clinicalFit: "Male · Young",
     clarity: "high",
-    openaiFallback: "ballad",
   },
   {
     name: "Puck",
@@ -442,7 +412,6 @@ export const CURATED_GEMINI_VOICES: readonly CuratedGeminiVoice[] = [
     affectArchetype: "calm, youthful, conversational",
     clinicalFit: "Male · Young, Calm",
     clarity: "high",
-    openaiFallback: "verse",
   },
   {
     name: "Zephyr",
@@ -455,7 +424,6 @@ export const CURATED_GEMINI_VOICES: readonly CuratedGeminiVoice[] = [
     affectArchetype: "calm, bright, articulate",
     clinicalFit: "Female · Adult, Parent / Caregiver, Calm",
     clarity: "high",
-    openaiFallback: "coral",
   },
 ] as const;
 
@@ -474,34 +442,6 @@ export function isCuratedGeminiVoiceName(
   return Boolean(normalized && CURATED_VOICE_BY_LOWER.has(normalized));
 }
 
-const OPENAI_TO_GEMINI_VOICE: Record<string, CuratedGeminiVoiceName> = {
-  alloy: "Kore",
-  ash: "Fenrir",
-  ballad: "Orus",
-  coral: "Zephyr",
-  echo: "Charon",
-  sage: "Leda",
-  shimmer: "Aoede",
-  verse: "Puck",
-};
-
-export const GEMINI_TO_OPENAI_VOICE: Record<string, string> = {
-  aoede: "shimmer",
-  callirrhoe: "coral",
-  charon: "echo",
-  enceladus: "echo",
-  fenrir: "ash",
-  kore: "alloy",
-  leda: "sage",
-  orus: "ballad",
-  puck: "verse",
-  zephyr: "coral",
-};
-
-const OPENAI_VOICE_BY_LOWER = new Map<string, string>(
-  OPENAI_VOICE_NAMES.map((name) => [name.toLowerCase(), name])
-);
-
 export function resolveGeminiVoiceName(
   voiceName?: string,
   devOverride?: string
@@ -510,8 +450,6 @@ export function resolveGeminiVoiceName(
   if (overrideNormalized) {
     const overrideDirect = CURATED_VOICE_BY_LOWER.get(overrideNormalized);
     if (overrideDirect) return overrideDirect.name;
-    const overrideMapped = OPENAI_TO_GEMINI_VOICE[overrideNormalized];
-    if (overrideMapped) return overrideMapped;
   }
 
   const normalized = voiceName?.trim().toLowerCase();
@@ -520,7 +458,7 @@ export function resolveGeminiVoiceName(
   const direct = CURATED_VOICE_BY_LOWER.get(normalized);
   if (direct) return direct.name;
 
-  return OPENAI_TO_GEMINI_VOICE[normalized] ?? DEFAULT_CURATED_VOICE.name;
+  return DEFAULT_CURATED_VOICE.name;
 }
 
 export function getCuratedGeminiVoice(
@@ -635,14 +573,4 @@ export function resolveCuratedVoiceForPersona(
   }
 
   return bestVoice;
-}
-
-export function resolveOpenAIVoiceName(voiceName?: string): string {
-  const normalized = voiceName?.trim().toLowerCase();
-  if (!normalized) return "alloy";
-
-  const direct = OPENAI_VOICE_BY_LOWER.get(normalized);
-  if (direct) return direct;
-
-  return GEMINI_TO_OPENAI_VOICE[normalized] ?? "alloy";
 }

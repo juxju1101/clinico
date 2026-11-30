@@ -78,11 +78,8 @@ export {
 } from "./transcriptFilter";
 export { createVoiceAdapter } from "./factory";
 export { GeminiLiveAdapter } from "./geminiAdapter";
-export { OpenAIRealtimeAdapter } from "./openaiAdapter";
 export {
-  GEMINI_TO_OPENAI_VOICE,
   GEMINI_VOICE_NAMES,
-  OPENAI_VOICE_NAMES,
   SET_EMOTION_TOOL_DESCRIPTION,
   SET_EMOTION_TOOL_NAME,
   VOICE_EMOTIONS,
@@ -92,7 +89,6 @@ export {
   isPlaceholderTranscriptText,
   isVoiceEmotion,
   resolveGeminiVoiceName,
-  resolveOpenAIVoiceName,
   voiceEmotionToAvatarEmotion,
   type VoiceAdapter,
   type VoiceAdapterCallbacks,
@@ -102,7 +98,6 @@ export {
   type VoiceEmotionEvent,
   type VoiceHistoryTurn,
   type VoiceProvider,
-  type VoiceProviderPreference,
   type VoiceStatus,
   type MicrophoneStatus,
   type VoiceTranscriptEvent,

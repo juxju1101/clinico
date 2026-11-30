@@ -316,7 +316,7 @@ export function PatientEnginePanel({
             {activeCase.payload.speakerMeta.sex ? ` ${activeCase.payload.speakerMeta.sex}` : ""}
           </div>
           <div className="flex flex-wrap items-center gap-1">
-            Voice: {p.voice.gemini} / {p.voice.openai}
+            Voice: {p.voice.gemini}
             <ClinicalBadge tone={p.voice.fit === "matched" ? "mint" : "warning"}>{p.voice.fit}</ClinicalBadge>
           </div>
           <div className="flex flex-wrap items-center gap-1">

@@ -16,24 +16,15 @@ import type { AvatarMood } from "@/modules/avatar/types";
 import { DEFAULT_AVATAR_URL, mapVoiceEmotionToAvatar } from "@/modules/session/adapters";
 import type { ClinicalPatientMeta, ClinicalPatientPayload, ClinicalSpeakerMeta } from "@/modules/session/types";
 import {
-  GEMINI_TO_OPENAI_VOICE,
   GEMINI_VOICE_NAMES,
-  OPENAI_VOICE_NAMES,
   VOICE_EMOTIONS,
-  resolveOpenAIVoiceName,
   type VoiceEmotion,
 } from "@/modules/voice/types";
 
 export type { AvatarMood, ClinicalPatientMeta, ClinicalPatientPayload, ClinicalSpeakerMeta, VoiceEmotion };
-export { DEFAULT_AVATAR_URL, GEMINI_TO_OPENAI_VOICE, GEMINI_VOICE_NAMES, OPENAI_VOICE_NAMES, VOICE_EMOTIONS };
+export { DEFAULT_AVATAR_URL, GEMINI_VOICE_NAMES, VOICE_EMOTIONS };
 
 export type GeminiVoiceName = (typeof GEMINI_VOICE_NAMES)[number];
-export type OpenAIVoiceName = (typeof OPENAI_VOICE_NAMES)[number];
-
-/** The OpenAI Realtime voice the teammate's adapter uses for a Gemini voice name (its own pairing table). */
-export function openAIVoiceFor(gemini: GeminiVoiceName): OpenAIVoiceName {
-  return resolveOpenAIVoiceName(gemini) as OpenAIVoiceName;
-}
 
 /** Avatar mood per voice emotion, read from the session module's own mapping. */
 export const VOICE_EMOTION_TO_AVATAR_MOOD = Object.fromEntries(
@@ -76,7 +67,7 @@ export interface PatientSpeakerMeta extends ClinicalSpeakerMeta {
   /** The speaker's original baseline, unmapped. */
   emotionalBaseline: CaseEmotion;
   voiceProfile: SpeakerVoiceProfile;
-  /** Gemini voice name; the OpenAI adapter maps it to its pair. */
+  /** Curated Gemini Live voice name. */
   voiceName: string;
   /** Omitted when no avatar asset fits the speaker: the session then runs audio-only. */
   avatarUrl?: string;

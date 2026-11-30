@@ -220,7 +220,6 @@ const VoiceSelectionSchema = z
   .object({
     voiceName: z.string(),
     gemini: z.string(),
-    openai: z.string(),
     fit: z.enum(["matched", "approximate"]),
     notes: z.array(z.string()),
   })
@@ -497,7 +496,6 @@ export function buildLoadedCaseBlueprintFromProfile(
       voice: {
         voiceName: speakerSex === "male" ? "Charon" : "Kore",
         gemini: speakerSex === "male" ? "Charon" : "Kore",
-        openai: speakerSex === "male" ? "ash" : "alloy",
         fit: "matched",
         notes: [],
       },

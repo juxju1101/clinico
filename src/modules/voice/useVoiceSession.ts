@@ -32,13 +32,10 @@ import {
   voiceEmotionToAvatarEmotion,
   type VoiceAdapter,
   type VoiceAdapterCallbacks,
-  type VoiceConfigResponse,
   type VoiceConnectConfig,
   type VoiceEmotion,
   type VoiceEmotionEvent,
-  type VoiceHistoryTurn,
   type VoiceProvider,
-  type VoiceProviderPreference,
   type VoiceStatus,
   type MicrophoneStatus,
   type VoiceTranscriptEvent,
@@ -49,8 +46,6 @@ const SPEAKING_THRESHOLD = 0.02;
 const SPEAKING_RELEASE_MS = 180;
 const AMPLITUDE_STATE_INTERVAL_MS = 33; // ~30fps React state updates
 const AMPLITUDE_DELTA_THRESHOLD = 0.015;
-const MAX_PRIMARY_RECONNECT_DROPS = 2;
-const MAX_FAILOVER_HISTORY_TURNS = 20;
 const DEFAULT_SILENCE_NUDGE_PROMPT =
   "[System note: The clinician has been quiet for a moment. Stay in character and briefly prompt them or ask if they need anything else.]";
 
@@ -209,44 +204,28 @@ export type VoiceAdapterFactory = (
   callbacks?: VoiceAdapterCallbacks
 ) => VoiceAdapter;
 
-export interface FailoverControllerCallbacks extends VoiceAdapterCallbacks {
-  onProviderChange?: (provider: VoiceProvider) => void;
+export interface VoiceSessionControllerCallbacks extends VoiceAdapterCallbacks {
   onActiveVoiceChange?: (voice: string) => void;
-  onFailover?: (nextProvider: VoiceProvider, reason: string) => void;
-}
-
-export function getFallbackProvider(primary: VoiceProvider): VoiceProvider {
-  return primary === "gemini" ? "openai" : "gemini";
 }
 
 /**
- * Coordinates connection lifecycle, transcript context tracking, and automatic
- * primary -> fallback provider failover when `preference === "auto"`.
+ * Coordinates Gemini Live voice connection lifecycle, transcript tracking,
+ * and stale-attempt isolation.
  */
-export class FailoverVoiceController {
+export class VoiceSessionController {
   private readonly adapterFactory: VoiceAdapterFactory;
-  private readonly callbacks: FailoverControllerCallbacks;
+  private readonly callbacks: VoiceSessionControllerCallbacks;
 
   private adapter: VoiceAdapter | null = null;
   private connectSeq = 0;
   private adapterSeq = 0;
   private manualDisconnect = false;
-  private isConnectingInitial = false;
-  private isFailingOver = false;
-  private hasFailedOver = false;
-  private reconnectDrops = 0;
-  private sawReconnectTelemetryForCurrentDrop = false;
 
-  private _provider: VoiceProvider = "gemini";
+  private readonly _provider: VoiceProvider = "gemini";
   private _status: VoiceStatus = "idle";
   private _isMuted = false;
   private _isOutputMuted = false;
-  private _failoverCount = 0;
-  private _lastFailoverReason: string | null = null;
 
-  private lastConfig: VoiceConnectConfig | null = null;
-  private currentPreference: VoiceProviderPreference = "auto";
-  private canFailoverToFallback = true;
   private pendingConnectPromise: Promise<void> | null = null;
   private transcriptTurns: Array<{
     id: string;
@@ -255,7 +234,7 @@ export class FailoverVoiceController {
   }> = [];
 
   constructor(
-    callbacks: FailoverControllerCallbacks = {},
+    callbacks: VoiceSessionControllerCallbacks = {},
     adapterFactory: VoiceAdapterFactory = createVoiceAdapter
   ) {
     this.callbacks = callbacks;
@@ -282,14 +261,6 @@ export class FailoverVoiceController {
     return this.adapter?.activeVoice;
   }
 
-  get failoverCount(): number {
-    return this._failoverCount;
-  }
-
-  get lastFailoverReason(): string | null {
-    return this._lastFailoverReason;
-  }
-
   get activeAdapter(): VoiceAdapter | null {
     return this.adapter;
   }
@@ -300,12 +271,6 @@ export class FailoverVoiceController {
 
   recordExternalTranscript(evt: VoiceTranscriptEvent): void {
     this.recordTranscriptTurn(evt);
-  }
-
-  private setProvider(next: VoiceProvider): void {
-    if (this._provider === next) return;
-    this._provider = next;
-    this.callbacks.onProviderChange?.(next);
   }
 
   private setStatus(next: VoiceStatus): void {
@@ -333,29 +298,9 @@ export class FailoverVoiceController {
     }
   }
 
-  private buildHistoryTurns(): VoiceHistoryTurn[] {
-    return this.transcriptTurns
-      .slice(-MAX_FAILOVER_HISTORY_TURNS)
-      .map(({ speaker, text }) => ({ speaker, text }));
-  }
-
-  async connect(
-    config: VoiceConnectConfig,
-    options: {
-      preference: VoiceProviderPreference;
-      primaryProvider?: VoiceProvider;
-      availableProviders?: { gemini: boolean; openai: boolean };
-      configLoaded?: boolean;
-    }
-  ): Promise<void> {
+  async connect(config: VoiceConnectConfig): Promise<void> {
     const seq = ++this.connectSeq;
     this.manualDisconnect = false;
-    this.isFailingOver = false;
-    this.hasFailedOver = false;
-    this.reconnectDrops = 0;
-    this.sawReconnectTelemetryForCurrentDrop = false;
-    this.lastConfig = config;
-    this.currentPreference = options.preference;
 
     if (typeof config.initialMuted === "boolean") {
       this._isMuted = config.initialMuted;
@@ -372,43 +317,19 @@ export class FailoverVoiceController {
     await this.teardownActiveAdapter();
     if (seq !== this.connectSeq || this.manualDisconnect) return;
 
-    const primary: VoiceProvider =
-      options.preference === "auto"
-        ? options.primaryProvider ?? "gemini"
-        : options.preference;
-
-    const fallback = getFallbackProvider(primary);
-    this.canFailoverToFallback =
-      options.preference === "auto" &&
-      (!options.configLoaded ||
-        !options.availableProviders ||
-        options.availableProviders[fallback]);
-
-    this.setProvider(primary);
     this.setStatus("connecting");
-    this.isConnectingInitial = true;
 
     const connectFlow = (async () => {
       try {
-        await this.connectWithProvider(seq, primary, config);
+        await this.connectAdapter(seq, config);
       } catch (err) {
-        this.isConnectingInitial = false;
         if (seq !== this.connectSeq || this.manualDisconnect) return;
 
-        const primaryError =
+        const connectError =
           err instanceof Error ? err : new Error("Voice connection failed.");
-
-        if (this.canFailoverToFallback && !this.hasFailedOver) {
-          const reason = `Primary ${primary} connection failed: ${primaryError.message}`;
-          await this.executeFailover(seq, fallback, reason);
-          return;
-        }
-
         this.setStatus("error");
-        this.callbacks.onError?.(primaryError);
-        throw primaryError;
-      } finally {
-        this.isConnectingInitial = false;
+        this.callbacks.onError?.(connectError);
+        throw connectError;
       }
     })();
 
@@ -422,13 +343,12 @@ export class FailoverVoiceController {
     }
   }
 
-  private async connectWithProvider(
+  private async connectAdapter(
     seq: number,
-    targetProvider: VoiceProvider,
     config: VoiceConnectConfig
   ): Promise<void> {
     const adapterToken = ++this.adapterSeq;
-    const adapter = this.adapterFactory(targetProvider, {
+    const adapter = this.adapterFactory("gemini", {
       onTranscript: (evt) => {
         if (seq !== this.connectSeq || adapterToken !== this.adapterSeq) return;
         this.recordTranscriptTurn(evt);
@@ -460,9 +380,6 @@ export class FailoverVoiceController {
       onTelemetryEvent: (evt) => {
         if (seq !== this.connectSeq || adapterToken !== this.adapterSeq) return;
         this.callbacks.onTelemetryEvent?.(evt);
-        if (evt.type === "reconnect_start") {
-          this.handleReconnectStartTelemetry(seq);
-        }
       },
       onMicrophoneStatusChange: (status) => {
         if (seq !== this.connectSeq || adapterToken !== this.adapterSeq) return;
@@ -474,7 +391,9 @@ export class FailoverVoiceController {
         if (nextStatus === "connected" && adapter.activeVoice) {
           this.callbacks.onActiveVoiceChange?.(adapter.activeVoice);
         }
-        this.handleAdapterStatusChange(seq, nextStatus);
+        if (!this.manualDisconnect) {
+          this.setStatus(nextStatus);
+        }
       },
       onError: (err) => {
         if (seq !== this.connectSeq || adapterToken !== this.adapterSeq) return;
@@ -498,184 +417,6 @@ export class FailoverVoiceController {
     }
   }
 
-  private handleReconnectStartTelemetry(seq: number): void {
-    if (seq !== this.connectSeq || this.manualDisconnect || this.isFailingOver) {
-      return;
-    }
-
-    const shouldAttemptFailover =
-      !this.isConnectingInitial &&
-      this.currentPreference === "auto" &&
-      this.canFailoverToFallback &&
-      !this.hasFailedOver;
-
-    if (!shouldAttemptFailover) {
-      return;
-    }
-
-    this.reconnectDrops += 1;
-    this.sawReconnectTelemetryForCurrentDrop = true;
-    if (this.reconnectDrops >= MAX_PRIMARY_RECONNECT_DROPS) {
-      const fallback = getFallbackProvider(this._provider);
-      void this.executeFailover(
-        seq,
-        fallback,
-        `Primary ${this._provider} dropped repeatedly (${this.reconnectDrops} reconnects)`
-      ).catch(() => {});
-      return;
-    }
-    this.setStatus("reconnecting");
-  }
-
-  private handleAdapterStatusChange(
-    seq: number,
-    nextStatus: VoiceStatus
-  ): void {
-    if (this.manualDisconnect) {
-      return;
-    }
-
-    if (nextStatus === "connected") {
-      this.reconnectDrops = 0;
-      this.sawReconnectTelemetryForCurrentDrop = false;
-      this.setStatus("connected");
-      return;
-    }
-
-    if (this.isFailingOver) {
-      return;
-    }
-
-    const shouldAttemptFailover =
-      !this.isConnectingInitial &&
-      this.currentPreference === "auto" &&
-      this.canFailoverToFallback &&
-      !this.hasFailedOver;
-
-    if (nextStatus === "reconnecting" && shouldAttemptFailover) {
-      if (this.sawReconnectTelemetryForCurrentDrop) {
-        this.sawReconnectTelemetryForCurrentDrop = false;
-        this.setStatus("reconnecting");
-        return;
-      }
-      this.reconnectDrops += 1;
-      if (this.reconnectDrops >= MAX_PRIMARY_RECONNECT_DROPS) {
-        const fallback = getFallbackProvider(this._provider);
-        void this.executeFailover(
-          seq,
-          fallback,
-          `Primary ${this._provider} dropped repeatedly (${this.reconnectDrops} reconnects)`
-        ).catch(() => {});
-        return;
-      }
-      this.setStatus("reconnecting");
-      return;
-    }
-
-    if (
-      (nextStatus === "error" ||
-        (nextStatus === "disconnected" &&
-          (this._status === "connected" || this._status === "reconnecting"))) &&
-      shouldAttemptFailover
-    ) {
-      const fallback = getFallbackProvider(this._provider);
-      void this.executeFailover(
-        seq,
-        fallback,
-        `Primary ${this._provider} session ended (${nextStatus})`
-      ).catch(() => {});
-      return;
-    }
-
-    this.setStatus(nextStatus);
-  }
-
-  private async executeFailover(
-    seq: number,
-    fallbackProvider: VoiceProvider,
-    reason: string
-  ): Promise<void> {
-    if (
-      seq !== this.connectSeq ||
-      this.manualDisconnect ||
-      this.isFailingOver ||
-      this.hasFailedOver ||
-      !this.lastConfig
-    ) {
-      return;
-    }
-
-    this.isFailingOver = true;
-    this.hasFailedOver = true;
-    this.reconnectDrops = 0;
-    this.sawReconnectTelemetryForCurrentDrop = false;
-    this._failoverCount += 1;
-    this._lastFailoverReason = reason;
-
-    const previousProvider = this._provider;
-    const previousVoice = this.adapter?.activeVoice ?? null;
-
-    this.setStatus("reconnecting");
-    this.callbacks.onFailover?.(fallbackProvider, reason);
-    this.callbacks.onTelemetryEvent?.({
-      type: "provider_failover",
-      provider: fallbackProvider,
-      message: `Failing over from ${previousProvider} to ${fallbackProvider}: ${reason}`,
-      meta: {
-        fromProvider: previousProvider,
-        toProvider: fallbackProvider,
-        previousVoice,
-        reason,
-      },
-    });
-
-    await this.teardownActiveAdapter();
-    if (seq !== this.connectSeq || this.manualDisconnect) {
-      this.isFailingOver = false;
-      return;
-    }
-
-    const historyTurns = this.buildHistoryTurns();
-    this.setProvider(fallbackProvider);
-
-    try {
-      await this.connectWithProvider(seq, fallbackProvider, {
-        ...this.lastConfig,
-        historyTurns:
-          historyTurns.length > 0 ? historyTurns : this.lastConfig.historyTurns,
-      });
-      if (seq === this.connectSeq && !this.manualDisconnect) {
-        const nextVoice = this.adapter?.activeVoice ?? null;
-        if (nextVoice && nextVoice !== previousVoice) {
-          this.callbacks.onTelemetryEvent?.({
-            type: "provider_failover",
-            provider: fallbackProvider,
-            message: `Voice changed on failover (${previousVoice ?? "unknown"} -> ${nextVoice})`,
-            meta: {
-              fromProvider: previousProvider,
-              toProvider: fallbackProvider,
-              previousVoice,
-              nextVoice,
-              voiceChanged: true,
-            },
-          });
-        }
-      }
-    } catch (err) {
-      if (seq === this.connectSeq && !this.manualDisconnect) {
-        const errorObj =
-          err instanceof Error
-            ? err
-            : new Error(`Failover to ${fallbackProvider} failed.`);
-        this.setStatus("error");
-        this.callbacks.onError?.(errorObj);
-        throw errorObj;
-      }
-    } finally {
-      this.isFailingOver = false;
-    }
-  }
-
   private async teardownActiveAdapter(): Promise<void> {
     this.adapterSeq++;
     const prev = this.adapter;
@@ -688,7 +429,6 @@ export class FailoverVoiceController {
   async disconnect(): Promise<void> {
     this.connectSeq++;
     this.manualDisconnect = true;
-    this.isFailingOver = false;
     await this.teardownActiveAdapter();
     this.setStatus("disconnected");
   }
@@ -737,8 +477,6 @@ export class FailoverVoiceController {
 }
 
 export interface UseVoiceSessionOptions {
-  provider?: VoiceProviderPreference;
-  providerOverride?: VoiceProviderPreference;
   createAdapter?: VoiceAdapterFactory;
   initialMuted?: boolean;
   initialMicMode?: MicInputMode;
@@ -755,7 +493,6 @@ export interface UseVoiceSessionOptions {
   onTranscriptRetract?: (event: VoiceTranscriptRetractEvent) => void;
   onEmotion?: (event: VoiceEmotionEvent) => void;
   onLatency?: (latencyMs: number) => void;
-  onFailover?: (nextProvider: VoiceProvider, reason: string) => void;
   onTelemetryEvent?: (event: VoiceTelemetryEvent) => void;
   onNoiseMeter?: (snapshot: NoiseMeterSnapshot) => void;
   onError?: (error: Error) => void;
@@ -764,7 +501,6 @@ export interface UseVoiceSessionOptions {
 export interface UseVoiceSessionReturn {
   provider: VoiceProvider;
   activeVoice: string | null;
-  availableProviders: { gemini: boolean; openai: boolean };
   status: VoiceStatus;
   microphoneStatus: MicrophoneStatus | null;
   isConnected: boolean;
@@ -781,8 +517,6 @@ export interface UseVoiceSessionReturn {
   audioAmplitudeRef: React.RefObject<number>;
   audioBandsRef: React.RefObject<AudioVisemeBands>;
   latencyMs: number | null;
-  failoverCount: number;
-  lastFailoverReason: string | null;
   transcript: VoiceTranscriptEvent[];
   error: string | null;
   telemetry: VoiceTelemetrySnapshot;
@@ -828,8 +562,6 @@ export function useVoiceSession(
   options: UseVoiceSessionOptions = {}
 ): UseVoiceSessionReturn {
   const {
-    provider: requestedProvider,
-    providerOverride,
     createAdapter: customCreateAdapter,
     initialMuted = false,
     initialMicMode,
@@ -846,15 +578,10 @@ export function useVoiceSession(
     onTranscriptRetract,
     onEmotion,
     onLatency,
-    onFailover,
     onTelemetryEvent,
     onNoiseMeter,
     onError,
   } = options;
-
-  const preference: VoiceProviderPreference =
-    providerOverride ?? requestedProvider ?? "auto";
-  const isExplicitProvider = preference !== "auto";
 
   const [ownedTelemetry] = useState<VoiceTelemetryCollector>(
     () => new VoiceTelemetryCollector({ sessionId })
@@ -885,14 +612,7 @@ export function useVoiceSession(
   const resolvedInitialMuted =
     initialMicMode !== undefined ? initialMicMode !== "open_mic" : initialMuted;
 
-  const [provider, setProvider] = useState<VoiceProvider>(
-    isExplicitProvider ? preference : "gemini"
-  );
   const [activeVoice, setActiveVoice] = useState<string | null>(null);
-  const [availableProviders, setAvailableProviders] = useState({
-    gemini: false,
-    openai: false,
-  });
   const [status, setStatus] = useState<VoiceStatus>("idle");
   const [microphoneStatus, setMicrophoneStatus] = useState<MicrophoneStatus | null>(null);
   const [isMuted, setIsMuted] = useState<boolean>(resolvedInitialMuted);
@@ -905,10 +625,6 @@ export function useVoiceSession(
   const [emotion, setEmotion] = useState<VoiceEmotion>(initialEmotion);
   const [audioAmplitude, setAudioAmplitude] = useState<number>(0);
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
-  const [failoverCount, setFailoverCount] = useState<number>(0);
-  const [lastFailoverReason, setLastFailoverReason] = useState<string | null>(
-    null
-  );
   const [transcript, setTranscript] = useState<VoiceTranscriptEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [calibrationProfile, setCalibrationProfile] =
@@ -922,10 +638,8 @@ export function useVoiceSession(
 
   const audioAmplitudeRef = useRef<number>(0);
   const audioBandsRef = useRef<AudioVisemeBands>(ZERO_AUDIO_BANDS);
-  const controllerRef = useRef<FailoverVoiceController | null>(null);
+  const controllerRef = useRef<VoiceSessionController | null>(null);
   const connectSeqRef = useRef<number>(0);
-  const configLoadedRef = useRef<boolean>(isExplicitProvider);
-  const availableProvidersRef = useRef(availableProviders);
   const lastConnectConfigRef = useRef<VoiceConnectConfig | null>(null);
   const transcriptRef = useRef<VoiceTranscriptEvent[]>([]);
   const statusRef = useRef<VoiceStatus>("idle");
@@ -959,7 +673,6 @@ export function useVoiceSession(
     onTranscriptRetract,
     onEmotion,
     onLatency,
-    onFailover,
     onTelemetryEvent,
     onNoiseMeter,
     onError,
@@ -974,7 +687,6 @@ export function useVoiceSession(
       onTranscriptRetract,
       onEmotion,
       onLatency,
-      onFailover,
       onTelemetryEvent,
       onNoiseMeter,
       onError,
@@ -987,7 +699,6 @@ export function useVoiceSession(
     onTranscriptRetract,
     onEmotion,
     onLatency,
-    onFailover,
     onTelemetryEvent,
     onNoiseMeter,
     onError,
@@ -1042,60 +753,6 @@ export function useVoiceSession(
   }, [noiseProfile]);
 
   const effectiveCalibrationProfile = noiseProfile ?? calibrationProfile;
-
-  const effectiveProvider = isExplicitProvider ? preference : provider;
-
-  const fetchVoiceConfig = useCallback(async (): Promise<VoiceConfigResponse | null> => {
-    if (isExplicitProvider) {
-      configLoadedRef.current = true;
-      return null;
-    }
-
-    const res = await fetch("/api/voice/config", { cache: "no-store" });
-    if (!res.ok) {
-      throw new Error(`Failed to load voice config (HTTP ${res.status}).`);
-    }
-
-    const data = (await res.json()) as VoiceConfigResponse;
-    setProvider(data.provider);
-    setAvailableProviders(data.availableProviders);
-    availableProvidersRef.current = data.availableProviders;
-    configLoadedRef.current = true;
-    return data;
-  }, [isExplicitProvider]);
-
-  useEffect(() => {
-    if (isExplicitProvider) {
-      configLoadedRef.current = true;
-      return;
-    }
-
-    let cancelled = false;
-    fetch("/api/voice/config", { cache: "no-store" })
-      .then(async (res) => {
-        if (!res.ok) {
-          throw new Error(`Failed to load voice config (HTTP ${res.status}).`);
-        }
-        return (await res.json()) as VoiceConfigResponse;
-      })
-      .then((data) => {
-        if (cancelled) return;
-        setProvider(data.provider);
-        setAvailableProviders(data.availableProviders);
-        availableProvidersRef.current = data.availableProviders;
-        configLoadedRef.current = true;
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        const message =
-          err instanceof Error ? err.message : "Failed to load voice config.";
-        setError(message);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isExplicitProvider]);
 
   const clearSpeakingTimer = useCallback(() => {
     if (speakingTimeoutRef.current !== null) {
@@ -1160,24 +817,15 @@ export function useVoiceSession(
     [cancelTurnWatchdog, clearSpeakingTimer]
   );
 
-  const getOrCreateController = useCallback((): FailoverVoiceController => {
+  const getOrCreateController = useCallback((): VoiceSessionController => {
     if (controllerRef.current) {
       return controllerRef.current;
     }
 
-    const controller = new FailoverVoiceController(
+    const controller = new VoiceSessionController(
       {
-        onProviderChange: (nextProvider) => {
-          setProvider(nextProvider);
-        },
         onActiveVoiceChange: (nextVoice) => {
           setActiveVoice(nextVoice);
-        },
-        onFailover: (nextProvider, reason) => {
-          setFailoverCount((c) => c + 1);
-          setLastFailoverReason(reason);
-          setError(null);
-          callbacksRef.current.onFailover?.(nextProvider, reason);
         },
         onTranscriptRetract: (evt) => {
           if (
@@ -1570,24 +1218,6 @@ export function useVoiceSession(
       statusRef.current = "connecting";
       setStatus("connecting");
 
-      let primaryProvider: VoiceProvider = isExplicitProvider
-        ? preference
-        : provider;
-
-      if (!isExplicitProvider && !configLoadedRef.current) {
-        try {
-          const cfg = await fetchVoiceConfig();
-          if (cfg) {
-            primaryProvider = cfg.provider;
-          }
-        } catch {
-          // In auto mode, continue with default primary ("gemini") -> fallback ("openai")
-          primaryProvider = "gemini";
-        }
-      }
-
-      if (seq !== connectSeqRef.current) return;
-
       const effectiveMuted = config.initialMuted ?? isMutedRef.current;
       isMutedRef.current = effectiveMuted;
       setIsMuted(effectiveMuted);
@@ -1595,23 +1225,15 @@ export function useVoiceSession(
       const controller = getOrCreateController();
 
       try {
-        await controller.connect(
-          {
-            ...config,
-            initialMuted: effectiveMuted,
-            noiseProfile: config.noiseProfile ?? effectiveCalibrationProfile,
-            echoGuard: config.echoGuard ?? echoGuardRef.current,
-            gateBleedDuringPlayback: config.gateBleedDuringPlayback ?? true,
-            isPatientSpeaking:
-              config.isPatientSpeaking ?? (() => isSpeakingRef.current),
-          },
-          {
-            preference,
-            primaryProvider,
-            availableProviders: availableProvidersRef.current,
-            configLoaded: configLoadedRef.current,
-          }
-        );
+        await controller.connect({
+          ...config,
+          initialMuted: effectiveMuted,
+          noiseProfile: config.noiseProfile ?? effectiveCalibrationProfile,
+          echoGuard: config.echoGuard ?? echoGuardRef.current,
+          gateBleedDuringPlayback: config.gateBleedDuringPlayback ?? true,
+          isPatientSpeaking:
+            config.isPatientSpeaking ?? (() => isSpeakingRef.current),
+        });
       } catch (err) {
         if (seq === connectSeqRef.current) {
           const errorObj =
@@ -1625,11 +1247,7 @@ export function useVoiceSession(
     [
       cancelTurnWatchdog,
       effectiveCalibrationProfile,
-      fetchVoiceConfig,
       getOrCreateController,
-      isExplicitProvider,
-      preference,
-      provider,
     ]
   );
 
@@ -1926,9 +1544,8 @@ export function useVoiceSession(
   }, [teardownOnUnmount]);
 
   return {
-    provider: effectiveProvider,
+    provider: "gemini",
     activeVoice,
-    availableProviders,
     status,
     microphoneStatus,
     isConnected: status === "connected",
@@ -1945,8 +1562,6 @@ export function useVoiceSession(
     audioAmplitudeRef,
     audioBandsRef,
     latencyMs,
-    failoverCount,
-    lastFailoverReason,
     transcript,
     error,
     telemetry,

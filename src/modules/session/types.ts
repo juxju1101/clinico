@@ -112,7 +112,6 @@ export interface ClinicalAvatarStageProps {
 }
 
 export interface UseClinicalSessionOptions {
-  providerOverride?: VoiceProvider;
   initialMuted?: boolean;
   enableSpacebarPtt?: boolean;
   silenceNudgeMs?: number;
@@ -141,7 +140,6 @@ export interface UseClinicalSessionReturn {
   microphoneStatus: MicrophoneStatus | null;
   provider: VoiceProvider;
   activeVoice: string | null;
-  availableProviders: { gemini: boolean; openai: boolean };
   activePayload: ClinicalPatientPayload | null;
   sessionGeneration: number;
   isConnected: boolean;
