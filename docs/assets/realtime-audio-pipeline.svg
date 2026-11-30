@@ -66,7 +66,7 @@
   <text x="590" y="218" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="18" font-weight="700">Noisy-Room Turn Detection</text>
   <text x="590" y="246" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• Gemini Live: START_SENSITIVITY_LOW / END_LOW</text>
   <text x="590" y="270" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• Gemini Silence Window: 950 ms (NOISY_HALL_SILENCE_MS)</text>
-  <text x="590" y="294" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• OpenAI Realtime: server_vad threshold 0.75, 1000 ms</text>
+  <text x="590" y="294" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• Spacebar Push-to-Talk sends instant audioStreamEnd</text>
   <text x="590" y="318" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• Mid-sentence interruption triggers serverContent.interrupted</text>
   <rect x="590" y="344" width="420" height="54" rx="10" fill="#051730" stroke="#0B66FF" stroke-width="1" />
   <text x="606" y="367" fill="#7AB8FF" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="600">BARGE-IN: Immediate audioPlayer.interrupt() + Buffer Clear</text>
@@ -99,7 +99,7 @@
   <text x="70" y="538" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="18" font-weight="700">24 kHz Queue &amp; Analyser Tap</text>
   <text x="70" y="566" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• PcmAudioPlayer schedules 24 kHz PCM16 buffers</text>
   <text x="70" y="590" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• 20 ms initial lead + 5 ms gapless lookahead</text>
-  <text x="70" y="614" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• OpenAI: &lt;audio&gt; plays WebRTC; Analyser taps stream</text>
+  <text x="70" y="614" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• AnalyserNode taps playback stream at 60fps</text>
   <text x="70" y="638" fill="#94B3D8" font-family="Inter, sans-serif" font-size="13.5">• interrupt() stops all active AudioBufferSourceNodes</text>
   <rect x="70" y="666" width="420" height="54" rx="10" fill="#051730" stroke="#4C9AFF" stroke-width="1" />
   <text x="86" y="689" fill="#7AB8FF" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="600">ANALYSER: fftSize=1024 · smoothingTimeConstant=0.35</text>

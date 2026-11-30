@@ -21,7 +21,6 @@ import {
   enrichSystemPromptWithEmotionTool,
   enrichSystemPromptWithHistory,
   resolveGeminiVoiceName,
-  resolveOpenAIVoiceName,
   SET_EMOTION_TOOL_NAME,
 } from "../../src/modules/voice/types";
 import { loadFixture } from "../helpers/fixtures";
@@ -121,14 +120,13 @@ describe("avatar: body, age and asset come from the speaker (useClinicalSession)
   }
 });
 
-describe("voice: the selected pair reaches both adapters, also after failover", () => {
+describe("voice: the selected voice reaches the Gemini Live adapter, also after reconnect", () => {
   for (const name of FIXTURES) {
-    test(`${name}: Gemini Live and the OpenAI fallback resolve the selected pair from one voiceName`, () => {
+    test(`${name}: Gemini Live resolves the selected voiceName`, () => {
       const { payload, presentation } = payloadOf(name);
-      // useClinicalSession passes speakerMeta.voiceName; failover reconnects with the same config.
+      // useClinicalSession passes speakerMeta.voiceName; reconnects use the same config.
       const voiceName = payload.speakerMeta.voiceName;
       assert.equal(resolveGeminiVoiceName(voiceName), presentation.voice.gemini);
-      assert.equal(resolveOpenAIVoiceName(voiceName), presentation.voice.openai);
     });
   }
 });
@@ -141,7 +139,7 @@ describe("emotion: set_emotion is appended exactly once, facts untouched", () =>
       const enriched = enrichSystemPromptWithEmotionTool(payload.systemPrompt);
       assert.equal(count(enriched, SET_EMOTION_TOOL_NAME), 1);
       assert.ok(enriched.startsWith(payload.systemPrompt.trim()), "speaking style, emotion and disclosure rules unchanged");
-      // Failover resume: enrichment again (idempotent) plus history.
+      // Reconnect resume: enrichment again (idempotent) plus history.
       const resumed = enrichSystemPromptWithHistory(enrichSystemPromptWithEmotionTool(enriched), [
         { speaker: "student", text: "Hello" },
         { speaker: "patient", text: "Hi" },

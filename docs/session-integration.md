@@ -13,15 +13,15 @@ Branch `integration/patient-voice-session` = `patient-engine` + `origin/feat/voi
 | 3. Compile the conversation prompt | `buildConversationPrompt(case, { voiceSession: true })` | server |
 | 4. Map speaker presentation | `selectVoice`, `selectAvatar`, `EMOTION_TO_VOICE` in `toSessionPayload` | server |
 | 5. Start the session | `useClinicalSession().swapPatient(payload)` / `startSession(payload)` | browser |
-| 6. Realtime voice + avatar | `useVoiceSession` (Gemini Live, OpenAI Realtime failover); `ClinicalAvatarStage` from `resolveSpeakerPresentation` | browser |
+| 6. Realtime voice + avatar | `useVoiceSession` (Gemini Live); `ClinicalAvatarStage` from `resolveSpeakerPresentation` | browser |
 | 7. Final transcript | `session.transcript` (entries with `isFinal`); "Export final" in the harness downloads them as JSON | browser |
 
 Steps 2–4 make no LLM call. Server code: `src/modules/patient-agent/case-library.ts` (not exported from the module index; it uses `node:fs` and the LLM keys).
 
 ## Voice
 
-- `voiceName` comes from `speakerMeta` and is the same for Gemini Live and the OpenAI failover; each adapter resolves its pair (`resolveGeminiVoiceName` / `resolveOpenAIVoiceName`). Failover reconnects with the same config, so the paired voice and the same prompt are kept.
-- The engine's prompt never names `set_emotion`; each adapter appends the tool instruction once (`enrichSystemPromptWithEmotionTool`, idempotent), also after a failover resume with history.
+- `voiceName` comes from `speakerMeta` and is resolved by `resolveGeminiVoiceName` for Gemini Live. Reconnects keep the same voice and system prompt.
+- The engine's prompt never names `set_emotion`; the Gemini Live adapter appends the tool instruction once (`enrichSystemPromptWithEmotionTool`, idempotent), including after a reconnect resume with history.
 
 ## Avatar
 
@@ -35,9 +35,9 @@ Steps 2–4 make no LLM call. Server code: `src/modules/patient-agent/case-libra
 
 ## Security and hidden information
 
-- `GEMINI_API_KEY` and `OPENAI_API_KEY` stay on the server (token routes and the generate route); no `NEXT_PUBLIC_` key exists.
+- `GEMINI_API_KEY` stays on the server (the Gemini ephemeral token route and the generate route); no `NEXT_PUBLIC_` key exists.
 - The harness routes return the payload, the presentation summary and compatibility notes, never the case file. Case labels show name, age, sex, interviewee, department and difficulty only.
-- **Client-side prompt exposure (by design of the realtime voice stack):** the browser opens the Gemini Live / OpenAI Realtime connection, so `payload.systemPrompt`, which contains all medical facts and disclosure rules, is in the browser and visible in dev tools and network traffic. `caseId` (`metadata.id`) can also describe the case. A student-facing build needs a server-side relay or provider-side prompt storage to hide them.
+- **Client-side prompt exposure (by design of the realtime voice stack):** the browser opens the Gemini Live connection, so `payload.systemPrompt`, which contains all medical facts and disclosure rules, is in the browser and visible in dev tools and network traffic. `caseId` (`metadata.id`) can also describe the case. A student-facing build needs a server-side relay or provider-side prompt storage to hide them.
 - The dev routes are disabled when `NODE_ENV=production` unless `VIP_ENABLE_DEV_ROUTES=1`.
 
 ## Build fix
@@ -54,15 +54,14 @@ npm test && npx tsc --noEmit -p . && npx eslint && npm run build
 VIP_CASE_DIRS=tests/fixtures/patient-case/valid npm run dev
 ```
 
-Open http://localhost:3000/dev/session-harness (needs `GEMINI_API_KEY` for generation and voice, and optionally `OPENAI_API_KEY` for voice failover, all in `.env`).
+Open http://localhost:3000/dev/session-harness (needs `GEMINI_API_KEY` in `.env` for generation and Gemini Live voice).
 
-1. **Female adult, avatar:** select "Lena Hoffmann, 27 female", Load case, Start Session. Expect Zephyr/coral, the brunette avatar, emotion badge `calm`.
-2. **Male adult, audio-only:** load "Frank Miller, 58 male". Expect Charon/echo, the "Audio-only session" placeholder, never the woman's avatar.
+1. **Female adult, avatar:** select "Lena Hoffmann, 27 female", Load case, Start Session. Expect Zephyr, the brunette avatar, emotion badge `calm`.
+2. **Male adult, audio-only:** load "Frank Miller, 58 male". Expect Charon, the "Audio-only session" placeholder, never the woman's avatar.
 3. **Caregiver:** load "Oskar Lind, 1 male, via parent". Header shows Oskar Lind; the voice is the mother's (Aoede); the avatar is the adult woman; the prompt speaks as the parent.
-4. **Child:** load "Tomas Berg, 9 male": Puck/verse (approximate), audio-only.
+4. **Child:** load "Tomas Berg, 9 male": Puck (approximate), audio-only.
 5. **Swap and reset:** during a session load another case (with "Auto-connect swap" on or off) and press Reset. The transcript, emotion badge and timer start fresh; no old patient turns appear.
-6. **Failover:** start with `VOICE_PROVIDER=gemini` and only `OPENAI_API_KEY` valid (or cut the Gemini connection). After failover, the voice is the OpenAI pair of the selected voice.
-7. **Transcript:** after a few turns, "Export final" downloads `transcript-<caseId>-<n>.json` with the final turns.
-8. **Generate:** choose a department/difficulty and "Generate new case"; the new case is saved to `.vip-debug/cases` and loaded.
+6. **Transcript:** after a few turns, "Export final" downloads `transcript-<caseId>-<n>.json` with the final turns.
+7. **Generate:** choose a department/difficulty and "Generate new case"; the new case is saved to `.vip-debug/cases` and loaded.
 
 Offline payload check: `npm run payload:case -- tests/fixtures/patient-case/valid/infant-caregiver-interview.json`.

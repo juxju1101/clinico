@@ -424,9 +424,7 @@ describe("In-session fact discovery tightening", () => {
 
   test("POST /api/engine/extract-facts accepts fallback facts, skips turn-0 greetings, and avoids false positives", async () => {
     const prevGemini = process.env.GEMINI_API_KEY;
-    const prevOpenAi = process.env.OPENAI_API_KEY;
     delete process.env.GEMINI_API_KEY;
-    delete process.env.OPENAI_API_KEY;
 
     try {
       const req = new Request("http://localhost/api/engine/extract-facts", {
@@ -465,7 +463,6 @@ describe("In-session fact discovery tightening", () => {
       assert.deepEqual(data.allRevealedFactIds, ["f-ibuprofen"]);
     } finally {
       if (prevGemini !== undefined) process.env.GEMINI_API_KEY = prevGemini;
-      if (prevOpenAi !== undefined) process.env.OPENAI_API_KEY = prevOpenAi;
     }
   });
 
@@ -682,13 +679,13 @@ describe("In-session fact discovery tightening", () => {
 
   test("semantic LLM extractions accept lay phrasing and paraphrases without keyword blocking while keeping unasked facts locked", async () => {
     const prevGemini = process.env.GEMINI_API_KEY;
-    const prevOpenAi = process.env.OPENAI_API_KEY;
+    const prevGeminiModel = process.env.GEMINI_MODEL;
     const prevProvider = process.env.LLM_PROVIDER;
     const prevFetch = globalThis.fetch;
 
-    delete process.env.GEMINI_API_KEY;
+    process.env.GEMINI_API_KEY = "AIza-test-semantic-key";
+    delete process.env.GEMINI_MODEL;
     delete process.env.LLM_PROVIDER;
-    process.env.OPENAI_API_KEY = "test-openai-key";
 
     const semanticFacts: DiscoveryFactCandidate[] = [
       {
@@ -737,44 +734,49 @@ describe("In-session fact discovery tightening", () => {
 
     globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body ?? "{}")) as {
-        messages?: Array<{ role: string; content: string }>;
+        contents?: Array<{ parts?: Array<{ text?: string }> }>;
       };
-      const userMsg = body.messages?.find((m) => m.role === "user")?.content;
+      const userMsg = body.contents?.[0]?.parts?.[0]?.text;
       if (userMsg) {
         capturedUserPayload = JSON.parse(userMsg) as Record<string, unknown>;
       }
 
       return new Response(
         JSON.stringify({
-          choices: [
+          candidates: [
             {
-              message: {
-                content: JSON.stringify({
-                  newlyRevealedFacts: [
-                    {
-                      factId: "f-salbutamol",
-                      evidenceQuote: "blue puffer almost every day",
-                      confidence: 0.91,
-                    },
-                    {
-                      factId: "f-nocturnal-cough",
-                      evidenceQuote: "wake up coughing",
-                      confidence: 0.85,
-                    },
-                    {
-                      factId: "f-fh-asthma",
-                      evidenceQuote: "mum has asthma",
-                      confidence: 0.65,
-                    },
-                    {
-                      factId: "f-unasked-smoking",
-                      evidenceQuote: "never smoked",
-                      confidence: 0.95,
-                    },
-                  ],
-                  isStuck: false,
-                  hint: null,
-                }),
+              finishReason: "STOP",
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      newlyRevealedFacts: [
+                        {
+                          factId: "f-salbutamol",
+                          evidenceQuote: "blue puffer almost every day",
+                          confidence: 0.91,
+                        },
+                        {
+                          factId: "f-nocturnal-cough",
+                          evidenceQuote: "wake up coughing",
+                          confidence: 0.85,
+                        },
+                        {
+                          factId: "f-fh-asthma",
+                          evidenceQuote: "mum has asthma",
+                          confidence: 0.65,
+                        },
+                        {
+                          factId: "f-unasked-smoking",
+                          evidenceQuote: "never smoked",
+                          confidence: 0.95,
+                        },
+                      ],
+                      isStuck: false,
+                      hint: null,
+                    }),
+                  },
+                ],
               },
             },
           ],
@@ -857,53 +859,27 @@ describe("In-session fact discovery tightening", () => {
     } finally {
       globalThis.fetch = prevFetch;
       if (prevGemini !== undefined) process.env.GEMINI_API_KEY = prevGemini;
-      if (prevOpenAi !== undefined) process.env.OPENAI_API_KEY = prevOpenAi;
-      else delete process.env.OPENAI_API_KEY;
+      else delete process.env.GEMINI_API_KEY;
+      if (prevGeminiModel !== undefined) process.env.GEMINI_MODEL = prevGeminiModel;
       if (prevProvider !== undefined) process.env.LLM_PROVIDER = prevProvider;
     }
   });
 
-  test("POST /api/engine/extract-facts tries Gemini primary first and falls back to OpenAI on Gemini error", async () => {
+  test("POST /api/engine/extract-facts calls Gemini primary and falls back to deterministic extraction on Gemini error", async () => {
     const prevGemini = process.env.GEMINI_API_KEY;
     const prevGeminiModel = process.env.GEMINI_MODEL;
-    const prevOpenAi = process.env.OPENAI_API_KEY;
     const prevFetch = globalThis.fetch;
 
     process.env.GEMINI_API_KEY = "AIza-test-extract-key";
     delete process.env.GEMINI_MODEL;
-    process.env.OPENAI_API_KEY = "sk-test-openai-fallback";
 
     const calledUrls: string[] = [];
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = String(input);
       calledUrls.push(url);
-      if (url.includes("generativelanguage.googleapis.com")) {
-        return new Response(
-          JSON.stringify({ error: { message: "temporary overload" } }),
-          { status: 503, headers: { "Content-Type": "application/json" } }
-        );
-      }
       return new Response(
-        JSON.stringify({
-          choices: [
-            {
-              message: {
-                content: JSON.stringify({
-                  newlyRevealedFacts: [
-                    {
-                      factId: "f-ibuprofen",
-                      evidenceQuote: "ibuprofen tablets every morning",
-                      confidence: 0.9,
-                    },
-                  ],
-                  isStuck: false,
-                  hint: null,
-                }),
-              },
-            },
-          ],
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } }
+        JSON.stringify({ error: { message: "temporary overload" } }),
+        { status: 503, headers: { "Content-Type": "application/json" } }
       );
     }) as typeof fetch;
 
@@ -931,11 +907,10 @@ describe("In-session fact discovery tightening", () => {
       const data = (await res.json()) as {
         newlyRevealedFacts: Array<{ factId: string }>;
       };
-      assert.equal(calledUrls.length, 2);
+      assert.equal(calledUrls.length, 1);
       assert.ok(
         calledUrls[0].includes("/models/gemini-3.5-flash-lite:generateContent")
       );
-      assert.ok(calledUrls[1].includes("api.openai.com/v1/chat/completions"));
       assert.deepEqual(
         data.newlyRevealedFacts.map((f) => f.factId),
         ["f-ibuprofen"]
@@ -945,8 +920,6 @@ describe("In-session fact discovery tightening", () => {
       if (prevGemini !== undefined) process.env.GEMINI_API_KEY = prevGemini;
       else delete process.env.GEMINI_API_KEY;
       if (prevGeminiModel !== undefined) process.env.GEMINI_MODEL = prevGeminiModel;
-      if (prevOpenAi !== undefined) process.env.OPENAI_API_KEY = prevOpenAi;
-      else delete process.env.OPENAI_API_KEY;
     }
   });
 
