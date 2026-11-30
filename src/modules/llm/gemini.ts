@@ -1,4 +1,12 @@
-import { LlmConfigError, LlmError, type LlmClient, type LlmRequest, type LlmResponse } from "./types";
+import {
+  LlmConfigError,
+  LlmError,
+  type ChatClient,
+  type ChatMessage,
+  type LlmClient,
+  type LlmRequest,
+  type LlmResponse,
+} from "./types";
 import { toGeminiSchema } from "./schema";
 
 /**
@@ -6,11 +14,12 @@ import { toGeminiSchema } from "./schema";
  * through this module. The API key is read from GEMINI_API_KEY on the server
  * only and is sent in a header, never in the URL, and never in an error message.
  *
- * The voice agent uses OpenAI and does not use this module.
+ * The voice agent uses Gemini Live / OpenAI Realtime and does not use this module.
  */
 
-export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash";
+export const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
 export const DEFAULT_GEMINI_TIMEOUT_MS = 120_000;
+export const GEMINI_CHAT_MAX_TOKENS = 2_048;
 const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
 const BLOCKED_FINISH_REASONS = new Set(["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"]);
 
@@ -79,7 +88,6 @@ export function createGeminiClient(config: GeminiConfig, options: GeminiClientOp
 
   return {
     async complete(request: LlmRequest): Promise<LlmResponse> {
-      const url = `${ENDPOINT}/${encodeURIComponent(config.model)}:generateContent`;
       const body = {
         systemInstruction: { parts: [{ text: request.system }] },
         contents: [{ role: "user", parts: [{ text: request.user }] }],
@@ -91,76 +99,122 @@ export function createGeminiClient(config: GeminiConfig, options: GeminiClientOp
           thinkingConfig: { thinkingLevel: config.thinkingLevel },
         },
       };
-
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), config.timeoutMs);
-      try {
-        let response: Response;
-        try {
-          response = await fetchImpl(url, {
-            method: "POST",
-            headers: { "x-goog-api-key": config.apiKey, "Content-Type": "application/json" },
-            body: JSON.stringify(body),
-            signal: controller.signal,
-          });
-        } catch (error) {
-          const timedOut = error instanceof Error && error.name === "AbortError";
-          throw new LlmError(
-            timedOut ? `Gemini request timed out after ${config.timeoutMs} ms` : `Gemini network error: ${redact(describe(error), config.apiKey)}`,
-            true
-          );
-        }
-
-        if (!response.ok) {
-          const { message, retryDelayMs } = await errorDetail(response, config.apiKey);
-          const retryable = response.status === 408 || response.status === 429 || response.status >= 500;
-          const headerDelay = parseRetryAfterHeader(response.headers.get("retry-after"));
-          throw new LlmError(
-            `Gemini returned HTTP ${response.status}${message ? `: ${message}` : ""}`,
-            retryable,
-            response.status,
-            headerDelay ?? retryDelayMs
-          );
-        }
-
-        let data: GeminiResponse;
-        try {
-          data = (await response.json()) as GeminiResponse;
-        } catch {
-          throw new LlmError("Gemini returned a body that is not JSON", true, response.status);
-        }
-
-        if (data.promptFeedback?.blockReason) {
-          throw new LlmError(`Gemini blocked the prompt: ${data.promptFeedback.blockReason}`, false);
-        }
-        const candidate = data.candidates?.[0];
-        if (candidate?.finishReason && BLOCKED_FINISH_REASONS.has(candidate.finishReason)) {
-          throw new LlmError(`Gemini stopped the response: ${candidate.finishReason}`, false);
-        }
-        const text = (candidate?.content?.parts ?? [])
-          .filter((part) => !part.thought)
-          .map((part) => part.text ?? "")
-          .join("");
-        const usage = data.usageMetadata;
-        return {
-          content: text,
-          model: data.modelVersion ?? config.model,
-          finishReason: candidate?.finishReason,
-          usage: usage
-            ? {
-                promptTokens: usage.promptTokenCount,
-                outputTokens: usage.candidatesTokenCount,
-                thinkingTokens: usage.thoughtsTokenCount,
-                cachedTokens: usage.cachedContentTokenCount ?? 0,
-                totalTokens: usage.totalTokenCount,
-              }
-            : undefined,
-        };
-      } finally {
-        clearTimeout(timer);
-      }
+      return postGenerateContent(config, fetchImpl, body);
     },
   };
+}
+
+/**
+ * Plain-text conversation client for Gemini: takes full chat message history
+ * and returns a single assistant reply (no JSON mode, no response schema).
+ */
+export function createGeminiChat(config: GeminiConfig, options: GeminiClientOptions = {}): ChatClient {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const temperature = options.temperature ?? 0.8;
+  const maxOutputTokens = options.maxOutputTokens ?? GEMINI_CHAT_MAX_TOKENS;
+
+  return {
+    async chat(messages: ChatMessage[]): Promise<LlmResponse> {
+      const systemParts = messages
+        .filter((m) => m.role === "system")
+        .map((m) => m.content)
+        .filter((text) => text.length > 0);
+      const contents = messages
+        .filter((m) => m.role !== "system")
+        .map((m) => ({
+          role: m.role === "assistant" ? "model" : "user",
+          parts: [{ text: m.content }],
+        }));
+
+      const body: Record<string, unknown> = {
+        ...(systemParts.length > 0
+          ? { systemInstruction: { parts: [{ text: systemParts.join("\n\n") }] } }
+          : {}),
+        contents,
+        generationConfig: {
+          temperature,
+          maxOutputTokens,
+          thinkingConfig: { thinkingLevel: config.thinkingLevel },
+        },
+      };
+      return postGenerateContent(config, fetchImpl, body);
+    },
+  };
+}
+
+async function postGenerateContent(
+  config: GeminiConfig,
+  fetchImpl: typeof fetch,
+  body: Record<string, unknown>
+): Promise<LlmResponse> {
+  const url = `${ENDPOINT}/${encodeURIComponent(config.model)}:generateContent`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), config.timeoutMs);
+  try {
+    let response: Response;
+    try {
+      response = await fetchImpl(url, {
+        method: "POST",
+        headers: { "x-goog-api-key": config.apiKey, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+    } catch (error) {
+      const timedOut = error instanceof Error && error.name === "AbortError";
+      throw new LlmError(
+        timedOut ? `Gemini request timed out after ${config.timeoutMs} ms` : `Gemini network error: ${redact(describe(error), config.apiKey)}`,
+        true
+      );
+    }
+
+    if (!response.ok) {
+      const { message, retryDelayMs } = await errorDetail(response, config.apiKey);
+      const retryable = response.status === 408 || response.status === 429 || response.status >= 500;
+      const headerDelay = parseRetryAfterHeader(response.headers.get("retry-after"));
+      throw new LlmError(
+        `Gemini returned HTTP ${response.status}${message ? `: ${message}` : ""}`,
+        retryable,
+        response.status,
+        headerDelay ?? retryDelayMs
+      );
+    }
+
+    let data: GeminiResponse;
+    try {
+      data = (await response.json()) as GeminiResponse;
+    } catch {
+      throw new LlmError("Gemini returned a body that is not JSON", true, response.status);
+    }
+
+    if (data.promptFeedback?.blockReason) {
+      throw new LlmError(`Gemini blocked the prompt: ${data.promptFeedback.blockReason}`, false);
+    }
+    const candidate = data.candidates?.[0];
+    if (candidate?.finishReason && BLOCKED_FINISH_REASONS.has(candidate.finishReason)) {
+      throw new LlmError(`Gemini stopped the response: ${candidate.finishReason}`, false);
+    }
+    const text = (candidate?.content?.parts ?? [])
+      .filter((part) => !part.thought)
+      .map((part) => part.text ?? "")
+      .join("");
+    const usage = data.usageMetadata;
+    return {
+      content: text,
+      model: data.modelVersion ?? config.model,
+      finishReason: candidate?.finishReason,
+      usage: usage
+        ? {
+            promptTokens: usage.promptTokenCount,
+            outputTokens: usage.candidatesTokenCount,
+            thinkingTokens: usage.thoughtsTokenCount,
+            cachedTokens: usage.cachedContentTokenCount ?? 0,
+            totalTokens: usage.totalTokenCount,
+          }
+        : undefined,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 interface GeminiResponse {

@@ -299,9 +299,7 @@ describe("Gender-aware, finding-directed coach hints", () => {
   });
 
   test("POST /api/voice/coach-hint returns gender-aware finding-directed hints and wrap-up without dead-end topics", async () => {
-    const prevDeepSeek = process.env.DEEPSEEK_API_KEY;
     const prevGemini = process.env.GEMINI_API_KEY;
-    delete process.env.DEEPSEEK_API_KEY;
     delete process.env.GEMINI_API_KEY;
 
     try {
@@ -357,8 +355,67 @@ describe("Gender-aware, finding-directed coach hints", () => {
       assert.match(data2.hint, /\bthe parent\b/i);
       assert.doesNotMatch(data2.hint, /family history/i);
     } finally {
-      if (prevDeepSeek !== undefined) process.env.DEEPSEEK_API_KEY = prevDeepSeek;
       if (prevGemini !== undefined) process.env.GEMINI_API_KEY = prevGemini;
+    }
+  });
+
+  test("POST /api/voice/coach-hint uses Gemini gemini-3.5-flash-lite when GEMINI_API_KEY is configured", async () => {
+    const prevGemini = process.env.GEMINI_API_KEY;
+    const prevFetch = globalThis.fetch;
+    process.env.GEMINI_API_KEY = "AIza-test-coach-key";
+
+    let seenUrl = "";
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      seenUrl = String(input);
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      hint: "Have you asked her whether the pain radiates to her jaw or left arm?",
+                      targetTopic: "Radiation & Red-Flag Symptoms",
+                    }),
+                  },
+                ],
+              },
+              finishReason: "STOP",
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }) as typeof fetch;
+
+    try {
+      const req = new Request("http://localhost/api/voice/coach-hint", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          transcript: [{ speaker: "student", text: "What brings you in today?" }],
+          patientSex: "female",
+          patientName: "Elena Weber",
+          revealedFactIds: [],
+          facts: CASE_FACTS_NO_FAMILY_HISTORY,
+        }),
+      });
+      const res = await coachHintPost(req);
+      assert.equal(res.status, 200);
+      const data = (await res.json()) as {
+        hint: string;
+        targetTopic: string;
+        model: string;
+      };
+      assert.ok(seenUrl.includes("/models/gemini-3.5-flash-lite:generateContent"));
+      assert.equal(data.model, "gemini-3.5-flash-lite");
+      assert.equal(data.targetTopic, "Radiation & Red-Flag Symptoms");
+      assert.match(data.hint, /radiates/i);
+    } finally {
+      globalThis.fetch = prevFetch;
+      if (prevGemini !== undefined) process.env.GEMINI_API_KEY = prevGemini;
+      else delete process.env.GEMINI_API_KEY;
     }
   });
 });

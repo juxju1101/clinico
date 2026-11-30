@@ -227,9 +227,7 @@ describe("Voice coach-hint pronoun & zero-dead-end hardening", () => {
   });
 
   test("POST /api/voice/coach-hint normalizes empty patientSex='' to doc.profile.sex and returns wrap-up when 0 unrevealed facts remain", async () => {
-    const prevDeepSeek = process.env.DEEPSEEK_API_KEY;
     const prevGemini = process.env.GEMINI_API_KEY;
-    delete process.env.DEEPSEEK_API_KEY;
     delete process.env.GEMINI_API_KEY;
 
     try {
@@ -291,7 +289,6 @@ describe("Voice coach-hint pronoun & zero-dead-end hardening", () => {
         0
       );
     } finally {
-      if (prevDeepSeek !== undefined) process.env.DEEPSEEK_API_KEY = prevDeepSeek;
       if (prevGemini !== undefined) process.env.GEMINI_API_KEY = prevGemini;
     }
   });

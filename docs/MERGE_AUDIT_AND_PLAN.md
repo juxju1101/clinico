@@ -160,7 +160,7 @@ Once `feat/voice-avatar-v2` (and `patient-engine`) land, create `docs/README.md`
 - [voice-avatar.md](./voice-avatar.md) — Voice catalog pairing & avatar asset matrix
 - [patient-case-schema.md](./patient-case-schema.md) — `PatientCaseV1` JSON schema & validation rules
 - [patient-generation.md](./patient-generation.md) — Dynamic case generation pipeline & CLI
-- [llm-architecture.md](./llm-architecture.md) — DeepSeek / Gemini text LLM provider layer
+- [llm-architecture.md](./llm-architecture.md) - Gemini text LLM provider layer
 
 ## Audit & Merge History
 - [MERGE_AUDIT_AND_PLAN.md](./MERGE_AUDIT_AND_PLAN.md) — Pre-merge branch audit, conflict matrix, and integration plan

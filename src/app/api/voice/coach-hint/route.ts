@@ -1,4 +1,3 @@
-import { GoogleGenAI } from "@google/genai";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -23,14 +22,23 @@ import {
 } from "@/lib/patient-engine-server";
 import { parseSharedToken, toSharedCaseKey } from "@/lib/shared-patients";
 import { getSharedPatientByToken } from "@/lib/shared-patients-server";
-import { createDeepSeekChat, readDeepSeekConfig } from "@/modules/llm/deepseek";
+import { createGeminiClient, readGeminiConfig } from "@/modules/llm/gemini";
 import { DEFAULT_CLINICAL_CATEGORIES } from "@/modules/session/adapters";
 
 export const maxDuration = 30;
 
 const COACH_HINT_TIMEOUT_MS = 3500;
 const COACH_HINT_MAX_TOKENS = 250;
-const GEMINI_FALLBACK_MODEL = "gemini-2.5-flash";
+const COACH_HINT_MODEL = "gemini-3.5-flash-lite";
+
+const COACH_HINT_RESPONSE_SCHEMA: Record<string, unknown> = {
+  type: "object",
+  required: ["hint", "targetTopic"],
+  properties: {
+    hint: { type: "string" },
+    targetTopic: { type: "string" },
+  },
+};
 
 const CoachHintFactSchema = z.object({
   id: z.string().min(1),
@@ -164,44 +172,28 @@ async function generateHintWithLlm(prompt: string): Promise<{
   rawText: string;
   model: string;
 }> {
-  const deepseekKey = process.env.DEEPSEEK_API_KEY?.trim();
-  if (deepseekKey) {
-    const config = readDeepSeekConfig({
-      ...process.env,
-      DEEPSEEK_THINKING: "none",
-      DEEPSEEK_TIMEOUT_MS: String(COACH_HINT_TIMEOUT_MS),
-    });
-    const chat = createDeepSeekChat(config, {
-      temperature: 0.3,
-      maxOutputTokens: COACH_HINT_MAX_TOKENS,
-    });
-    const res = await chat.chat([
-      { role: "system", content: COACH_SYSTEM_INSTRUCTION },
-      { role: "user", content: prompt },
-    ]);
-    return { rawText: res.content.trim(), model: config.model };
-  }
-
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
-  if (geminiKey) {
-    const model = GEMINI_FALLBACK_MODEL;
-    const ai = new GoogleGenAI({ apiKey: geminiKey });
-    const response = await ai.models.generateContent({
-      model,
-      contents: prompt,
-      config: {
-        systemInstruction: COACH_SYSTEM_INSTRUCTION,
-        temperature: 0.3,
-        maxOutputTokens: COACH_HINT_MAX_TOKENS,
-        responseMimeType: "application/json",
-        thinkingConfig: { thinkingBudget: 0 },
-        abortSignal: AbortSignal.timeout(COACH_HINT_TIMEOUT_MS),
-      },
-    });
-    return { rawText: response.text?.trim() ?? "", model };
+  if (!geminiKey) {
+    throw new Error("GEMINI_API_KEY is not configured for coach hint");
   }
 
-  throw new Error("No LLM API key configured for coach hint");
+  const config = readGeminiConfig({
+    ...process.env,
+    GEMINI_MODEL: COACH_HINT_MODEL,
+    GEMINI_THINKING_LEVEL: "minimal",
+    GEMINI_TIMEOUT_MS: String(COACH_HINT_TIMEOUT_MS),
+  });
+  const client = createGeminiClient(config, {
+    temperature: 0.3,
+    maxOutputTokens: COACH_HINT_MAX_TOKENS,
+  });
+  const res = await client.complete({
+    schemaName: "coach_hint_result",
+    system: COACH_SYSTEM_INSTRUCTION,
+    user: prompt,
+    jsonSchema: COACH_HINT_RESPONSE_SCHEMA,
+  });
+  return { rawText: res.content.trim(), model: config.model };
 }
 
 export async function POST(request: Request) {

@@ -4,7 +4,6 @@ import {
   type DiscoveryFactCandidate,
 } from "@/lib/fact-discovery";
 import { createGeminiClient } from "@/modules/llm/gemini";
-import { createDeepSeekClient } from "@/modules/llm/deepseek";
 import type { LlmRequest } from "@/modules/llm/types";
 import type { DeepReadonly, PatientCaseV1 } from "@/modules/patient-case/types";
 import type { LoadedProductionCase } from "@/lib/patient-engine-server";
@@ -13,7 +12,6 @@ import type { FactItem } from "@/types/patient";
 export const EVALUATOR_MODELS = [
   "gemini-3.5-flash-lite",
   "gemini-3.8-flash",
-  "deepseek-flash",
   "heuristic-fallback",
 ] as const;
 
@@ -194,7 +192,7 @@ export interface SessionEvaluationInput {
 
 export interface ModelInvocationSpec {
   id: Exclude<EvaluatorModel, "heuristic-fallback">;
-  provider: "gemini" | "deepseek";
+  provider: "gemini";
   model: string;
   thinking: "none" | "low";
   request: LlmRequest;
@@ -202,7 +200,7 @@ export interface ModelInvocationSpec {
 }
 
 export interface EvaluateSessionOptions {
-  /** Injectable model runner for deterministic testing of the 4-tier cascade. */
+  /** Injectable model runner for deterministic testing of the 3-tier cascade. */
   callModel?: (spec: ModelInvocationSpec) => Promise<string>;
   /** Per-tier timeout in milliseconds (default 15_000). */
   timeoutMs?: number;
@@ -216,7 +214,7 @@ export interface EvaluateSessionOptions {
 
 export const EVALUATION_MODEL_TIERS: readonly {
   id: Exclude<EvaluatorModel, "heuristic-fallback">;
-  provider: "gemini" | "deepseek";
+  provider: "gemini";
   model: string;
   thinking: "none" | "low";
 }[] = [
@@ -231,12 +229,6 @@ export const EVALUATION_MODEL_TIERS: readonly {
     provider: "gemini",
     model: "gemini-3.8-flash",
     thinking: "low",
-  },
-  {
-    id: "deepseek-flash",
-    provider: "deepseek",
-    model: "deepseek-flash",
-    thinking: "none",
   },
 ] as const;
 
@@ -1998,34 +1990,16 @@ async function defaultCallModel(
   env: Record<string, string | undefined>,
   fetchImpl?: typeof fetch
 ): Promise<string> {
-  if (spec.provider === "gemini") {
-    const apiKey = env.GEMINI_API_KEY?.trim();
-    if (!apiKey) {
-      throw new Error("GEMINI_API_KEY is not configured");
-    }
-    const client = createGeminiClient(
-      {
-        apiKey,
-        model: spec.model,
-        timeoutMs: spec.timeoutMs,
-        thinkingLevel: spec.thinking === "none" ? "minimal" : spec.thinking,
-      },
-      { temperature: 0.2, maxOutputTokens: 4_096, fetchImpl }
-    );
-    const response = await client.complete(spec.request);
-    return response.content;
-  }
-
-  const apiKey = env.DEEPSEEK_API_KEY?.trim();
+  const apiKey = env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
-    throw new Error("DEEPSEEK_API_KEY is not configured");
+    throw new Error("GEMINI_API_KEY is not configured");
   }
-  const client = createDeepSeekClient(
+  const client = createGeminiClient(
     {
       apiKey,
       model: spec.model,
       timeoutMs: spec.timeoutMs,
-      thinking: "none",
+      thinkingLevel: spec.thinking === "none" ? "minimal" : spec.thinking,
     },
     { temperature: 0.2, maxOutputTokens: 4_096, fetchImpl }
   );
@@ -2054,11 +2028,10 @@ async function runWithTimeout<T>(
 }
 
 /**
- * Evaluates a completed consultation session using the exact 4-tier cascade:
+ * Evaluates a completed consultation session using the 3-tier cascade:
  * 1. gemini-3.5-flash-lite
  * 2. gemini-3.8-flash
- * 3. deepseek-flash (thinking: "none")
- * 4. heuristic-fallback (deterministic semantic rubric)
+ * 3. heuristic-fallback (deterministic semantic rubric)
  */
 export async function evaluateConsultationSession(
   input: SessionEvaluationInput,

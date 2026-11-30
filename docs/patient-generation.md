@@ -125,7 +125,7 @@ npm test
 npm run generate:case
 ```
 
-The CLI reads `GEMINI_API_KEY`, and optionally `GEMINI_MODEL` (default `gemini-3.5-flash`) and `GEMINI_TIMEOUT_MS`, from `.env`. It prints only whether the key is set, never its value. Preview and saved-case checks work without a key.
+The CLI reads `GEMINI_API_KEY`, and optionally `GEMINI_MODEL` (default `gemini-3.8-flash`) and `GEMINI_TIMEOUT_MS`, from `.env`. It prints only whether the key is set, never its value. Preview and saved-case checks work without a key.
 
 Main menu:
 
@@ -156,7 +156,7 @@ Saved files:
 ## 9. Limitations and open decisions
 
 - **Not tested against the live model.** Automated tests use a mocked model and a fake `fetch`. The structured-output schema is the B1 schema, sent with `strict: false`. Check on the first live run that the model accepts it.
-- **Model quality and cost.** The default is `gemini-3.5-flash`, a balance of quality and cost that supports JSON output. For harder cases, set `GEMINI_MODEL` to a stronger model and compare the reports.
+- **Model quality and cost.** The default is `gemini-3.8-flash`, a Flash model with structured JSON output support. For lighter or faster runs, set `GEMINI_MODEL=gemini-3.5-flash-lite` and compare the reports.
 - **Text checks are lexical.** Behaviour, condition, symptom and objective matching uses words, not meaning. A correct but differently worded case can fail, and a wrong case that uses the right words can pass. Mentors judge medical content.
 - **Difficulty is structural.** The score measures how a case is built, not how hard it is to talk to in practice. B3 may need its own measures.
 - **Additional instructions are not checked.** They reach the model only.
@@ -329,9 +329,9 @@ There must also be at least one relevant negative (`finding: "absent"`).
 
 ---
 
-## 16. Provider: DeepSeek by default
+## 16. Provider: Gemini
 
-B2 uses `createLlmFromEnv`, so the provider follows `LLM_PROVIDER` (default `deepseek`, model `deepseek-flash`, thinking `none`). Gemini still works with `LLM_PROVIDER=gemini`. DeepSeek has JSON mode but no schema enforcement, so the compact schema is appended to the system message. Everything after the model call is unchanged: repairs, the B1 validator, history completeness, preference checks and the retry limit. See `docs/llm-architecture.md`.
+B2 uses `createLlmFromEnv`, which runs on Gemini (default model `gemini-3.8-flash`, thinking `low`). Gemini receives the converted JSON schema directly via `responseSchema`. Everything after the model call is unchanged: repairs, the B1 validator, history completeness, preference checks and the retry limit. See `docs/llm-architecture.md`.
 
 ---
 

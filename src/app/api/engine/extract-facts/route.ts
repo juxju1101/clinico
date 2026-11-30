@@ -21,12 +21,12 @@ import {
 } from "@/lib/patient-engine-server";
 import { parseSharedToken, toSharedCaseKey } from "@/lib/shared-patients";
 import { getSharedPatientByToken } from "@/lib/shared-patients-server";
-import { createDeepSeekClient, readDeepSeekConfig } from "@/modules/llm/deepseek";
 import { createGeminiClient, readGeminiConfig } from "@/modules/llm/gemini";
 
 export const maxDuration = 30;
 
 const EXTRACT_TIMEOUT_MS = 5_000;
+const EXTRACT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 
 const TranscriptTurnSchema = z.object({
   speaker: z.enum(["student", "patient", "system"]),
@@ -187,41 +187,16 @@ async function runExtractionCascade(
   systemPrompt: string,
   userPrompt: string
 ): Promise<z.infer<typeof LlmExtractionOutputSchema> | null> {
-  const preferred = process.env.LLM_PROVIDER?.trim().toLowerCase();
-  const order: Array<"deepseek" | "gemini" | "openai"> =
-    preferred === "gemini"
-      ? ["gemini", "deepseek", "openai"]
-      : ["deepseek", "gemini", "openai"];
+  const order: Array<"gemini" | "openai"> = ["gemini", "openai"];
 
   for (const provider of order) {
     try {
-      if (provider === "deepseek") {
-        const key = process.env.DEEPSEEK_API_KEY?.trim();
-        if (!key) continue;
-        const config = readDeepSeekConfig({
-          ...process.env,
-          DEEPSEEK_THINKING: "none",
-          DEEPSEEK_TIMEOUT_MS: String(EXTRACT_TIMEOUT_MS),
-        });
-        const client = createDeepSeekClient(config, {
-          temperature: 0.1,
-          maxOutputTokens: 1_500,
-        });
-        const res = await client.complete({
-          schemaName: "fact_extraction_result",
-          system: systemPrompt,
-          user: userPrompt,
-          jsonSchema: FACT_EXTRACTION_LLM_SCHEMA,
-        });
-        const parsed = LlmExtractionOutputSchema.safeParse(
-          JSON.parse(stripJsonFences(res.content))
-        );
-        if (parsed.success) return parsed.data;
-      } else if (provider === "gemini") {
+      if (provider === "gemini") {
         const key = process.env.GEMINI_API_KEY?.trim();
         if (!key) continue;
         const config = readGeminiConfig({
           ...process.env,
+          GEMINI_MODEL: process.env.GEMINI_MODEL?.trim() || EXTRACT_GEMINI_MODEL,
           GEMINI_THINKING_LEVEL: "minimal",
           GEMINI_TIMEOUT_MS: String(EXTRACT_TIMEOUT_MS),
         });

@@ -31,7 +31,7 @@ Clinico turns clinical interviewing into an on-demand simulation:
 - **Frontend:** Next.js 16 (`16.4.6`), React 19, Tailwind CSS 4.
 - **3D Avatar:** Three.js (`0.186.1`) and `@met4citizen/talkinghead` rendering GLB avatars with dynamic age/appearance variants, idle motion, mood crossfades, and 3-band spectral plus phoneme-cue lip-sync.
 - **Real-Time Voice:** `@google/genai` (Gemini Live, default `gemini-3.8-live`) and `@openai/agents` (OpenAI Realtime over WebRTC, `gpt-realtime-2.1`) behind a failover controller (`FailoverVoiceController`) that preserves up to 20 turns of conversation history if a provider drops.
-- **Case Generation and Evaluation:** DeepSeek and Gemini models, validated with AJV JSON schemas and Zod.
+- **Case Generation and Evaluation:** Gemini models (`gemini-3.8-flash` and `gemini-3.5-flash-lite`), validated with AJV JSON schemas and Zod.
 - **Database:** PostgreSQL (Neon serverless driver) with Drizzle ORM (`src/db/schema.ts`).
 
 The core design principle is keeping ground truth separate from what the patient model sees. The conversation prompt builder (`src/modules/patient-agent/conversation-prompt.ts`) compiles each case into a first-person prompt using only lay phrasing, stripping out the ground-truth diagnosis, clinical assessment, and red-flag labels so the patient cannot accidentally leak them.
@@ -49,7 +49,7 @@ Clinico is organized into focused modules under `src/`:
   - `/share/[token]` - Clean entry point for shared patient cases.
 - **Voice engine (`src/modules/voice/`):** Manages microphone capture (16 kHz Int16 PCM), playback (24 kHz PCM), ambient noise calibration, echo guard, provider failover (`geminiAdapter.ts`, `openaiAdapter.ts`), ASR transcript filtering (`transcriptFilter.ts`), and output sanitization (`outputSanitizer.ts`).
 - **Patient generation (`src/modules/patient-generation/`):** Generates structured `PatientCaseV1` JSON payloads with up to 3 attempts, repairing nulls/unknown keys, checking history completeness across 8 areas, and issuing targeted patch repairs when needed.
-- **Fact discovery and evaluation (`src/lib/fact-discovery.ts`, `src/lib/session-evaluation.ts`):** Pairs clinician questions with patient replies to unlock discovered facts in real time. At wrap-up, a 4-tier evaluation cascade (`gemini-3.5-flash-lite`, `gemini-3.8-flash`, `deepseek-flash`, and a deterministic heuristic fallback) scores the session with anti-hallucination guards.
+- **Fact discovery and evaluation (`src/lib/fact-discovery.ts`, `src/lib/session-evaluation.ts`):** Pairs clinician questions with patient replies to unlock discovered facts in real time. At wrap-up, a 3-tier evaluation cascade (`gemini-3.5-flash-lite`, `gemini-3.8-flash`, and a deterministic heuristic fallback) scores the session with anti-hallucination guards.
 - **Persistence (`src/db/schema.ts`):** Six PostgreSQL tables (`cases`, `sessions`, `users`, `auth_sessions`, `consultation_sessions`, `shared_patients`) accessed through Next.js API routes under `src/app/api/`.
 
 ## How to Run It Yourself
@@ -58,7 +58,7 @@ Clinico is organized into focused modules under `src/`:
 
 - Node.js 20+ and npm
 - A PostgreSQL database (such as Neon)
-- API keys for at least one voice/LLM provider (`GEMINI_API_KEY`, `OPENAI_API_KEY`, and/or `DEEPSEEK_API_KEY`)
+- API keys for at least one voice/LLM provider (`GEMINI_API_KEY` and/or `OPENAI_API_KEY`)
 
 ### Setup
 
@@ -78,9 +78,9 @@ Key environment variables in `.env.example`:
 
 - `DATABASE_URL` - PostgreSQL connection string.
 - `VOICE_PROVIDER` - Voice backend selection (`auto`, `gemini`, or `openai`).
-- `GEMINI_API_KEY` - Required for Gemini Live voice and Gemini evaluation/generation.
-- `OPENAI_API_KEY` - Required for OpenAI Realtime voice fallback.
-- `LLM_PROVIDER` and `DEEPSEEK_API_KEY` - Configures the text LLM used for patient generation and chat fallback.
+- `GEMINI_API_KEY` - Required for Gemini Live voice, patient case generation (`gemini-3.8-flash`), fact extraction, coach hints, and session evaluation (`gemini-3.5-flash-lite` / `gemini-3.8-flash`).
+- `OPENAI_API_KEY` - Required for OpenAI Realtime voice fallback and text chat/extraction fallback.
+- `GEMINI_MODEL` - Optional override for the default Gemini text model (`gemini-3.8-flash`).
 - `NEXT_PUBLIC_APP_URL` - Public base URL used for share links (defaults to `http://localhost:3000`).
 
 3. Push the Drizzle schema to your PostgreSQL database:

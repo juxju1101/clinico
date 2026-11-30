@@ -1,7 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- tests inspect raw provider payloads */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { createGeminiClient, type GeminiConfig, parseRetryAfterHeader, parseSeconds } from "../../src/modules/llm/gemini";
+import {
+  createGeminiChat,
+  createGeminiClient,
+  type GeminiConfig,
+  parseRetryAfterHeader,
+  parseSeconds,
+} from "../../src/modules/llm/gemini";
 import { LlmError } from "../../src/modules/llm/types";
 import { patientCaseResponseSchema } from "../../src/modules/patient-generation/response-schema";
 
@@ -237,5 +243,47 @@ describe("retry hints", () => {
     assert.equal(parseSeconds("3s"), 3000);
     assert.equal(parseSeconds("0.5s"), 500);
     assert.equal(parseSeconds("soon"), undefined);
+  });
+});
+
+describe("Gemini plain-text chat", () => {
+  test("maps system and conversation turns without JSON mode or responseSchema", async () => {
+    let body: any;
+    const chat = createGeminiChat(config, {
+      fetchImpl: async (_u, init) => {
+        body = JSON.parse(String(init?.body));
+        return ok("Hello, I've had this cough for a week.", {
+          usageMetadata: { promptTokenCount: 900, candidatesTokenCount: 12, cachedContentTokenCount: 400 },
+        });
+      },
+    });
+    const reply = await chat.chat([
+      { role: "system", content: "You are a patient." },
+      { role: "user", content: "Hi, what brings you in?" },
+      { role: "assistant", content: "I have a cough." },
+      { role: "user", content: "How long?" },
+    ]);
+
+    assert.deepEqual(body.systemInstruction.parts, [{ text: "You are a patient." }]);
+    assert.deepEqual(body.contents, [
+      { role: "user", parts: [{ text: "Hi, what brings you in?" }] },
+      { role: "model", parts: [{ text: "I have a cough." }] },
+      { role: "user", parts: [{ text: "How long?" }] },
+    ]);
+    assert.equal(body.generationConfig.responseMimeType, undefined);
+    assert.equal(body.generationConfig.responseSchema, undefined);
+    assert.equal(body.generationConfig.maxOutputTokens, 2048);
+    assert.equal(reply.content, "Hello, I've had this cough for a week.");
+    assert.equal(reply.usage?.cachedTokens, 400);
+  });
+
+  test("redacts API keys and classifies fatal HTTP errors in chat mode", async () => {
+    const chat = createGeminiChat(config, {
+      fetchImpl: async () => fail(401, { error: { message: `bad key ${KEY}` } }),
+    });
+    await assert.rejects(
+      chat.chat([{ role: "user", content: "hi" }]),
+      (e: unknown) => e instanceof LlmError && !e.retryable && !e.message.includes(KEY)
+    );
   });
 });
