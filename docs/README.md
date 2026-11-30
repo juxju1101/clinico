@@ -22,7 +22,7 @@ Fast lookup for pitch prep, architecture diagrams, frontend/patient-engine integ
 - `docs/voice-avatar.md` — Voice catalog pairing (`Kore↔alloy`, etc.) & avatar asset matrix
 - `docs/patient-case-schema.md` — `PatientCaseV1` JSON schema & validation rules
 - `docs/patient-generation.md` — Dynamic case generation pipeline & CLI
-- `docs/llm-architecture.md` — DeepSeek / Gemini text LLM provider layer
+- `docs/llm-architecture.md` - Gemini text LLM provider layer
 
 ## Audit & Integration History
 - [MERGE_AUDIT_AND_PLAN.md](./MERGE_AUDIT_AND_PLAN.md) — Pre-merge branch audit, conflict matrix, and `feat/voice-avatar-v2` integration plan

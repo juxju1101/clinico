@@ -1,6 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_GEMINI_MODEL, describeGeminiConfig, readGeminiConfig } from "../../src/modules/llm/gemini";
+import { createLlmFromEnv, readLlmProvider } from "../../src/modules/llm/provider";
 import { LlmConfigError } from "../../src/modules/llm/types";
 
 describe("Gemini configuration", () => {
@@ -45,5 +46,18 @@ describe("Gemini configuration", () => {
     const text = describeGeminiConfig(readGeminiConfig({ GEMINI_API_KEY: "AIza-secret", GEMINI_THINKING_LEVEL: "medium" }));
     assert.ok(text.includes("thinking medium"));
     assert.ok(!text.includes("AIza-secret"));
+  });
+
+  test("the text LLM provider defaults to Gemini and rejects unsupported providers", () => {
+    assert.equal(readLlmProvider({}), "gemini");
+    assert.equal(readLlmProvider({ LLM_PROVIDER: "gemini" }), "gemini");
+    assert.throws(() => readLlmProvider({ LLM_PROVIDER: "openai" }), LlmConfigError, "OpenAI is reserved for voice/fallback");
+    const configured = createLlmFromEnv({ GEMINI_API_KEY: "g" });
+    assert.equal(configured.provider, "gemini");
+    assert.equal(configured.model, DEFAULT_GEMINI_MODEL);
+    assert.throws(
+      () => createLlmFromEnv({}),
+      (e: unknown) => e instanceof LlmConfigError && e.message.includes("GEMINI_API_KEY")
+    );
   });
 });

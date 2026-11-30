@@ -423,10 +423,8 @@ describe("In-session fact discovery tightening", () => {
   });
 
   test("POST /api/engine/extract-facts accepts fallback facts, skips turn-0 greetings, and avoids false positives", async () => {
-    const prevDeepSeek = process.env.DEEPSEEK_API_KEY;
     const prevGemini = process.env.GEMINI_API_KEY;
     const prevOpenAi = process.env.OPENAI_API_KEY;
-    delete process.env.DEEPSEEK_API_KEY;
     delete process.env.GEMINI_API_KEY;
     delete process.env.OPENAI_API_KEY;
 
@@ -466,7 +464,6 @@ describe("In-session fact discovery tightening", () => {
       );
       assert.deepEqual(data.allRevealedFactIds, ["f-ibuprofen"]);
     } finally {
-      if (prevDeepSeek !== undefined) process.env.DEEPSEEK_API_KEY = prevDeepSeek;
       if (prevGemini !== undefined) process.env.GEMINI_API_KEY = prevGemini;
       if (prevOpenAi !== undefined) process.env.OPENAI_API_KEY = prevOpenAi;
     }
@@ -684,13 +681,11 @@ describe("In-session fact discovery tightening", () => {
   });
 
   test("semantic LLM extractions accept lay phrasing and paraphrases without keyword blocking while keeping unasked facts locked", async () => {
-    const prevDeepSeek = process.env.DEEPSEEK_API_KEY;
     const prevGemini = process.env.GEMINI_API_KEY;
     const prevOpenAi = process.env.OPENAI_API_KEY;
     const prevProvider = process.env.LLM_PROVIDER;
     const prevFetch = globalThis.fetch;
 
-    delete process.env.DEEPSEEK_API_KEY;
     delete process.env.GEMINI_API_KEY;
     delete process.env.LLM_PROVIDER;
     process.env.OPENAI_API_KEY = "test-openai-key";
@@ -861,11 +856,97 @@ describe("In-session fact discovery tightening", () => {
       );
     } finally {
       globalThis.fetch = prevFetch;
-      if (prevDeepSeek !== undefined) process.env.DEEPSEEK_API_KEY = prevDeepSeek;
       if (prevGemini !== undefined) process.env.GEMINI_API_KEY = prevGemini;
       if (prevOpenAi !== undefined) process.env.OPENAI_API_KEY = prevOpenAi;
       else delete process.env.OPENAI_API_KEY;
       if (prevProvider !== undefined) process.env.LLM_PROVIDER = prevProvider;
+    }
+  });
+
+  test("POST /api/engine/extract-facts tries Gemini primary first and falls back to OpenAI on Gemini error", async () => {
+    const prevGemini = process.env.GEMINI_API_KEY;
+    const prevGeminiModel = process.env.GEMINI_MODEL;
+    const prevOpenAi = process.env.OPENAI_API_KEY;
+    const prevFetch = globalThis.fetch;
+
+    process.env.GEMINI_API_KEY = "AIza-test-extract-key";
+    delete process.env.GEMINI_MODEL;
+    process.env.OPENAI_API_KEY = "sk-test-openai-fallback";
+
+    const calledUrls: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      calledUrls.push(url);
+      if (url.includes("generativelanguage.googleapis.com")) {
+        return new Response(
+          JSON.stringify({ error: { message: "temporary overload" } }),
+          { status: 503, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  newlyRevealedFacts: [
+                    {
+                      factId: "f-ibuprofen",
+                      evidenceQuote: "ibuprofen tablets every morning",
+                      confidence: 0.9,
+                    },
+                  ],
+                  isStuck: false,
+                  hint: null,
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }) as typeof fetch;
+
+    try {
+      const req = new Request("http://localhost/api/engine/extract-facts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          facts: SAMPLE_FACTS,
+          revealedFactIds: [],
+          transcript: [
+            {
+              speaker: "student",
+              text: "Are you taking any medications right now?",
+            },
+            {
+              speaker: "patient",
+              text: "I take ibuprofen tablets every morning for my knee.",
+            },
+          ],
+        }),
+      });
+      const res = await extractFactsPost(req);
+      assert.equal(res.status, 200);
+      const data = (await res.json()) as {
+        newlyRevealedFacts: Array<{ factId: string }>;
+      };
+      assert.equal(calledUrls.length, 2);
+      assert.ok(
+        calledUrls[0].includes("/models/gemini-3.5-flash-lite:generateContent")
+      );
+      assert.ok(calledUrls[1].includes("api.openai.com/v1/chat/completions"));
+      assert.deepEqual(
+        data.newlyRevealedFacts.map((f) => f.factId),
+        ["f-ibuprofen"]
+      );
+    } finally {
+      globalThis.fetch = prevFetch;
+      if (prevGemini !== undefined) process.env.GEMINI_API_KEY = prevGemini;
+      else delete process.env.GEMINI_API_KEY;
+      if (prevGeminiModel !== undefined) process.env.GEMINI_MODEL = prevGeminiModel;
+      if (prevOpenAi !== undefined) process.env.OPENAI_API_KEY = prevOpenAi;
+      else delete process.env.OPENAI_API_KEY;
     }
   });
 

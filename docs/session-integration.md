@@ -35,7 +35,7 @@ Steps 2–4 make no LLM call. Server code: `src/modules/patient-agent/case-libra
 
 ## Security and hidden information
 
-- `GEMINI_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY` stay on the server (token routes and the generate route); no `NEXT_PUBLIC_` key exists.
+- `GEMINI_API_KEY` and `OPENAI_API_KEY` stay on the server (token routes and the generate route); no `NEXT_PUBLIC_` key exists.
 - The harness routes return the payload, the presentation summary and compatibility notes, never the case file. Case labels show name, age, sex, interviewee, department and difficulty only.
 - **Client-side prompt exposure (by design of the realtime voice stack):** the browser opens the Gemini Live / OpenAI Realtime connection, so `payload.systemPrompt`, which contains all medical facts and disclosure rules, is in the browser and visible in dev tools and network traffic. `caseId` (`metadata.id`) can also describe the case. A student-facing build needs a server-side relay or provider-side prompt storage to hide them.
 - The dev routes are disabled when `NODE_ENV=production` unless `VIP_ENABLE_DEV_ROUTES=1`.
@@ -54,7 +54,7 @@ npm test && npx tsc --noEmit -p . && npx eslint && npm run build
 VIP_CASE_DIRS=tests/fixtures/patient-case/valid npm run dev
 ```
 
-Open http://localhost:3000/dev/session-harness (needs `GEMINI_API_KEY` and/or `OPENAI_API_KEY` for voice, `DEEPSEEK_API_KEY` or `LLM_PROVIDER=gemini` for generation, all in `.env`).
+Open http://localhost:3000/dev/session-harness (needs `GEMINI_API_KEY` for generation and voice, and optionally `OPENAI_API_KEY` for voice failover, all in `.env`).
 
 1. **Female adult, avatar:** select "Lena Hoffmann, 27 female", Load case, Start Session. Expect Zephyr/coral, the brunette avatar, emotion badge `calm`.
 2. **Male adult, audio-only:** load "Frank Miller, 58 male". Expect Charon/echo, the "Audio-only session" placeholder, never the woman's avatar.

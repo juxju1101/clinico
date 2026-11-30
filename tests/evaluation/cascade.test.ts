@@ -119,7 +119,7 @@ test("cascade falls back from gemini-3.5-flash-lite to gemini-3.8-flash on failu
   assert.equal(result.overallScore, 84);
 });
 
-test("cascade falls back through invalid JSON and timeout to deepseek-flash with thinking: none", async () => {
+test("cascade falls back through invalid JSON and timeout across Gemini tiers to heuristic-fallback", async () => {
   const specs: ModelInvocationSpec[] = [];
 
   const result = await evaluateConsultationSession(SAMPLE_INPUT, {
@@ -134,24 +134,18 @@ test("cascade falls back through invalid JSON and timeout to deepseek-flash with
         await new Promise((resolve) => setTimeout(resolve, 120));
         return makeValidLlmJson();
       }
-      if (spec.id === "deepseek-flash") {
-        return makeValidLlmJson({ overallScore: 83 });
-      }
       throw new Error("Unexpected tier");
     },
   });
 
   assert.deepEqual(
     specs.map((s) => s.id),
-    ["gemini-3.5-flash-lite", "gemini-3.8-flash", "deepseek-flash"]
+    ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
   );
-  const deepSeekSpec = specs[2];
-  assert.equal(deepSeekSpec.provider, "deepseek");
-  assert.equal(deepSeekSpec.model, "deepseek-flash");
-  assert.equal(deepSeekSpec.thinking, "none");
-
-  assert.equal(result.evaluatorModel, "deepseek-flash");
-  assert.equal(result.overallScore, 83);
+  assert.equal(specs[0].provider, "gemini");
+  assert.equal(specs[1].provider, "gemini");
+  assert.equal(result.evaluatorModel, "heuristic-fallback");
+  assert.ok(SessionEvaluationResultSchema.safeParse(result).success);
 });
 
 test("cascade falls back on low-confidence output across all LLM tiers to heuristic-fallback", async () => {
@@ -166,9 +160,6 @@ test("cascade falls back on low-confidence output across all LLM tiers to heuris
       if (spec.id === "gemini-3.8-flash") {
         return JSON.stringify({ overallScore: 999 }); // fails Zod
       }
-      if (spec.id === "deepseek-flash") {
-        return makeValidLlmJson({ summary: "Too short" }); // fails min length
-      }
       return "";
     },
   });
@@ -176,7 +167,6 @@ test("cascade falls back on low-confidence output across all LLM tiers to heuris
   assert.deepEqual(attempted, [
     "gemini-3.5-flash-lite",
     "gemini-3.8-flash",
-    "deepseek-flash",
   ]);
   assert.equal(result.evaluatorModel, "heuristic-fallback");
   assert.ok(SessionEvaluationResultSchema.safeParse(result).success);
