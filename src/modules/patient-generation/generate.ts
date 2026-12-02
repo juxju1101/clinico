@@ -11,7 +11,7 @@ import { checkHistoryCompleteness } from "./completeness";
 import { checkPreferences } from "./preferences";
 import { stampProvenance } from "./provenance";
 import { toStudentView, type StudentView } from "./projection";
-import { buildGenerationPrompt, GENERATION_PROMPT_VERSION } from "./prompt";
+import { buildCompactGenerationPrompt, buildGenerationPrompt, GENERATION_PROMPT_VERSION } from "./prompt";
 import { validateGenerationRequest, type GenerationRequest } from "./request";
 
 /**
@@ -79,6 +79,8 @@ export interface GenerationOptions {
   onAttempt?: (attempt: Attempt) => void;
   /** Called at each generation stage for live UI progress streaming. */
   onProgress?: (event: GenerationProgressEvent) => void;
+  /** Use the compact low-latency prompt for fast retry synthesis. */
+  compactPrompt?: boolean;
 }
 
 export type GenerationResult =
@@ -164,7 +166,9 @@ export async function generatePatientCase(
     );
     const prompt = activePatch
       ? buildPatchPrompt(activePatch.kind, activePatch.issues, activePatch.doc, activePatch.extraMissingAreas)
-      : buildGenerationPrompt(request, retry);
+      : options.compactPrompt
+        ? buildCompactGenerationPrompt(request, retry)
+        : buildGenerationPrompt(request, retry);
     const attemptStart = performance.now();
     const record = (outcome: AttemptOutcome, extra: Partial<Attempt> = {}) => {
       const attempt: Attempt = {

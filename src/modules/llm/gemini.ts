@@ -18,6 +18,7 @@ import { toGeminiSchema } from "./schema";
  */
 
 export const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
+export const FAST_GEMINI_MODEL = "gemini-3.5-flash-lite";
 export const DEFAULT_GEMINI_TIMEOUT_MS = 120_000;
 export const GEMINI_CHAT_MAX_TOKENS = 2_048;
 const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";

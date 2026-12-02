@@ -126,3 +126,49 @@ export function buildGenerationPrompt(
     version: GENERATION_PROMPT_VERSION,
   };
 }
+
+const COMPACT_SYSTEM_PROMPT = `Write one patient case as ultra-compact single-line JSON (target ~700-1000 tokens, no whitespace).
+- 8-9 facts covering all 8 areas (chief_complaint, onset/timing/severity, associated_symptom, past_medical_history, medication, allergy, family_history, social_history), >=1 absent finding.
+- Keep every description & layPhrasing.answer <=8 words, 1 topic tag, 2 differentials, 2 short objectives, omit optional fields.
+- studentBrief.priorHistory: 1-2 short items or [].
+- 1 personality (length 1, 1 brief reaction). Requested behaviours go in type/label.
+- profile.sex is never unspecified. Non-self interviewee needs age, sex, voice, and intervieweeKnowledge on every fact.
+- Requested values are mandatory. No real people/orgs.`;
+
+/**
+ * Compact prompt used for fast low-latency retries when the primary generation
+ * attempt times out or fails validation.
+ */
+export function buildCompactGenerationPrompt(
+  request: GenerationRequest,
+  retry?: RetryContext
+): GenerationPrompt {
+  const lines: string[] = [`Mode: ${request.mode}`];
+  if (request.department !== undefined) lines.push(`Department (required): ${request.department}`);
+  if (request.specialty) lines.push(`Specialty (required): ${request.specialty}`);
+  if (request.difficulty !== undefined) lines.push(`Difficulty (required): ${request.difficulty}/10`);
+  if (request.age !== undefined) lines.push(`Patient age (required): ${request.age}`);
+  if (request.sex !== undefined) lines.push(`Patient sex (required): ${request.sex}`);
+  if (request.behaviours?.length) {
+    lines.push(`Patient behaviour (required): ${request.behaviours.map((b) => `"${b}"`).join(", ")}`);
+  }
+  if (request.intervieweeRelationship !== undefined) {
+    lines.push(`Interviewee (required): ${request.intervieweeRelationship}`);
+  }
+  if (request.promptHint) lines.push(`Chief complaint focus: ${request.promptHint}`);
+  if (request.condition) lines.push(`Condition (required): ${request.condition}`);
+  if (request.symptoms?.length) lines.push(`Symptoms (required): ${request.symptoms.join("; ")}`);
+  if (request.history?.length) lines.push(`History (required): ${request.history.join("; ")}`);
+  if (request.learningObjectives?.length) {
+    lines.push(`Objectives (required): ${request.learningObjectives.join("; ")}`);
+  }
+  if (request.additionalInstructions) lines.push(`Instructions: ${request.additionalInstructions}`);
+  lines.push("Be ultra-concise (<=8 words per fact/answer) and valid JSON.");
+
+  const feedbackBlock = retry ? `\n\n${formatRetryFeedback(retry)}` : "";
+  return {
+    system: `${COMPACT_SYSTEM_PROMPT}\n\n${patientCaseFormatRules()}`,
+    user: `${lines.join("\n")}${feedbackBlock}`,
+    version: GENERATION_PROMPT_VERSION,
+  };
+}

@@ -1,11 +1,16 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { loadPatientCase } from "@/modules/patient-case/load";
 import type { DeepReadonly, FactCategory, PatientCaseV1 } from "@/modules/patient-case/types";
-import { caseDirectories, generateSessionCase } from "@/modules/patient-agent/case-library";
+import { caseDirectories } from "@/modules/patient-agent/case-library";
 import { toSessionPayload, type SessionPayloadResult } from "@/modules/patient-agent/session-payload";
+import { toRequestRecord, validateGenerationRequest } from "@/modules/patient-generation";
 import type { PatientChart } from "@/lib/clinical-presets";
 import { ensureLoadedCaseAvatar } from "@/lib/avatar-resolver";
+import {
+  generatePatientCaseWithCascade,
+  type FastCascadeResult,
+} from "@/lib/patient-engine-fallback";
 import type { FactItem } from "@/types/patient";
 
 export interface ProductionCasePersonality {
@@ -412,13 +417,57 @@ export function normalizeGeneratePayload(input: unknown): unknown {
   return normalized;
 }
 
+export function persistGeneratedCase(result: FastCascadeResult): string {
+  const dir = caseDirectories()[0];
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(resolve(dir, ".."), ".gitignore"), "*\n");
+  const file = `${result.patientCase.metadata.id}.json`;
+  writeFileSync(
+    join(dir, file),
+    `${JSON.stringify(result.patientCase, null, 2)}\n`
+  );
+
+  const runsDir = join(resolve(dir, ".."), "runs");
+  mkdirSync(runsDir, { recursive: true });
+  writeFileSync(
+    join(runsDir, `${result.patientCase.metadata.id}.run.json`),
+    `${JSON.stringify(
+      {
+        savedAt: new Date().toISOString(),
+        request: toRequestRecord(result.request),
+        generator: result.generator,
+        tier: result.tier,
+        fallback: result.fallback,
+        promptVersion: result.promptVersion,
+        medicalDigest: result.medicalDigest,
+        latencyMs: result.latencyMs,
+        attempts: result.attempts.length,
+      },
+      null,
+      2
+    )}\n`
+  );
+
+  return `0:${file}`;
+}
+
 export async function generateProductionCase(
   input: unknown
 ): Promise<LoadedProductionCase | { error: string; issues?: { path: string; message: string }[] }> {
-  const generated = await generateSessionCase(normalizeGeneratePayload(input));
-  if ("error" in generated) return generated;
-  const loaded = loadProductionCase(generated.key, generated.personalityId);
-  return loaded;
+  const normalized = normalizeGeneratePayload(input);
+  const parsedRequest = validateGenerationRequest({
+    mode: "student",
+    ...(typeof normalized === "object" && normalized !== null && !Array.isArray(normalized)
+      ? (normalized as Record<string, unknown>)
+      : {}),
+  });
+  if (!parsedRequest.ok) {
+    return { error: "invalid preferences", issues: parsedRequest.issues };
+  }
+
+  const result = await generatePatientCaseWithCascade(parsedRequest.request);
+  const key = persistGeneratedCase(result);
+  return buildLoadedCase(key, result.patientCase);
 }
 
 export function getCaseFactsByKey(key: string): FactItem[] | undefined {
