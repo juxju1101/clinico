@@ -18,7 +18,7 @@ export interface GenerateProductionCaseStreamOptions
   signal?: AbortSignal;
 }
 
-const GENERATION_TIMEOUT_MS = 35_000;
+export const GENERATION_TIMEOUT_MS = 35_000;
 
 type NdjsonMessage =
   | ({ type: "progress" } & GenerationStreamProgress)

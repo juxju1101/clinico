@@ -1,18 +1,12 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
 import { NextResponse } from "next/server";
+import { generatePatientCaseWithCascade } from "@/lib/patient-engine-fallback";
 import {
   buildLoadedCase,
   generateProductionCase,
   normalizeGeneratePayload,
+  persistGeneratedCase,
 } from "@/lib/patient-engine-server";
-import { createLlmFromEnv } from "@/modules/llm";
-import { caseDirectories } from "@/modules/patient-agent/case-library";
-import {
-  generatePatientCase,
-  toRequestRecord,
-  validateGenerationRequest,
-} from "@/modules/patient-generation";
+import { validateGenerationRequest } from "@/modules/patient-generation";
 
 export const maxDuration = 30;
 
@@ -67,10 +61,7 @@ export async function POST(request: Request) {
         };
 
         try {
-          const llm = createLlmFromEnv();
-          const result = await generatePatientCase(parsedRequest.request, {
-            llm: llm.client,
-            generator: `${llm.provider}:${llm.model}`,
+          const result = await generatePatientCaseWithCascade(parsedRequest.request, {
             onProgress: (event) => {
               send({
                 type: "progress",
@@ -82,45 +73,8 @@ export async function POST(request: Request) {
             },
           });
 
-          if (!result.ok) {
-            send({
-              type: "error",
-              error: `generation failed (${result.reason})`,
-              issues: result.issues.slice(0, 10),
-            });
-            controller.close();
-            return;
-          }
-
-          const dir = caseDirectories()[0];
-          mkdirSync(dir, { recursive: true });
-          writeFileSync(join(resolve(dir, ".."), ".gitignore"), "*\n");
-          const file = `${result.patientCase.metadata.id}.json`;
-          writeFileSync(
-            join(dir, file),
-            `${JSON.stringify(result.patientCase, null, 2)}\n`
-          );
-
-          const runsDir = join(resolve(dir, ".."), "runs");
-          mkdirSync(runsDir, { recursive: true });
-          writeFileSync(
-            join(runsDir, `${result.patientCase.metadata.id}.run.json`),
-            `${JSON.stringify(
-              {
-                savedAt: new Date().toISOString(),
-                request: toRequestRecord(result.request),
-                generator: result.generator,
-                promptVersion: result.promptVersion,
-                medicalDigest: result.medicalDigest,
-                latencyMs: result.latencyMs,
-                attempts: result.attempts.length,
-              },
-              null,
-              2
-            )}\n`
-          );
-
-          const loaded = buildLoadedCase(`0:${file}`, result.patientCase);
+          const key = persistGeneratedCase(result);
+          const loaded = buildLoadedCase(key, result.patientCase);
           send({ type: "result", data: loaded });
         } catch (err) {
           send({

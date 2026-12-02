@@ -11,6 +11,7 @@ export {
   type GeminiThinkingLevel,
   describeGeminiConfig,
   DEFAULT_GEMINI_MODEL,
+  FAST_GEMINI_MODEL,
   readGeminiConfig,
   type GeminiClientOptions,
   type GeminiConfig,

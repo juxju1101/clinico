@@ -231,6 +231,8 @@ export function buildPatientConsultationUrl(options: {
   return `/patient?${params.toString()}`;
 }
 
+export const PATIENT_GENERATION_CLIENT_TIMEOUT_MS = 25_000;
+
 export async function generateProductionCaseClient(
   roleId: string,
   difficultyOrOptions?: number | GeneratePatientCaseOptions
@@ -276,6 +278,7 @@ export async function generateProductionCaseClient(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(PATIENT_GENERATION_CLIENT_TIMEOUT_MS),
     });
     if (!res.ok) return null;
     const loaded = (await res.json()) as LoadedProductionCase;
