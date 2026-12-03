@@ -85,7 +85,7 @@
   <rect x="655" y="299" width="120" height="22" rx="11" fill="#ECFDF5" stroke="#00B887" stroke-width="1" />
   <text x="669" y="314" fill="#047857" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="700">GEMINI LIVE</text>
   <text x="463" y="316" fill="#03152E" font-family="Inter, sans-serif" font-size="16" font-weight="700">GeminiLiveAdapter</text>
-  <text x="463" y="340" fill="#475569" font-family="Inter, sans-serif" font-size="13">Model: gemini-3.8-live (@google/genai)</text>
+  <text x="463" y="340" fill="#475569" font-family="Inter, sans-serif" font-size="13">Model: gemini-4-live (@google/genai)</text>
   <text x="463" y="361" fill="#475569" font-family="Inter, sans-serif" font-size="13">WebSocket: 16kHz PCM in / 24kHz PCM out</text>
   <text x="463" y="382" fill="#475569" font-family="Inter, sans-serif" font-size="13">Noisy-hall VAD (950 ms silence, LOW sens.)</text>
   <text x="463" y="403" fill="#475569" font-family="Inter, sans-serif" font-size="13">sessionResumption + 20-turn reconnect</text>

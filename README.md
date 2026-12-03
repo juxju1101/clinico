@@ -30,7 +30,7 @@ Clinico turns clinical interviewing into an on-demand simulation:
 
 - **Frontend:** Next.js 16 (`16.4.6`), React 19, Tailwind CSS 4.
 - **3D Avatar:** Three.js (`0.186.1`) and `@met4citizen/talkinghead` rendering GLB avatars with dynamic age/appearance variants, idle motion, mood crossfades, and 3-band spectral plus phoneme-cue lip-sync.
-- **Real-Time Voice:** `@google/genai` (Gemini Live, default `gemini-3.8-live`) managed by `VoiceSessionController` with automatic session resumption and 20-turn history preservation on reconnect.
+- **Real-Time Voice:** `@google/genai` (Gemini Live, default `gemini-4-live`, with automatic fallback to `gemini-3.8-live`) managed by `VoiceSessionController` with automatic session resumption and 20-turn history preservation on reconnect.
 - **Case Generation and Evaluation:** Gemini models (`gemini-3.8-flash` and `gemini-3.5-flash-lite`), validated with AJV JSON schemas and Zod.
 - **Database:** PostgreSQL (Neon serverless driver) with Drizzle ORM (`src/db/schema.ts`).
 
@@ -77,8 +77,8 @@ cp .env.example .env
 Key environment variables in `.env.example`:
 
 - `DATABASE_URL` - PostgreSQL connection string.
-- `GEMINI_API_KEY` - Required for Gemini Live voice (`gemini-3.8-live`), patient case generation (`gemini-3.8-flash`), fact extraction, coach hints, text chat fallback, and session evaluation (`gemini-3.5-flash-lite` / `gemini-3.8-flash`).
-- `GEMINI_LIVE_MODEL` - Optional override for the default Gemini Live voice model (`gemini-3.8-live`).
+- `GEMINI_API_KEY` - Required for Gemini Live voice (`gemini-4-live`), patient case generation (`gemini-3.8-flash`), fact extraction, coach hints, text chat fallback, and session evaluation (`gemini-3.5-flash-lite` / `gemini-3.8-flash`).
+- `GEMINI_LIVE_MODEL` - Optional override for the default Gemini Live voice model (`gemini-4-live`).
 - `GEMINI_MODEL` - Optional override for the default Gemini text model (`gemini-3.8-flash`).
 - `NEXT_PUBLIC_APP_URL` - Public base URL used for share links (defaults to `http://localhost:3000`).
 

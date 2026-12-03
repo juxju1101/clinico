@@ -37,7 +37,7 @@ Turn-to-first-output latency is measured client-side in `GeminiLiveAdapter` (`re
 | :--- | :--- | :--- |
 | **1. Mic Capture & Resampling** | `MicrophoneCapture` (`audioIO.ts`): `AudioWorkletNode` (`1024` samples) → linear resample to `16,000 Hz` Int16 PCM (`ScriptProcessorNode` `2048` fallback) | **~15–25 ms** (local frame + resample) |
 | **2. Adaptive VAD Endpointing** | Gemini Live: `NOISY_HALL_SILENCE_MS = 950 ms` (`LOW` sensitivity) | **950 ms** silence window (or **0 ms** on Spacebar PTT release via `audioStreamEnd`) |
-| **3. Network + Live Model TTFB** | `gemini-3.8-live` WebSocket (`v1alpha`) | **~300–600 ms** (network + model first-audio byte) |
+| **3. Network + Live Model TTFB** | `gemini-4-live` WebSocket (`v1alpha`) | **~300–600 ms** (network + model first-audio byte) |
 | **4. Gapless Audio Queue Lead** | `PcmAudioPlayer.schedulePcm16()`: `24,000 Hz` PCM16, `0.02 s` initial lead, `0.005 s` gapless lookahead | **20 ms** initial buffer lead |
 | **5. Spectral FFT & 60fps Visemes** | `AnalyserNode` (`fftSize: 1024`, `smoothingTimeConstant: 0.35`) → `AudioBandSmoother` → `TalkingHeadAvatar.applyVisemeBands()` (`9` blendshapes + `320 ms` cue bias) | **< 16.7 ms** (single `requestAnimationFrame` tick, `0 ms` TTS overhead) |
 | **6. Barge-In Audio Halt** | `PcmAudioPlayer.interrupt()` stops all `AudioBufferSourceNode`s & resets `AudioBandSmoother` | **< 20 ms** local audio stop |

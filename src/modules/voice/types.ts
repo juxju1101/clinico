@@ -9,7 +9,8 @@ import { STRICT_PATIENT_VOICE_DIRECTIVES } from "./outputSanitizer";
 
 export type VoiceProvider = "gemini";
 
-export const DEFAULT_GEMINI_LIVE_MODEL = "gemini-3.8-live";
+export const DEFAULT_GEMINI_LIVE_MODEL = "gemini-4-live";
+export const FALLBACK_GEMINI_LIVE_MODEL = "gemini-3.8-live";
 
 export type VoiceStatus =
   | "idle"
