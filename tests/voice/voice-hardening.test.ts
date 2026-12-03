@@ -16,12 +16,14 @@ import {
 } from "../../src/modules/voice/index";
 import { computeSessionSeed } from "../../src/modules/voice/geminiAdapter";
 import { VoiceSessionController } from "../../src/modules/voice/useVoiceSession";
-import type {
-  VoiceAdapter,
-  VoiceAdapterCallbacks,
-  VoiceStatus,
-  VoiceTranscriptEvent,
-  VoiceTranscriptRetractEvent,
+import {
+  DEFAULT_GEMINI_LIVE_MODEL,
+  FALLBACK_GEMINI_LIVE_MODEL,
+  type VoiceAdapter,
+  type VoiceAdapterCallbacks,
+  type VoiceStatus,
+  type VoiceTranscriptEvent,
+  type VoiceTranscriptRetractEvent,
 } from "../../src/modules/voice/types";
 
 describe("voice hardening — audioIO & sample-rate stability", () => {
@@ -284,7 +286,7 @@ describe("voice hardening — GeminiLiveAdapter voice lock, fallback & interim r
 
     g.fetch = async () =>
       new Response(
-        JSON.stringify({ token: "ek_test_token", model: "gemini-3.8-live" }),
+        JSON.stringify({ token: "ek_test_token", model: "gemini-4-live" }),
         { status: 200, headers: { "Content-Type": "application/json" } }
       );
     g.AudioContext = class {
@@ -385,7 +387,7 @@ describe("voice hardening — GeminiLiveAdapter voice lock, fallback & interim r
 
     g.fetch = async () =>
       new Response(
-        JSON.stringify({ token: "ek_test_token", model: "gemini-3.8-live" }),
+        JSON.stringify({ token: "ek_test_token", model: "gemini-4-live" }),
         { status: 200, headers: { "Content-Type": "application/json" } }
       );
     g.AudioContext = class {
@@ -595,7 +597,7 @@ describe("voice hardening — aborted attempt isolation", () => {
 
     g.fetch = async () =>
       new Response(
-        JSON.stringify({ token: "ek_test_token", model: "gemini-3.8-live" }),
+        JSON.stringify({ token: "ek_test_token", model: "gemini-4-live" }),
         { status: 200, headers: { "Content-Type": "application/json" } }
       );
     g.AudioContext = class {
@@ -765,7 +767,7 @@ describe("voice hardening — odd-byte carryover, turn suppression reset & recon
 
     g.fetch = async () =>
       new Response(
-        JSON.stringify({ token: "ek_test_token", model: "gemini-3.8-live" }),
+        JSON.stringify({ token: "ek_test_token", model: "gemini-4-live" }),
         { status: 200, headers: { "Content-Type": "application/json" } }
       );
     g.AudioContext = class {
@@ -962,5 +964,99 @@ describe("voice hardening — odd-byte carryover, turn suppression reset & recon
     assert.ok(statuses.includes("reconnecting"));
 
     await controller.disconnect();
+  });
+
+  test("defaults to gemini-4-live and falls back gracefully to gemini-3.8-live if Live setup rejects primary model", async () => {
+    assert.equal(DEFAULT_GEMINI_LIVE_MODEL, "gemini-4-live");
+    assert.equal(FALLBACK_GEMINI_LIVE_MODEL, "gemini-3.8-live");
+
+    const g = globalThis as unknown as Record<string, unknown>;
+    const prevFetch = g.fetch;
+    const prevAudioContext = g.AudioContext;
+
+    g.fetch = async () =>
+      new Response(
+        JSON.stringify({ token: "ek_test_token", model: DEFAULT_GEMINI_LIVE_MODEL }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    g.AudioContext = class {
+      state = "running";
+      sampleRate = 48000;
+      currentTime = 0;
+      destination = {};
+      addEventListener() {}
+      removeEventListener() {}
+      async resume() {}
+      async close() {}
+      createGain() {
+        return { gain: { value: 1 }, connect() {}, disconnect() {} };
+      }
+      createAnalyser() {
+        return {
+          fftSize: 1024,
+          frequencyBinCount: 512,
+          smoothingTimeConstant: 0.35,
+          connect() {},
+          disconnect() {},
+          getFloatTimeDomainData() {},
+          getByteFrequencyData() {},
+        };
+      }
+    };
+
+    const attemptedModels: string[] = [];
+    const telemetry: Array<{ type: string; message?: string; meta?: Record<string, unknown> }> = [];
+    const fakeSession = {
+      close() {},
+      sendClientContent() {},
+      sendRealtimeInput() {},
+      sendToolResponse() {},
+    } as unknown as Session;
+
+    try {
+      const adapter = new GeminiLiveAdapter(
+        {
+          onTelemetryEvent: (evt) =>
+            telemetry.push({ type: evt.type, message: evt.message, meta: evt.meta }),
+        },
+        {
+          connectLive: async ({ model }) => {
+            attemptedModels.push(model);
+            if (model === "gemini-4-live") {
+              throw new Error("Model gemini-4-live is not supported for BidiGenerateContent");
+            }
+            return fakeSession;
+          },
+        }
+      );
+
+      await adapter.connect({
+        systemPrompt: "You are a patient.",
+        caseId: "case-fallback",
+        voiceName: "Kore",
+        initialMuted: true,
+      });
+
+      assert.deepEqual(attemptedModels, [
+        "gemini-4-live",
+        "gemini-4-live",
+        "gemini-3.8-live",
+      ]);
+      assert.equal(adapter.activeModel, "gemini-3.8-live");
+      assert.equal(adapter.status, "connected");
+      assert.ok(
+        telemetry.some(
+          (evt) =>
+            evt.meta?.fallback === "legacy_live_model" &&
+            evt.meta?.fromModel === "gemini-4-live" &&
+            evt.meta?.toModel === "gemini-3.8-live"
+        )
+      );
+
+      await adapter.disconnect();
+    } finally {
+      g.fetch = prevFetch;
+      g.AudioContext = prevAudioContext;
+    }
   });
 });

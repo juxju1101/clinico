@@ -22,7 +22,7 @@ Written for: everyone building a B task (B2 generation, B5 and B11 reuse, B7 dis
 | Task prompts | `src/modules/<task>/prompt.ts` | Each task owns its prompts. They are kept apart from the shared client and from other tasks. |
 | Task response schemas | `src/modules/<task>/response-schema.ts` | Each task owns its schema. The shared client converts it for Gemini. |
 | Task validation | the task's own validator | The model's output is never trusted. It is always checked by the task's validator (for B2, the B1 validator). |
-| Voice | `src/modules/voice/`, `src/app/api/voice/` | Uses Gemini Live (`gemini-3.8-live`) with ephemeral tokens. |
+| Voice | `src/modules/voice/`, `src/app/api/voice/` | Uses Gemini Live (`gemini-4-live`, with automatic fallback to `gemini-3.8-live`) with ephemeral tokens. |
 
 ### Shared client, in short
 
