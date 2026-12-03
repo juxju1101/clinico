@@ -27,6 +27,7 @@ import { sanitizePatientOutput } from "./outputSanitizer";
 import { filterUserTranscript } from "./transcriptFilter";
 import {
   DEFAULT_GEMINI_LIVE_MODEL,
+  FALLBACK_GEMINI_LIVE_MODEL,
   SET_EMOTION_TOOL_DESCRIPTION,
   SET_EMOTION_TOOL_NAME,
   VOICE_EMOTIONS,
@@ -530,7 +531,8 @@ export class GeminiLiveAdapter implements VoiceAdapter {
       });
 
       const attemptLiveConnect = async (
-        includeExtendedConfig: boolean
+        includeExtendedConfig: boolean,
+        targetModel: string = model
       ): Promise<Session> => {
         let attemptSetupCompleted = false;
         let attemptAborted = false;
@@ -611,12 +613,12 @@ export class GeminiLiveAdapter implements VoiceAdapter {
           candidateSession = this.deps.connectLive
             ? await this.deps.connectLive({
                 apiKey,
-                model,
+                model: targetModel,
                 config: liveConfig,
                 callbacks: liveCallbacks,
               })
             : await ai.live.connect({
-                model,
+                model: targetModel,
                 config: liveConfig,
                 callbacks: liveCallbacks,
               });
@@ -645,24 +647,61 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         return candidateSession;
       };
 
+      const connectWithConfigFallback = async (
+        targetModel: string
+      ): Promise<Session> => {
+        try {
+          return await attemptLiveConnect(true, targetModel);
+        } catch (extendedErr) {
+          if (seq !== this.connectSeq || this.manualDisconnect) {
+            throw extendedErr;
+          }
+          const message =
+            extendedErr instanceof Error
+              ? extendedErr.message
+              : "Extended Gemini Live config rejected";
+          this.onTelemetryEvent?.({
+            type: "session_error",
+            provider: this.provider,
+            message: `Extended Live config failed on ${targetModel} (${message}); retrying with compatible Live config`,
+            meta: {
+              nonFatal: true,
+              fallback: "compatible_live_config",
+              model: targetModel,
+            },
+          });
+          return await attemptLiveConnect(false, targetModel);
+        }
+      };
+
       let session: Session;
       try {
-        session = await attemptLiveConnect(true);
-      } catch (extendedErr) {
-        if (seq !== this.connectSeq || this.manualDisconnect) {
-          throw extendedErr;
+        session = await connectWithConfigFallback(model);
+      } catch (primaryModelErr) {
+        if (
+          seq !== this.connectSeq ||
+          this.manualDisconnect ||
+          model === FALLBACK_GEMINI_LIVE_MODEL
+        ) {
+          throw primaryModelErr;
         }
         const message =
-          extendedErr instanceof Error
-            ? extendedErr.message
-            : "Extended Gemini Live config rejected";
+          primaryModelErr instanceof Error
+            ? primaryModelErr.message
+            : "Gemini Live model handshake rejected";
         this.onTelemetryEvent?.({
           type: "session_error",
           provider: this.provider,
-          message: `Extended Live config failed (${message}); retrying with compatible Live config`,
-          meta: { nonFatal: true, fallback: "compatible_live_config" },
+          message: `Live handshake failed on ${model} (${message}); falling back to ${FALLBACK_GEMINI_LIVE_MODEL}`,
+          meta: {
+            nonFatal: true,
+            fallback: "legacy_live_model",
+            fromModel: model,
+            toModel: FALLBACK_GEMINI_LIVE_MODEL,
+          },
         });
-        session = await attemptLiveConnect(false);
+        this._activeModel = FALLBACK_GEMINI_LIVE_MODEL;
+        session = await connectWithConfigFallback(FALLBACK_GEMINI_LIVE_MODEL);
       }
 
       if (seq !== this.connectSeq || this.manualDisconnect) {
