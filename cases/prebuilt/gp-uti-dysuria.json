@@ -1,0 +1,201 @@
+{
+  "schemaVersion": "1.0.0",
+  "metadata": {
+    "id": "gp-uti-dysuria",
+    "title": "Painful urination and frequency (GP)",
+    "creationSource": "predefined",
+    "department": "GP",
+    "createdAt": "2026-12-14T19:38:00Z",
+    "createdBy": "clinico-team",
+    "revision": 1,
+    "medicalReview": {
+      "status": "illustrative"
+    }
+  },
+  "profile": {
+    "name": "Hannah Becker",
+    "age": 28,
+    "sex": "female",
+    "occupation": "Marketing coordinator",
+    "personalBackground": "Healthy, sexually active, no regular medications. Noticed burning on urination starting yesterday morning.",
+    "preferredLanguage": "en"
+  },
+  "difficulty": 1,
+  "studentBrief": {
+    "setting": "Family practice (Hausarzt), same-day appointment",
+    "referralReason": "Burning sensation when urinating and frequent trips to the bathroom since yesterday.",
+    "vitals": {
+      "bp": "114/70",
+      "hr": 76,
+      "rr": 14,
+      "tempC": 36.9,
+      "spo2": 99
+    }
+  },
+  "learningObjectives": [
+    {
+      "id": "lo-uti-history",
+      "area": "information_gathering",
+      "skill": "focused_history",
+      "description": "Elicits dysuria, frequency, urgency, suprapubic discomfort, and screens for pregnancy possibility and allergies."
+    },
+    {
+      "id": "lo-pyelo-red-flags",
+      "area": "information_gathering",
+      "skill": "red_flag_screening",
+      "description": "Screens for upper-tract / pyelonephritis red flags: fever, chills, flank pain, nausea/vomiting."
+    },
+    {
+      "id": "lo-uti-plan",
+      "area": "clinical_reasoning",
+      "skill": "immediate_next_step",
+      "description": "Diagnoses uncomplicated cystitis, performs urine dipstick, and prescribes first-line short-course antibiotic plus hydration."
+    }
+  ],
+  "medical": {
+    "facts": [
+      {
+        "id": "cc-dysuria-frequency",
+        "category": "chief_complaint",
+        "topics": [
+          "dysuria",
+          "burning",
+          "urination",
+          "frequency",
+          "reason_for_visit"
+        ],
+        "groundTruth": {
+          "finding": "present",
+          "description": "Burning on urination, urinary frequency, and urgency for 24 hours."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "It burns every time I pee, and I feel like I have to go every twenty minutes even when barely anything comes out."
+        },
+        "disclosure": {
+          "strategy": "volunteer"
+        },
+        "reviewStatus": "illustrative"
+      },
+      {
+        "id": "no-pyelo-symptoms",
+        "category": "symptom",
+        "topics": [
+          "fever",
+          "chills",
+          "flank_pain",
+          "back_pain",
+          "nausea"
+        ],
+        "groundTruth": {
+          "finding": "absent",
+          "description": "No fever, no chills, no flank/back pain, and no nausea or vomiting."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "No fever or chills, no back or side pain, and my stomach feels fine."
+        },
+        "disclosure": {
+          "strategy": "when_asked",
+          "topics": [
+            "fever",
+            "chills",
+            "flank_pain",
+            "back_pain",
+            "nausea"
+          ]
+        },
+        "reviewStatus": "illustrative"
+      },
+      {
+        "id": "not-pregnant-no-allergies",
+        "category": "past_medical_history",
+        "topics": [
+          "pregnancy",
+          "period",
+          "allergies",
+          "medications"
+        ],
+        "groundTruth": {
+          "finding": "absent",
+          "description": "Last menstrual period was 10 days ago; no drug allergies."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "My period ended last week so I'm definitely not pregnant, and I have no medication allergies."
+        },
+        "disclosure": {
+          "strategy": "when_asked",
+          "topics": [
+            "pregnancy",
+            "period",
+            "allergies",
+            "medications"
+          ]
+        },
+        "reviewStatus": "illustrative"
+      }
+    ],
+    "clinicalAssessment": {
+      "expectedDiagnosis": "Uncomplicated acute cystitis (UTI)",
+      "differentialDiagnoses": [
+        "Pyelonephritis (unlikely without fever/flank pain)",
+        "STI / urethritis",
+        "Vaginitis"
+      ],
+      "correctNextStep": {
+        "description": "Perform urine dipstick, prescribe first-line short-course antibiotic (e.g., fosfomycin or nitrofurantoin), and advise hydration and return precautions for fever or flank pain.",
+        "urgency": "routine"
+      },
+      "essentialFactIds": [
+        "cc-dysuria-frequency",
+        "no-pyelo-symptoms",
+        "not-pregnant-no-allergies"
+      ],
+      "redFlags": [
+        {
+          "factId": "no-pyelo-symptoms",
+          "rationale": "Fever, chills, or flank pain would indicate ascending pyelonephritis."
+        }
+      ],
+      "reviewStatus": "illustrative"
+    }
+  },
+  "personalities": [
+    {
+      "id": "hannah-straightforward",
+      "type": "cooperative",
+      "label": "Straightforward and uncomfortable",
+      "openingLine": "Hi doctor, I've had awful burning when I pee since yesterday morning.",
+      "behaviour": {
+        "speakingStyle": {
+          "verbosity": "terse",
+          "register": "plain",
+          "description": "Clear, cooperative, wants quick relief."
+        },
+        "emotionalBaseline": "neutral",
+        "disclosureWillingness": "forthcoming",
+        "typicalReactions": [
+          {
+            "trigger": "direct_question",
+            "emotion": "neutral",
+            "description": "Answers directly and clearly."
+          }
+        ]
+      },
+      "voice": {
+        "profile": {
+          "timbre": "medium",
+          "speakingRate": 1.0,
+          "locale": "en-GB",
+          "ageImpression": "young_adult"
+        },
+        "emotionalExpression": {
+          "intensity": 0.3,
+          "audibleCues": []
+        }
+      }
+    }
+  ],
+  "defaultPersonalityId": "hannah-straightforward"
+}

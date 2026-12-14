@@ -1,0 +1,173 @@
+{
+  "schemaVersion": "1.0.0",
+  "metadata": {
+    "id": "specialist-derm-melanoma",
+    "title": "Changing asymmetric mole on upper back (Dermatology)",
+    "creationSource": "predefined",
+    "department": "specialist",
+    "specialty": "dermatology",
+    "createdAt": "2026-12-14T19:38:00Z",
+    "createdBy": "clinico-team",
+    "revision": 1,
+    "medicalReview": {
+      "status": "illustrative"
+    }
+  },
+  "profile": {
+    "name": "Martin Fischer",
+    "age": 55,
+    "sex": "male",
+    "occupation": "Landscape architect",
+    "personalBackground": "Works outdoors year-round; his wife noticed a dark mole on his upper back has grown and changed color over the past 6 months.",
+    "preferredLanguage": "en"
+  },
+  "difficulty": 2,
+  "studentBrief": {
+    "setting": "Dermatology outpatient clinic",
+    "referralReason": "Changing pigmented lesion on upper back noticed by spouse.",
+    "vitals": {
+      "bp": "132/82",
+      "hr": 72,
+      "rr": 14,
+      "tempC": 36.6,
+      "spo2": 99
+    }
+  },
+  "learningObjectives": [
+    {
+      "id": "lo-melanoma-abcde",
+      "area": "information_gathering",
+      "skill": "focused_history",
+      "description": "Elicits ABCDE evolution (asymmetry, border irregularity, color variation, diameter, evolution) and UV/sunburn history."
+    },
+    {
+      "id": "lo-melanoma-red-flags",
+      "area": "information_gathering",
+      "skill": "red_flag_screening",
+      "description": "Screens for bleeding/ulceration, personal or family history of melanoma, and palpable lymphadenopathy."
+    },
+    {
+      "id": "lo-melanoma-plan",
+      "area": "clinical_reasoning",
+      "skill": "immediate_next_step",
+      "description": "Performs dermoscopy and full-body skin exam, and schedules urgent excisional biopsy with narrow margins."
+    }
+  ],
+  "medical": {
+    "facts": [
+      {
+        "id": "cc-changing-mole",
+        "category": "chief_complaint",
+        "topics": [
+          "mole",
+          "skin",
+          "lesion",
+          "spot",
+          "reason_for_visit"
+        ],
+        "groundTruth": {
+          "finding": "present",
+          "description": "Mole on upper back has grown to ~9 mm, developed irregular borders and dark/tan color variation over 6 months."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "My wife noticed a mole on my upper back has gotten bigger, darker in spots, and uneven around the edges over the last six months."
+        },
+        "disclosure": {
+          "strategy": "volunteer"
+        },
+        "reviewStatus": "illustrative"
+      },
+      {
+        "id": "sun-exposure-bleeding",
+        "category": "lifestyle",
+        "topics": [
+          "sun",
+          "sunburn",
+          "bleeding",
+          "itching",
+          "family_history"
+        ],
+        "groundTruth": {
+          "finding": "present",
+          "description": "High lifetime UV exposure working outdoors with several blistering sunburns in youth; occasional itching, no bleeding."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "I work outside all day and had plenty of bad sunburns when I was younger. It itches a little sometimes, but hasn't bled."
+        },
+        "disclosure": {
+          "strategy": "when_asked",
+          "topics": [
+            "sun",
+            "sunburn",
+            "bleeding",
+            "itching",
+            "family_history"
+          ]
+        },
+        "reviewStatus": "illustrative"
+      }
+    ],
+    "clinicalAssessment": {
+      "expectedDiagnosis": "Suspected cutaneous melanoma",
+      "differentialDiagnoses": [
+        "Dysplastic nevus",
+        "Seborrheic keratosis",
+        "Pigmented basal cell carcinoma"
+      ],
+      "correctNextStep": {
+        "description": "Perform dermoscopy and full-body skin examination, palpate regional lymph nodes, and perform an urgent excisional biopsy.",
+        "urgency": "urgent"
+      },
+      "essentialFactIds": [
+        "cc-changing-mole",
+        "sun-exposure-bleeding"
+      ],
+      "redFlags": [
+        {
+          "factId": "cc-changing-mole",
+          "rationale": "Rapid evolution, asymmetry, border irregularity, and color variegation require prompt excisional biopsy."
+        }
+      ],
+      "reviewStatus": "illustrative"
+    }
+  },
+  "personalities": [
+    {
+      "id": "martin-relaxed",
+      "type": "cooperative",
+      "label": "Relaxed but attentive",
+      "openingLine": "My wife insisted I get this mole on my back checked out—she says it's been changing.",
+      "behaviour": {
+        "speakingStyle": {
+          "verbosity": "moderate",
+          "register": "plain",
+          "description": "Easygoing, cooperative, answers directly."
+        },
+        "emotionalBaseline": "neutral",
+        "disclosureWillingness": "forthcoming",
+        "typicalReactions": [
+          {
+            "trigger": "direct_question",
+            "emotion": "neutral",
+            "description": "Answers calmly."
+          }
+        ]
+      },
+      "voice": {
+        "profile": {
+          "timbre": "low",
+          "speakingRate": 0.98,
+          "locale": "en-US",
+          "ageImpression": "middle_aged"
+        },
+        "emotionalExpression": {
+          "intensity": 0.25,
+          "audibleCues": []
+        }
+      }
+    }
+  ],
+  "defaultPersonalityId": "martin-relaxed"
+}
