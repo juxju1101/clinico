@@ -1,0 +1,173 @@
+{
+  "schemaVersion": "1.0.0",
+  "metadata": {
+    "id": "specialist-gi-gerd",
+    "title": "Postprandial heartburn and acid regurgitation (Gastroenterology)",
+    "creationSource": "predefined",
+    "department": "specialist",
+    "specialty": "gastroenterology",
+    "createdAt": "2026-12-14T19:38:00Z",
+    "createdBy": "clinico-team",
+    "revision": 1,
+    "medicalReview": {
+      "status": "illustrative"
+    }
+  },
+  "profile": {
+    "name": "Stefan Berger",
+    "age": 49,
+    "sex": "male",
+    "occupation": "Sales manager",
+    "personalBackground": "Frequently eats late dinners while traveling for work; noticed worsening burning behind his breastbone over the past 3 months.",
+    "preferredLanguage": "en"
+  },
+  "difficulty": 2,
+  "studentBrief": {
+    "setting": "Gastroenterology outpatient clinic",
+    "referralReason": "3 months of burning chest/epigastric discomfort after meals.",
+    "vitals": {
+      "bp": "128/82",
+      "hr": 74,
+      "rr": 14,
+      "tempC": 36.6,
+      "spo2": 99
+    }
+  },
+  "learningObjectives": [
+    {
+      "id": "lo-gerd-history",
+      "area": "information_gathering",
+      "skill": "focused_history",
+      "description": "Characterizes reflux symptoms (postprandial burning, regurgitation, worse supine) and dietary/lifestyle triggers."
+    },
+    {
+      "id": "lo-gerd-red-flags",
+      "area": "information_gathering",
+      "skill": "red_flag_screening",
+      "description": "Screens for alarm features: dysphagia, odynophagia, GI bleeding/melena, unintentional weight loss, and exertional cardiac pain."
+    },
+    {
+      "id": "lo-gerd-plan",
+      "area": "clinical_reasoning",
+      "skill": "immediate_next_step",
+      "description": "Diagnoses GERD without alarm features and recommends lifestyle modifications plus an 8-week PPI trial."
+    }
+  ],
+  "medical": {
+    "facts": [
+      {
+        "id": "cc-heartburn-regurg",
+        "category": "chief_complaint",
+        "topics": [
+          "heartburn",
+          "chest_pain",
+          "burning",
+          "regurgitation",
+          "reason_for_visit"
+        ],
+        "groundTruth": {
+          "finding": "present",
+          "description": "Burning retrosternal discomfort after large or late meals, with sour taste in mouth when lying flat."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "I get this burning feeling behind my breastbone after dinner, and if I lie down too soon, sour liquid comes up into my throat."
+        },
+        "disclosure": {
+          "strategy": "volunteer"
+        },
+        "reviewStatus": "illustrative"
+      },
+      {
+        "id": "no-alarm-features",
+        "category": "symptom",
+        "topics": [
+          "dysphagia",
+          "swallowing",
+          "weight_loss",
+          "bleeding",
+          "melena"
+        ],
+        "groundTruth": {
+          "finding": "absent",
+          "description": "No difficulty swallowing, no pain on swallowing, no black stools or vomiting blood, and no weight loss."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "Food goes down fine without sticking, my weight is stable, and I haven't noticed any dark stools."
+        },
+        "disclosure": {
+          "strategy": "when_asked",
+          "topics": [
+            "dysphagia",
+            "swallowing",
+            "weight_loss",
+            "bleeding",
+            "melena"
+          ]
+        },
+        "reviewStatus": "illustrative"
+      }
+    ],
+    "clinicalAssessment": {
+      "expectedDiagnosis": "Gastroesophageal reflux disease (GERD)",
+      "differentialDiagnoses": [
+        "Peptic ulcer disease",
+        "Esophageal motility disorder",
+        "Angina pectoris (atypical)"
+      ],
+      "correctNextStep": {
+        "description": "Advise smaller, earlier evening meals, head-of-bed elevation, and an 8-week trial of a proton pump inhibitor (PPI).",
+        "urgency": "routine"
+      },
+      "essentialFactIds": [
+        "cc-heartburn-regurg",
+        "no-alarm-features"
+      ],
+      "redFlags": [
+        {
+          "factId": "no-alarm-features",
+          "rationale": "Dysphagia, GI bleeding, or weight loss would require urgent upper endoscopy."
+        }
+      ],
+      "reviewStatus": "illustrative"
+    }
+  },
+  "personalities": [
+    {
+      "id": "stefan-matter-of-fact",
+      "type": "cooperative",
+      "label": "Matter-of-fact",
+      "openingLine": "I've had this nagging heartburn after meals for the past three months.",
+      "behaviour": {
+        "speakingStyle": {
+          "verbosity": "moderate",
+          "register": "plain",
+          "description": "Direct, practical, answers clearly."
+        },
+        "emotionalBaseline": "neutral",
+        "disclosureWillingness": "forthcoming",
+        "typicalReactions": [
+          {
+            "trigger": "direct_question",
+            "emotion": "neutral",
+            "description": "Answers clearly."
+          }
+        ]
+      },
+      "voice": {
+        "profile": {
+          "timbre": "low",
+          "speakingRate": 1.0,
+          "locale": "en-US",
+          "ageImpression": "middle_aged"
+        },
+        "emotionalExpression": {
+          "intensity": 0.25,
+          "audibleCues": []
+        }
+      }
+    }
+  ],
+  "defaultPersonalityId": "stefan-matter-of-fact"
+}

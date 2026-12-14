@@ -1,0 +1,198 @@
+{
+  "schemaVersion": "1.0.0",
+  "metadata": {
+    "id": "er-appendicitis-rlq",
+    "title": "Migrating right lower quadrant abdominal pain (ER)",
+    "creationSource": "predefined",
+    "department": "ER",
+    "createdAt": "2026-12-14T19:38:00Z",
+    "createdBy": "clinico-team",
+    "revision": 1,
+    "medicalReview": {
+      "status": "illustrative"
+    }
+  },
+  "profile": {
+    "name": "Tobias Braun",
+    "age": 24,
+    "sex": "male",
+    "occupation": "Mechanical engineering student",
+    "personalBackground": "Healthy; pain started around his belly button yesterday evening and moved to the lower right side overnight.",
+    "preferredLanguage": "en"
+  },
+  "difficulty": 2,
+  "studentBrief": {
+    "setting": "Emergency department, surgical triage",
+    "referralReason": "Progressive right lower abdominal pain and nausea since yesterday.",
+    "vitals": {
+      "bp": "122/76",
+      "hr": 98,
+      "rr": 18,
+      "tempC": 37.9,
+      "spo2": 99
+    }
+  },
+  "learningObjectives": [
+    {
+      "id": "lo-rlq-history",
+      "area": "information_gathering",
+      "skill": "focused_history",
+      "description": "Elicits classic migratory pain (periumbilical to RLQ), anorexia, nausea, and worsening with movement/cough."
+    },
+    {
+      "id": "lo-rlq-red-flags",
+      "area": "information_gathering",
+      "skill": "red_flag_screening",
+      "description": "Screens for perforation signs, urinary symptoms, or testicular torsion."
+    },
+    {
+      "id": "lo-rlq-plan",
+      "area": "clinical_reasoning",
+      "skill": "immediate_next_step",
+      "description": "Suspects acute appendicitis, keeps NPO, orders CBC/CRP + abdominal ultrasound/CT, and requests surgical consult."
+    }
+  ],
+  "medical": {
+    "facts": [
+      {
+        "id": "cc-migrating-rlq",
+        "category": "chief_complaint",
+        "topics": [
+          "abdominal_pain",
+          "stomach_pain",
+          "right_lower_quadrant",
+          "reason_for_visit"
+        ],
+        "groundTruth": {
+          "finding": "present",
+          "description": "Dull periumbilical pain yesterday evening that migrated to sharp RLQ pain overnight, worse when coughing or walking."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "It started as a dull ache around my belly button last night, and now it's a sharp pain in my lower right side that hurts whenever I cough or walk."
+        },
+        "disclosure": {
+          "strategy": "volunteer"
+        },
+        "reviewStatus": "illustrative"
+      },
+      {
+        "id": "anorexia-nausea",
+        "category": "associated_symptom",
+        "topics": [
+          "appetite",
+          "nausea",
+          "vomiting",
+          "fever"
+        ],
+        "groundTruth": {
+          "finding": "present",
+          "description": "Complete loss of appetite and mild nausea since last night; one episode of low-grade fever."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "I have zero appetite and feel nauseous, though I haven't thrown up."
+        },
+        "disclosure": {
+          "strategy": "when_asked",
+          "topics": [
+            "appetite",
+            "nausea",
+            "vomiting",
+            "fever"
+          ]
+        },
+        "reviewStatus": "illustrative"
+      },
+      {
+        "id": "no-urinary-testicular",
+        "category": "symptom",
+        "topics": [
+          "urination",
+          "dysuria",
+          "testicular_pain",
+          "diarrhea"
+        ],
+        "groundTruth": {
+          "finding": "absent",
+          "description": "No dysuria, no hematuria, no testicular pain, and no diarrhea."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "No burning when I pee, no groin or testicular pain, and no diarrhea."
+        },
+        "disclosure": {
+          "strategy": "when_asked",
+          "topics": [
+            "urination",
+            "dysuria",
+            "testicular_pain",
+            "diarrhea"
+          ]
+        },
+        "reviewStatus": "illustrative"
+      }
+    ],
+    "clinicalAssessment": {
+      "expectedDiagnosis": "Acute appendicitis",
+      "differentialDiagnoses": [
+        "Mesenteric lymphadenitis",
+        "Ureterolithiasis",
+        "Gastroenteritis"
+      ],
+      "correctNextStep": {
+        "description": "Keep patient NPO, establish IV access, order CBC/CRP and abdominal ultrasound (or CT), and request general surgery evaluation.",
+        "urgency": "urgent"
+      },
+      "essentialFactIds": [
+        "cc-migrating-rlq",
+        "anorexia-nausea",
+        "no-urinary-testicular"
+      ],
+      "redFlags": [
+        {
+          "factId": "cc-migrating-rlq",
+          "rationale": "Peritoneal irritation (pain with coughing/movement) and fever require prompt surgical evaluation."
+        }
+      ],
+      "reviewStatus": "illustrative"
+    }
+  },
+  "personalities": [
+    {
+      "id": "tobias-guarded",
+      "type": "anxious",
+      "label": "Guarded and uncomfortable",
+      "openingLine": "My lower right side really hurts, especially when I move.",
+      "behaviour": {
+        "speakingStyle": {
+          "verbosity": "terse",
+          "register": "plain",
+          "description": "Uncomfortable, lying still, answers directly."
+        },
+        "emotionalBaseline": "anxious",
+        "disclosureWillingness": "forthcoming",
+        "typicalReactions": [
+          {
+            "trigger": "direct_question",
+            "emotion": "anxious",
+            "description": "Answers concisely while guarding his abdomen."
+          }
+        ]
+      },
+      "voice": {
+        "profile": {
+          "timbre": "medium",
+          "speakingRate": 0.98,
+          "locale": "en-US",
+          "ageImpression": "young_adult"
+        },
+        "emotionalExpression": {
+          "intensity": 0.45,
+          "audibleCues": []
+        }
+      }
+    }
+  ],
+  "defaultPersonalityId": "tobias-guarded"
+}

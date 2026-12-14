@@ -1,0 +1,201 @@
+{
+  "schemaVersion": "1.0.0",
+  "metadata": {
+    "id": "specialist-obgyn-ectopic",
+    "title": "Unilateral pelvic pain and spotting after missed period (OB/GYN)",
+    "creationSource": "predefined",
+    "department": "specialist",
+    "specialty": "gynecology",
+    "createdAt": "2026-12-14T19:38:00Z",
+    "createdBy": "clinico-team",
+    "revision": 1,
+    "medicalReview": {
+      "status": "illustrative"
+    }
+  },
+  "profile": {
+    "name": "Laura Novak",
+    "age": 27,
+    "sex": "female",
+    "occupation": "Pharmacist",
+    "personalBackground": "Missed her period by 2 weeks (LMP 6 weeks ago); developed sharp left-sided lower abdominal pain and light vaginal spotting this morning.",
+    "preferredLanguage": "en"
+  },
+  "difficulty": 3,
+  "studentBrief": {
+    "setting": "Gynecology urgent assessment",
+    "referralReason": "27-year-old with left lower abdominal pain and light vaginal spotting.",
+    "vitals": {
+      "bp": "104/66",
+      "hr": 102,
+      "rr": 18,
+      "tempC": 36.8,
+      "spo2": 99
+    }
+  },
+  "learningObjectives": [
+    {
+      "id": "lo-ectopic-history",
+      "area": "information_gathering",
+      "skill": "focused_history",
+      "description": "Elicits menstrual history (LMP, missed period), unilateral pelvic pain, vaginal bleeding, and ectopic risk factors."
+    },
+    {
+      "id": "lo-ectopic-red-flags",
+      "area": "information_gathering",
+      "skill": "red_flag_screening",
+      "description": "Screens for rupture/hemoperitoneum: dizziness, syncope, shoulder-tip pain, and hemodynamic instability."
+    },
+    {
+      "id": "lo-ectopic-plan",
+      "area": "clinical_reasoning",
+      "skill": "immediate_next_step",
+      "description": "Orders immediate urine/serum beta-hCG, type & screen, IV access, and urgent transvaginal ultrasound."
+    }
+  ],
+  "medical": {
+    "facts": [
+      {
+        "id": "cc-pelvic-pain-spotting",
+        "category": "chief_complaint",
+        "topics": [
+          "abdominal_pain",
+          "pelvic_pain",
+          "spotting",
+          "bleeding",
+          "reason_for_visit"
+        ],
+        "groundTruth": {
+          "finding": "present",
+          "description": "Sharp left lower abdominal pain and light brownish-red vaginal spotting since morning."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "I have a sharp pain in my lower left belly and some light spotting since this morning."
+        },
+        "disclosure": {
+          "strategy": "volunteer"
+        },
+        "reviewStatus": "illustrative"
+      },
+      {
+        "id": "missed-period-lmp",
+        "category": "past_medical_history",
+        "topics": [
+          "period",
+          "lmp",
+          "pregnancy",
+          "menstrual"
+        ],
+        "groundTruth": {
+          "finding": "present",
+          "description": "Last menstrual period was 6 weeks ago (2 weeks late); has not taken a pregnancy test yet."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "My last period was six weeks ago—I'm about two weeks late, and I haven't done a pregnancy test yet."
+        },
+        "disclosure": {
+          "strategy": "when_asked",
+          "topics": [
+            "period",
+            "lmp",
+            "pregnancy",
+            "menstrual"
+          ]
+        },
+        "reviewStatus": "illustrative"
+      },
+      {
+        "id": "mild-dizziness-no-syncope",
+        "category": "symptom",
+        "topics": [
+          "dizziness",
+          "syncope",
+          "fainting",
+          "shoulder_pain"
+        ],
+        "groundTruth": {
+          "finding": "present",
+          "description": "Mild lightheadedness when standing up; no syncope and no shoulder-tip pain."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "I felt a little lightheaded when I stood up earlier, but I didn't faint and my shoulders feel fine."
+        },
+        "disclosure": {
+          "strategy": "when_asked",
+          "topics": [
+            "dizziness",
+            "syncope",
+            "fainting",
+            "shoulder_pain"
+          ]
+        },
+        "reviewStatus": "illustrative"
+      }
+    ],
+    "clinicalAssessment": {
+      "expectedDiagnosis": "Suspected ectopic pregnancy",
+      "differentialDiagnoses": [
+        "Threatened miscarriage",
+        "Ruptured ovarian cyst",
+        "Ovarian torsion",
+        "Pelvic inflammatory disease"
+      ],
+      "correctNextStep": {
+        "description": "Establish IV access, order immediate stat urine/serum beta-hCG, CBC, type & screen, and urgent transvaginal ultrasound.",
+        "urgency": "immediate"
+      },
+      "essentialFactIds": [
+        "cc-pelvic-pain-spotting",
+        "missed-period-lmp",
+        "mild-dizziness-no-syncope"
+      ],
+      "redFlags": [
+        {
+          "factId": "mild-dizziness-no-syncope",
+          "rationale": "Orthostatic lightheadedness with tachycardia (HR 102) and BP 104/66 raises concern for early intraperitoneal bleeding."
+        }
+      ],
+      "reviewStatus": "illustrative"
+    }
+  },
+  "personalities": [
+    {
+      "id": "laura-concerned",
+      "type": "anxious",
+      "label": "Concerned and attentive",
+      "openingLine": "I've had this sharp pain on my lower left side and some spotting since this morning.",
+      "behaviour": {
+        "speakingStyle": {
+          "verbosity": "moderate",
+          "register": "plain",
+          "description": "Clear, slightly anxious, answers directly."
+        },
+        "emotionalBaseline": "anxious",
+        "disclosureWillingness": "forthcoming",
+        "typicalReactions": [
+          {
+            "trigger": "empathy_shown",
+            "emotion": "relieved",
+            "description": "Appreciates calm, prompt explanation."
+          }
+        ]
+      },
+      "voice": {
+        "profile": {
+          "timbre": "medium",
+          "speakingRate": 1.0,
+          "locale": "en-GB",
+          "ageImpression": "young_adult"
+        },
+        "emotionalExpression": {
+          "intensity": 0.45,
+          "audibleCues": []
+        }
+      }
+    }
+  ],
+  "defaultPersonalityId": "laura-concerned"
+}

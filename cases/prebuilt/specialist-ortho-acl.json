@@ -1,0 +1,171 @@
+{
+  "schemaVersion": "1.0.0",
+  "metadata": {
+    "id": "specialist-ortho-acl",
+    "title": "Acute knee pop and swelling after pivoting (Orthopedics)",
+    "creationSource": "predefined",
+    "department": "specialist",
+    "specialty": "orthopedics",
+    "createdAt": "2026-12-14T19:38:00Z",
+    "createdBy": "clinico-team",
+    "revision": 1,
+    "medicalReview": {
+      "status": "illustrative"
+    }
+  },
+  "profile": {
+    "name": "Mia Lindqvist",
+    "age": 21,
+    "sex": "female",
+    "occupation": "University student & amateur soccer player",
+    "personalBackground": "Planted her right foot to change direction during a soccer match yesterday, heard a loud pop, and could not continue playing.",
+    "preferredLanguage": "en"
+  },
+  "difficulty": 2,
+  "studentBrief": {
+    "setting": "Orthopedics / sports medicine clinic",
+    "referralReason": "Right knee pain and swelling after a non-contact pivoting injury yesterday.",
+    "vitals": {
+      "bp": "116/72",
+      "hr": 76,
+      "rr": 14,
+      "tempC": 36.7,
+      "spo2": 99
+    }
+  },
+  "learningObjectives": [
+    {
+      "id": "lo-acl-mechanism",
+      "area": "information_gathering",
+      "skill": "focused_history",
+      "description": "Elicits injury mechanism (non-contact pivot/deceleration), audible pop, rapid hemarthrosis, and feeling of instability."
+    },
+    {
+      "id": "lo-knee-red-flags",
+      "area": "information_gathering",
+      "skill": "red_flag_screening",
+      "description": "Screens for neurovascular compromise (numbness, cold foot) and locked knee (bucket-handle meniscal tear)."
+    },
+    {
+      "id": "lo-acl-plan",
+      "area": "clinical_reasoning",
+      "skill": "immediate_next_step",
+      "description": "Suspects ACL tear, performs Lachman/anterior drawer exam, orders knee X-ray (rule out fracture) + MRI, and advises RICE/crutches."
+    }
+  ],
+  "medical": {
+    "facts": [
+      {
+        "id": "cc-knee-pop-swelling",
+        "category": "chief_complaint",
+        "topics": [
+          "knee_pain",
+          "swelling",
+          "pop",
+          "injury",
+          "reason_for_visit"
+        ],
+        "groundTruth": {
+          "finding": "present",
+          "description": "Non-contact pivoting injury yesterday with audible pop, immediate swelling within 2 hours, and knee giving way."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "I planted my right foot to turn during soccer yesterday, heard a loud pop, and my knee swelled up huge within an hour."
+        },
+        "disclosure": {
+          "strategy": "volunteer"
+        },
+        "reviewStatus": "illustrative"
+      },
+      {
+        "id": "no-neurovascular-lock",
+        "category": "symptom",
+        "topics": [
+          "numbness",
+          "tingling",
+          "locked_knee",
+          "foot_cold"
+        ],
+        "groundTruth": {
+          "finding": "absent",
+          "description": "No numbness or tingling in the lower leg/foot, and knee is not mechanically locked."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "My foot feels warm and normal—no numbness—and I can bend it a little, it's just stiff from the swelling."
+        },
+        "disclosure": {
+          "strategy": "when_asked",
+          "topics": [
+            "numbness",
+            "tingling",
+            "locked_knee",
+            "foot_cold"
+          ]
+        },
+        "reviewStatus": "illustrative"
+      }
+    ],
+    "clinicalAssessment": {
+      "expectedDiagnosis": "Anterior cruciate ligament (ACL) tear",
+      "differentialDiagnoses": [
+        "Meniscal tear",
+        "Medial collateral ligament (MCL) sprain",
+        "Patellar dislocation"
+      ],
+      "correctNextStep": {
+        "description": "Perform Lachman test, order knee radiographs to rule out avulsion fracture, schedule MRI, and advise RICE, crutches, and hinged brace.",
+        "urgency": "routine"
+      },
+      "essentialFactIds": [
+        "cc-knee-pop-swelling",
+        "no-neurovascular-lock"
+      ],
+      "redFlags": [
+        {
+          "factId": "no-neurovascular-lock",
+          "rationale": "Distal neurovascular deficit or a locked knee would require urgent orthopedic intervention."
+        }
+      ],
+      "reviewStatus": "illustrative"
+    }
+  },
+  "personalities": [
+    {
+      "id": "mia-athletic",
+      "type": "anxious",
+      "label": "Worried about her season",
+      "openingLine": "I heard a loud pop in my knee during soccer yesterday and I'm terrified I tore something.",
+      "behaviour": {
+        "speakingStyle": {
+          "verbosity": "moderate",
+          "register": "plain",
+          "description": "Engaged, athletic, anxious about recovery timeline."
+        },
+        "emotionalBaseline": "anxious",
+        "disclosureWillingness": "forthcoming",
+        "typicalReactions": [
+          {
+            "trigger": "plan_explained",
+            "emotion": "relieved",
+            "description": "Appreciates clear next steps on imaging and rehab."
+          }
+        ]
+      },
+      "voice": {
+        "profile": {
+          "timbre": "medium",
+          "speakingRate": 1.05,
+          "locale": "en-US",
+          "ageImpression": "young_adult"
+        },
+        "emotionalExpression": {
+          "intensity": 0.45,
+          "audibleCues": []
+        }
+      }
+    }
+  ],
+  "defaultPersonalityId": "mia-athletic"
+}

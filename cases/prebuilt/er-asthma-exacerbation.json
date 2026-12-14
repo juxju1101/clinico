@@ -1,0 +1,200 @@
+{
+  "schemaVersion": "1.0.0",
+  "metadata": {
+    "id": "er-asthma-exacerbation",
+    "title": "Acute wheezing and shortness of breath (ER)",
+    "creationSource": "predefined",
+    "department": "ER",
+    "createdAt": "2026-12-14T19:38:00Z",
+    "createdBy": "clinico-team",
+    "revision": 1,
+    "medicalReview": {
+      "status": "illustrative"
+    }
+  },
+  "profile": {
+    "name": "Lukas Novak",
+    "age": 22,
+    "sex": "male",
+    "occupation": "Barista",
+    "personalBackground": "Has mild persistent asthma since childhood; ran out of his salbutamol rescue inhaler three days ago and was exposed to cold air.",
+    "preferredLanguage": "en"
+  },
+  "difficulty": 2,
+  "studentBrief": {
+    "setting": "Emergency department, acute bay",
+    "referralReason": "Progressive shortness of breath and audible wheezing since this morning.",
+    "vitals": {
+      "bp": "128/80",
+      "hr": 114,
+      "rr": 26,
+      "tempC": 36.8,
+      "spo2": 92
+    }
+  },
+  "learningObjectives": [
+    {
+      "id": "lo-asthma-history",
+      "area": "information_gathering",
+      "skill": "focused_history",
+      "description": "Elicits asthma history, triggers, prior ICU/intubation history, and current inhaler use."
+    },
+    {
+      "id": "lo-asthma-severity",
+      "area": "information_gathering",
+      "skill": "red_flag_screening",
+      "description": "Assesses severity (speaking in full sentences vs phrases, accessory muscle use, SpO2, fever)."
+    },
+    {
+      "id": "lo-asthma-treatment",
+      "area": "clinical_reasoning",
+      "skill": "immediate_next_step",
+      "description": "Initiates supplemental oxygen, nebulized SABA + ipratropium, and systemic corticosteroids."
+    }
+  ],
+  "medical": {
+    "facts": [
+      {
+        "id": "cc-wheezing-dyspnea",
+        "category": "chief_complaint",
+        "topics": [
+          "shortness_of_breath",
+          "wheezing",
+          "breathing",
+          "reason_for_visit"
+        ],
+        "groundTruth": {
+          "finding": "present",
+          "description": "Acute wheezing and shortness of breath since morning, speaking in short phrases."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "I can't catch my breath and my chest is whistling since this morning."
+        },
+        "disclosure": {
+          "strategy": "volunteer"
+        },
+        "reviewStatus": "illustrative"
+      },
+      {
+        "id": "asthma-inhaler-out",
+        "category": "past_medical_history",
+        "topics": [
+          "asthma",
+          "inhaler",
+          "medication",
+          "trigger",
+          "past_medical_history"
+        ],
+        "groundTruth": {
+          "finding": "present",
+          "description": "Childhood asthma; ran out of salbutamol inhaler 3 days ago; never intubated."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "I've had asthma since I was a kid, and I ran out of my blue inhaler three days ago. I've never been in the ICU."
+        },
+        "disclosure": {
+          "strategy": "when_asked",
+          "topics": [
+            "asthma",
+            "inhaler",
+            "medication",
+            "trigger",
+            "past_medical_history"
+          ]
+        },
+        "reviewStatus": "illustrative"
+      },
+      {
+        "id": "no-fever-chest-pain",
+        "category": "symptom",
+        "topics": [
+          "fever",
+          "chest_pain",
+          "sputum"
+        ],
+        "groundTruth": {
+          "finding": "absent",
+          "description": "No fever, no pleuritic chest pain, no purulent sputum."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "No fever and no sharp chest pain, just tight."
+        },
+        "disclosure": {
+          "strategy": "when_asked",
+          "topics": [
+            "fever",
+            "chest_pain",
+            "sputum"
+          ]
+        },
+        "reviewStatus": "illustrative"
+      }
+    ],
+    "clinicalAssessment": {
+      "expectedDiagnosis": "Acute asthma exacerbation",
+      "differentialDiagnoses": [
+        "Community-acquired pneumonia",
+        "Anaphylaxis",
+        "Pneumothorax"
+      ],
+      "correctNextStep": {
+        "description": "Administer supplemental oxygen to target SpO2 >= 94%, nebulized salbutamol + ipratropium, and oral/IV corticosteroids.",
+        "urgency": "immediate"
+      },
+      "essentialFactIds": [
+        "cc-wheezing-dyspnea",
+        "asthma-inhaler-out",
+        "no-fever-chest-pain"
+      ],
+      "redFlags": [
+        {
+          "factId": "cc-wheezing-dyspnea",
+          "rationale": "Hypoxemia (SpO2 92%) and tachypnea require immediate bronchodilator and oxygen therapy."
+        }
+      ],
+      "reviewStatus": "illustrative"
+    }
+  },
+  "personalities": [
+    {
+      "id": "lukas-dyspneic",
+      "type": "anxious",
+      "label": "Short of breath and anxious",
+      "openingLine": "I'm really struggling to breathe... my chest feels super tight.",
+      "behaviour": {
+        "speakingStyle": {
+          "verbosity": "terse",
+          "register": "plain",
+          "description": "Speaks in short phrases due to dyspnea."
+        },
+        "emotionalBaseline": "anxious",
+        "disclosureWillingness": "forthcoming",
+        "typicalReactions": [
+          {
+            "trigger": "direct_question",
+            "emotion": "anxious",
+            "description": "Answers briefly between breaths."
+          }
+        ]
+      },
+      "voice": {
+        "profile": {
+          "timbre": "medium",
+          "speakingRate": 0.95,
+          "locale": "en-US",
+          "ageImpression": "young_adult"
+        },
+        "emotionalExpression": {
+          "intensity": 0.6,
+          "audibleCues": [
+            "hesitation"
+          ]
+        }
+      }
+    }
+  ],
+  "defaultPersonalityId": "lukas-dyspneic"
+}

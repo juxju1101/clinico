@@ -19,7 +19,7 @@ Clinico turns clinical interviewing into an on-demand simulation:
 
 ## Core Features
 
-- **Prebuilt and generated cases:** Ships with 7 prebuilt clinical cases in `cases/prebuilt/` covering ER, GP, pediatrics/caregiver interviews, psychiatry, and conflict scenarios (such as an angry waiting-room patient or severe flank pain). You can also generate custom cases on demand from `/configure` or launch a random case with "Surprise Me" from `/`.
+- **Prebuilt and generated cases:** Ships with 15 prebuilt clinical cases in `cases/prebuilt/` covering ER, GP, pediatrics/caregiver interviews, psychiatry, neurology, gastroenterology, orthopedics, OB/GYN, dermatology, and conflict scenarios (such as an angry waiting-room patient or severe flank pain). You can also generate custom cases on demand from `/configure` or launch a random case with "Surprise Me" from `/`.
 - **Live consultation (`/patient`):** Full-screen 3D avatar with real-time lip-sync, ambient noise calibration, acoustic echo suppression, and a turn watchdog that nudges or falls back to streaming text chat if voice stalls.
 - **Socratic coach hints:** Request a hint mid-consultation (`/api/voice/coach-hint`) to get a gentle nudge toward unrevealed red-flag or critical history categories without giving away the answer.
 - **Patient chart and fog-of-war findings:** On-file EHR records (including ICD-10 badges) sit beside an interrogation findings panel that tracks discovered facts as `/api/engine/extract-facts` processes each exchange.
