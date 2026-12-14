@@ -1,0 +1,203 @@
+{
+  "schemaVersion": "1.0.0",
+  "metadata": {
+    "id": "neuro-migraine-aura",
+    "title": "Throbbing unilateral headache with visual aura (Neurology)",
+    "creationSource": "predefined",
+    "department": "specialist",
+    "specialty": "neurology",
+    "createdAt": "2026-12-14T19:35:00Z",
+    "createdBy": "clinico-team",
+    "revision": 1,
+    "medicalReview": {
+      "status": "illustrative"
+    }
+  },
+  "profile": {
+    "name": "Clara Sommer",
+    "age": 34,
+    "sex": "female",
+    "occupation": "High school biology teacher",
+    "personalBackground": "Has had similar headaches every few months since her twenties, but they have become more frequent this semester.",
+    "preferredLanguage": "en"
+  },
+  "difficulty": 2,
+  "studentBrief": {
+    "setting": "Neurology outpatient clinic",
+    "referralReason": "Increasingly frequent unilateral headaches preceded by visual disturbances.",
+    "vitals": {
+      "bp": "116/72",
+      "hr": 74,
+      "rr": 14,
+      "tempC": 36.6,
+      "spo2": 99
+    }
+  },
+  "learningObjectives": [
+    {
+      "id": "lo-headache-history",
+      "area": "information_gathering",
+      "skill": "focused_history",
+      "description": "Characterizes headache (unilateral, pulsating, duration, aura, photophobia, nausea) and triggers."
+    },
+    {
+      "id": "lo-headache-red-flags",
+      "area": "information_gathering",
+      "skill": "red_flag_screening",
+      "description": "Screens for secondary headache red flags (thunderclap onset, fever/neck stiffness, focal deficits, papilledema)."
+    },
+    {
+      "id": "lo-migraine-plan",
+      "area": "clinical_reasoning",
+      "skill": "immediate_next_step",
+      "description": "Diagnoses migraine with aura and discusses acute triptan/NSAID therapy plus headache diary."
+    }
+  ],
+  "medical": {
+    "facts": [
+      {
+        "id": "cc-migraine-headache",
+        "category": "chief_complaint",
+        "topics": [
+          "headache",
+          "migraine",
+          "throbbing",
+          "reason_for_visit"
+        ],
+        "groundTruth": {
+          "finding": "present",
+          "description": "Left-sided throbbing headache lasting 6-12 hours, worsened by routine physical activity."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "I get this pounding pain on the left side of my head that lasts most of the day and gets worse if I even walk up stairs."
+        },
+        "disclosure": {
+          "strategy": "volunteer"
+        },
+        "reviewStatus": "illustrative"
+      },
+      {
+        "id": "visual-aura",
+        "category": "symptom",
+        "topics": [
+          "aura",
+          "vision",
+          "zig_zag",
+          "visual_disturbance",
+          "photophobia"
+        ],
+        "groundTruth": {
+          "finding": "present",
+          "description": "20-minute shimmering zig-zag lines in the right visual field before the headache, plus severe light sensitivity and nausea."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "About twenty minutes before the pain starts, I see shimmering zig-zag lines, and once the headache hits, bright light makes me nauseous."
+        },
+        "disclosure": {
+          "strategy": "when_asked",
+          "topics": [
+            "aura",
+            "vision",
+            "zig_zag",
+            "visual_disturbance",
+            "photophobia"
+          ]
+        },
+        "reviewStatus": "illustrative"
+      },
+      {
+        "id": "no-red-flags",
+        "category": "symptom",
+        "topics": [
+          "thunderclap",
+          "fever",
+          "neck_stiffness",
+          "weakness",
+          "numbness"
+        ],
+        "groundTruth": {
+          "finding": "absent",
+          "description": "No thunderclap onset, no fever or neck stiffness, and no persistent weakness or speech difficulty."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "No, it builds up gradually after the visual lines, and I haven't had any fever, stiff neck, or weakness."
+        },
+        "disclosure": {
+          "strategy": "when_asked",
+          "topics": [
+            "thunderclap",
+            "fever",
+            "neck_stiffness",
+            "weakness",
+            "numbness"
+          ]
+        },
+        "reviewStatus": "illustrative"
+      }
+    ],
+    "clinicalAssessment": {
+      "expectedDiagnosis": "Migraine with aura",
+      "differentialDiagnoses": [
+        "Tension-type headache",
+        "Cluster headache",
+        "Transient ischemic attack"
+      ],
+      "correctNextStep": {
+        "description": "Recommend acute treatment at aura/headache onset (NSAID or triptan), start a headache diary, and review triggers.",
+        "urgency": "routine"
+      },
+      "essentialFactIds": [
+        "cc-migraine-headache",
+        "visual-aura",
+        "no-red-flags"
+      ],
+      "redFlags": [
+        {
+          "factId": "no-red-flags",
+          "rationale": "Thunderclap onset, fever/meningismus, or persistent focal deficits would require urgent neuroimaging."
+        }
+      ],
+      "reviewStatus": "illustrative"
+    }
+  },
+  "personalities": [
+    {
+      "id": "clara-calm",
+      "type": "cooperative",
+      "label": "Calm and observant",
+      "openingLine": "I've had migraines for years, but they've been happening almost every week this term.",
+      "behaviour": {
+        "speakingStyle": {
+          "verbosity": "moderate",
+          "register": "plain",
+          "description": "Calm, observant 34-year-old teacher who describes her symptoms clearly."
+        },
+        "emotionalBaseline": "neutral",
+        "disclosureWillingness": "forthcoming",
+        "typicalReactions": [
+          {
+            "trigger": "direct_question",
+            "emotion": "neutral",
+            "description": "Gives clear, structured answers about timing and visual symptoms."
+          }
+        ]
+      },
+      "voice": {
+        "profile": {
+          "timbre": "medium",
+          "speakingRate": 1.0,
+          "locale": "en-GB",
+          "ageImpression": "adult"
+        },
+        "emotionalExpression": {
+          "intensity": 0.3,
+          "audibleCues": []
+        }
+      }
+    }
+  ],
+  "defaultPersonalityId": "clara-calm"
+}

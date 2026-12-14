@@ -1,0 +1,265 @@
+{
+  "schemaVersion": "1.0.0",
+  "metadata": {
+    "id": "er-chest-pain-acs",
+    "title": "Acute chest pressure and diaphoresis (ER)",
+    "creationSource": "predefined",
+    "department": "ER",
+    "createdAt": "2026-12-14T19:35:00Z",
+    "createdBy": "clinico-team",
+    "revision": 1,
+    "medicalReview": {
+      "status": "illustrative"
+    }
+  },
+  "profile": {
+    "name": "Markus Hoffman",
+    "age": 58,
+    "sex": "male",
+    "occupation": "Logistics supervisor",
+    "personalBackground": "Works long shifts at a freight depot, smokes half a pack of cigarettes daily, and has untreated borderline hypertension. Came to the ER after chest tightness started while climbing stairs.",
+    "preferredLanguage": "en"
+  },
+  "difficulty": 3,
+  "studentBrief": {
+    "setting": "Emergency department, triage bay",
+    "referralReason": "Self-presented with substernal chest pressure that began 90 minutes ago.",
+    "vitals": {
+      "bp": "154/94",
+      "hr": 104,
+      "rr": 20,
+      "tempC": 36.8,
+      "spo2": 95
+    }
+  },
+  "learningObjectives": [
+    {
+      "id": "lo-chest-pain-history",
+      "area": "information_gathering",
+      "skill": "focused_history",
+      "description": "Characterizes chest pain (onset, quality, radiation, exertion, associated diaphoresis and dyspnea) and screens cardiovascular risk factors."
+    },
+    {
+      "id": "lo-acs-red-flags",
+      "area": "information_gathering",
+      "skill": "red_flag_screening",
+      "description": "Checks for hemodynamic instability, syncope, tearing back pain (aortic dissection), and pleuritic features."
+    },
+    {
+      "id": "lo-acs-next-step",
+      "area": "clinical_reasoning",
+      "skill": "immediate_next_step",
+      "description": "Recognizes suspected acute coronary syndrome and orders an immediate 12-lead ECG, troponin, and aspirin/monitoring."
+    }
+  ],
+  "medical": {
+    "facts": [
+      {
+        "id": "cc-chest-pressure",
+        "category": "chief_complaint",
+        "topics": [
+          "chest_pain",
+          "chest_pressure",
+          "reason_for_visit",
+          "what_brings_you_in"
+        ],
+        "groundTruth": {
+          "finding": "present",
+          "description": "Substernal squeezing chest pressure for 90 minutes, started while carrying boxes upstairs."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "It feels like a heavy weight sitting right in the middle of my chest. It started about an hour and a half ago when I was carrying boxes up the stairs."
+        },
+        "disclosure": {
+          "strategy": "volunteer"
+        },
+        "reviewStatus": "illustrative"
+      },
+      {
+        "id": "radiation-left-arm",
+        "category": "symptom",
+        "topics": [
+          "radiation",
+          "arm_pain",
+          "jaw_pain",
+          "shoulder_pain"
+        ],
+        "groundTruth": {
+          "finding": "present",
+          "description": "Dull ache radiating into the left shoulder and inner left arm."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "Yes, my left shoulder and the inside of my left arm feel heavy and achy too."
+        },
+        "disclosure": {
+          "strategy": "when_asked",
+          "topics": [
+            "radiation",
+            "arm_pain",
+            "jaw_pain",
+            "shoulder_pain"
+          ]
+        },
+        "reviewStatus": "illustrative"
+      },
+      {
+        "id": "diaphoresis-nausea",
+        "category": "symptom",
+        "topics": [
+          "sweating",
+          "diaphoresis",
+          "nausea",
+          "shortness_of_breath"
+        ],
+        "groundTruth": {
+          "finding": "present",
+          "description": "Cold sweat and mild nausea since onset; mild shortness of breath."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "I broke out in a cold sweat and felt a bit nauseous, and I'm slightly short of breath."
+        },
+        "disclosure": {
+          "strategy": "when_asked",
+          "topics": [
+            "sweating",
+            "diaphoresis",
+            "nausea",
+            "shortness_of_breath"
+          ]
+        },
+        "reviewStatus": "illustrative"
+      },
+      {
+        "id": "cv-risk-factors",
+        "category": "past_medical_history",
+        "topics": [
+          "smoking",
+          "hypertension",
+          "family_history",
+          "risk_factors",
+          "past_medical_history"
+        ],
+        "groundTruth": {
+          "finding": "present",
+          "description": "Smokes 10 cigarettes/day for 25 years; told blood pressure was high last year; father had a myocardial infarction at 60."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "I smoke about half a pack a day, my doctor mentioned my blood pressure was high last year, and my dad had a heart attack at 60."
+        },
+        "disclosure": {
+          "strategy": "when_asked",
+          "topics": [
+            "smoking",
+            "hypertension",
+            "family_history",
+            "risk_factors",
+            "past_medical_history"
+          ]
+        },
+        "reviewStatus": "illustrative"
+      },
+      {
+        "id": "no-tearing-back-pain",
+        "category": "symptom",
+        "topics": [
+          "back_pain",
+          "tearing_pain",
+          "syncope",
+          "fainting"
+        ],
+        "groundTruth": {
+          "finding": "absent",
+          "description": "No sudden tearing pain between the shoulder blades and no syncope."
+        },
+        "awareness": "knows",
+        "layPhrasing": {
+          "answer": "No, nothing like a tearing pain in my back, and I didn't pass out."
+        },
+        "disclosure": {
+          "strategy": "when_asked",
+          "topics": [
+            "back_pain",
+            "tearing_pain",
+            "syncope",
+            "fainting"
+          ]
+        },
+        "reviewStatus": "illustrative"
+      }
+    ],
+    "clinicalAssessment": {
+      "expectedDiagnosis": "Suspected acute coronary syndrome",
+      "differentialDiagnoses": [
+        "Acute coronary syndrome (NSTEMI / STEMI)",
+        "Unstable angina",
+        "Aortic dissection",
+        "Pulmonary embolism"
+      ],
+      "correctNextStep": {
+        "description": "Obtain an immediate 12-lead ECG, troponin, IV access, and continuous cardiac monitoring; administer aspirin if no contraindications.",
+        "urgency": "immediate"
+      },
+      "essentialFactIds": [
+        "cc-chest-pressure",
+        "radiation-left-arm",
+        "diaphoresis-nausea",
+        "cv-risk-factors"
+      ],
+      "redFlags": [
+        {
+          "factId": "no-tearing-back-pain",
+          "rationale": "Sudden tearing back pain or syncope would raise concern for aortic dissection."
+        }
+      ],
+      "reviewStatus": "illustrative"
+    }
+  },
+  "personalities": [
+    {
+      "id": "markus-stoic",
+      "type": "anxious",
+      "label": "Stoic but worried",
+      "openingLine": "Doctor, I'm sorry to bother you, I just have this heavy pressure in my chest that won't go away.",
+      "behaviour": {
+        "speakingStyle": {
+          "verbosity": "terse",
+          "register": "plain",
+          "description": "Stoic 58-year-old man who initially downplays symptoms as indigestion but answers directly when asked."
+        },
+        "emotionalBaseline": "anxious",
+        "disclosureWillingness": "forthcoming",
+        "typicalReactions": [
+          {
+            "trigger": "direct_question",
+            "emotion": "anxious",
+            "description": "Answers concisely, occasionally pausing to catch his breath."
+          },
+          {
+            "trigger": "empathy_shown",
+            "emotion": "relieved",
+            "description": "Relaxes slightly and appreciates the calm reassurance."
+          }
+        ]
+      },
+      "voice": {
+        "profile": {
+          "timbre": "low",
+          "speakingRate": 0.95,
+          "locale": "en-US",
+          "ageImpression": "middle_aged"
+        },
+        "emotionalExpression": {
+          "intensity": 0.5,
+          "audibleCues": [
+            "hesitation"
+          ]
+        }
+      }
+    }
+  ],
+  "defaultPersonalityId": "markus-stoic"
+}
