@@ -363,7 +363,7 @@ describe("voice hardening — GeminiLiveAdapter voice lock, fallback & interim r
         vadConfig?.startOfSpeechSensitivity,
         StartSensitivity.START_SENSITIVITY_HIGH
       );
-      assert.equal(vadConfig?.silenceDurationMs, 1200);
+      assert.equal(vadConfig?.silenceDurationMs, 850);
 
       // Compatible fallback stripped extended fields while preserving temperature & speechConfig voice lock
       assert.equal(seenConfigs[1].temperature, 0.5);

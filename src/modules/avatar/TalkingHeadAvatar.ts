@@ -506,8 +506,10 @@ export class TalkingHeadAvatar implements AvatarController {
           this.scheduleNextBlink(now);
         }
       } else {
-        const p = elapsed / this.blinkDurationMs;
-        blinkAmount = Math.sin(Math.PI * clamp(p, 0, 1));
+        const p = clamp(elapsed / this.blinkDurationMs, 0, 1);
+        // Eyelids close faster than they open: peak at ~40% of the blink.
+        const shaped = p < 0.4 ? (p / 0.4) * 0.5 : 0.5 + ((p - 0.4) / 0.6) * 0.5;
+        blinkAmount = Math.sin(Math.PI * shaped);
       }
     }
 
@@ -565,7 +567,7 @@ export class TalkingHeadAvatar implements AvatarController {
       this.nextGazeShiftAtMs = now + 1800 + Math.random() * 2200;
     } else if (Math.random() < 0.35 + aversion * 0.45) {
       // Natural brief glance away / downward thought
-      this.gazeTargetX = 0.04 + Math.random() * 0.12;
+      this.gazeTargetX = (Math.random() < 0.5 ? 1 : -1) * (0.04 + Math.random() * 0.12);
       this.gazeTargetY = (Math.random() > 0.5 ? 1 : -1) * (0.12 + Math.random() * 0.18);
       this.nextGazeShiftAtMs = now + 1200 + Math.random() * 1800;
     } else {
@@ -614,7 +616,8 @@ export class TalkingHeadAvatar implements AvatarController {
     const gatedMid = gatedRms === 0 ? 0 : gateAndRescale(safeMid, BAND_NOISE_FLOOR * 0.75);
     const gatedHigh = gatedRms === 0 ? 0 : gateAndRescale(safeHigh, BAND_NOISE_FLOOR * 0.6);
 
-    // Tuned asymmetric smoothing: fast attack (~0.52), snappy release (~0.38) for syllable dips.
+    // Tuned asymmetric smoothing: fast attack (~0.66), snappy release (~0.5) for syllable dips,
+    // compensating for the voice module's pre-smoothing (AudioBandSmoother).
     this.smoothed = smoothAsymmetric(this.smoothed, gatedRms, AUDIO_ATTACK, AUDIO_RELEASE);
     this.smoothLow = smoothAsymmetric(this.smoothLow, gatedLow, AUDIO_ATTACK, AUDIO_RELEASE);
     this.smoothMid = smoothAsymmetric(this.smoothMid, gatedMid, AUDIO_ATTACK, AUDIO_RELEASE);
@@ -654,7 +657,7 @@ export class TalkingHeadAvatar implements AvatarController {
 
       // Subtle decaying phoneme bias from live transcript if available
       const cueAgeMs = now - this.cueTimestampMs;
-      const cueWeight = cueAgeMs < 320 ? clamp(1 - cueAgeMs / 320, 0, 1) * 0.35 : 0;
+      const cueWeight = cueAgeMs < 420 ? clamp(1 - cueAgeMs / 420, 0, 1) * 0.35 : 0;
       const cue = this.cueBias;
 
       // Co-articulation shaping from spectral bands + gentle organic modulation
@@ -992,11 +995,11 @@ export class TalkingHeadAvatar implements AvatarController {
 
 const ZERO_BANDS: LipSyncBands = { rms: 0, low: 0, mid: 0, high: 0 };
 const BAND_NOISE_FLOOR = 0.04;
-const AUDIO_ATTACK = 0.52;
-const AUDIO_RELEASE = 0.38;
+const AUDIO_ATTACK = 0.66;
+const AUDIO_RELEASE = 0.5;
 const VISEME_ATTACK = 0.48;
 const VISEME_RELEASE = 0.36;
-const SILENT_RELEASE_FRAMES = 6;
+const SILENT_RELEASE_FRAMES = 4;
 const GESTURE_INTERRUPT_FADE_MS = 100;
 const PENDING_GESTURE_MAX_AGE_MS = 3000;
 

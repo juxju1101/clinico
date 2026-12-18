@@ -93,12 +93,12 @@ export interface GeminiLiveAdapterDeps {
 const MAX_HISTORY_TURNS = 20;
 const RECONNECT_DELAYS_MS = [500, 1500, 3000] as const;
 /**
- * Long-pause tolerance during clinical anamnesis (~1.4-2.0s) so natural
- * thinking pauses between clinician questions do not prematurely cut off turns.
+ * Pause tolerance before the server commits end-of-turn. Kept tight enough
+ * to feel responsive while still allowing brief natural thinking pauses.
  */
-const ANAMNESIS_SILENCE_DURATION_MS = 1200;
-const MIN_ANAMNESIS_SILENCE_MS = 1000;
-const MAX_ANAMNESIS_SILENCE_MS = 1400;
+const ANAMNESIS_SILENCE_DURATION_MS = 850;
+const MIN_ANAMNESIS_SILENCE_MS = 700;
+const MAX_ANAMNESIS_SILENCE_MS = 1050;
 const VAD_PREFIX_PADDING_MS = 260;
 const ENGLISH_LANGUAGE_CODE = "en-US";
 const SETUP_COMPLETE_TIMEOUT_MS = 3000;
@@ -380,6 +380,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         activatePlaybackAudioSession();
       }
 
+      let playerReady: Promise<void> | undefined;
       if (!this.audioPlayer) {
         const player = new PcmAudioPlayer(
           (amplitude) => {
@@ -391,7 +392,8 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         );
         player.setMuted(this._isOutputMuted);
         this.audioPlayer = player;
-        await player.ensureReady();
+        playerReady = player.ensureReady();
+        void playerReady.catch(() => {});
       }
 
       if (seq !== this.connectSeq) return;
@@ -400,11 +402,14 @@ export class GeminiLiveAdapter implements VoiceAdapter {
         return;
       }
 
-      const tokenRes = await fetch("/api/voice/gemini-token", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      });
+      const [tokenRes] = await Promise.all([
+        fetch("/api/voice/gemini-token", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        }),
+        playerReady ?? Promise.resolve(),
+      ]);
 
       const tokenJson = (await tokenRes.json().catch(() => ({}))) as Partial<
         GeminiTokenResponse & { error?: string }
@@ -457,7 +462,7 @@ export class GeminiLiveAdapter implements VoiceAdapter {
             MAX_ANAMNESIS_SILENCE_MS,
             Math.max(
               MIN_ANAMNESIS_SILENCE_MS,
-              Math.round(config.noiseProfile.vadHoldTimeMs * 4.2)
+              Math.round(config.noiseProfile.vadHoldTimeMs * 2.5)
             )
           )
         : ANAMNESIS_SILENCE_DURATION_MS;
